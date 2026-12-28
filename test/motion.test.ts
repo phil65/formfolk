@@ -1,6 +1,6 @@
 // How a run, a turn and sitting down move, in numbers: what one sees in a video (formshot's `--clip`) and measures here.
 import { expect, test } from 'bun:test'
-import { type Actor, createActor, GAITS, type Gait, MANNERS, rigOf } from '../src/act'
+import { type Actor, createActor, GAITS, type Gait, MANNERS, rigOf, tell } from '../src/act'
 import { footGap, footRoom, planWay, standing, standWidth } from '../src/act/steps'
 import { buildFigure, type Figure, jointsOf } from '../src/figure'
 import { times, turned } from '../src/figure/math'
@@ -585,3 +585,63 @@ test('who turns round to go back steps out with the foot that turned first, and 
     expect(there).toBeLessThan(6.5)
   }
 }, 30_000)
+
+test('a way that is given its seconds takes just them, the turn towards it included, whatever the gait', () => {
+  for (const figure of people) {
+    for (const gait of Object.keys(GAITS) as Gait[]) {
+      for (const far of [0.3, 1, 4, 12]) {
+        const own = createActor(figure, { idle: false }).go({ at: 0, to: [0, 0, far], gait })
+        for (const seconds of [own * 1.1, own * 1.5, own * 3]) {
+          const actor = createActor(figure, { idle: false })
+          expect(actor.go({ at: 2, to: [0, 0, far], gait, seconds })).toBeCloseTo(2 + seconds, 6)
+          const { at } = actor.placeAt(2 + seconds)
+          expect(Math.hypot(at[0], at[2] - far)).toBeLessThan(1e-6)
+          // Slower is smaller steps as well: they are still on their way shortly before.
+          expect(actor.placeAt(2 + 0.6 * seconds).at[2]).toBeLessThan(far - 0.02)
+        }
+      }
+    }
+    // Quicker than the gait's own goes as well, as far as the gait can.
+    const quick = createActor(figure, { idle: false })
+    const usual = createActor(figure, { idle: false }).go({ at: 0, to: [0, 0, 6] })
+    expect(quick.go({ at: 0, to: [0, 0, 6], seconds: 0.85 * usual })).toBeCloseTo(0.85 * usual, 6)
+    // Behind them: they turn round first, and that is part of the seconds. What they face there comes after.
+    const actor = createActor(figure, { idle: false })
+    const turn = createActor(figure, { idle: false }).turn({ at: 0, to: 180 })
+    const there = actor.go({ at: 1, to: [0, 0, -3], seconds: 7, facing: 90 })
+    expect(actor.placeAt(1 + 7).at[2]).toBeCloseTo(-3, 6)
+    expect(there).toBeGreaterThan(8.5)
+    expect(actor.placeAt(1 + turn).at[2]).toBeCloseTo(0, 6)
+    expect(((actor.placeAt(there).facing % 360) + 360) % 360).toBeCloseTo(90, 6)
+  }
+  // Who is there already stands for the seconds: what comes after them keeps its time.
+  const here = createActor(people[0]!, { idle: false })
+  expect(here.go({ at: 1, to: [0, 0, 0.01], seconds: 2 })).toBe(3)
+  expect(here.go({ at: 3, to: [0, 0, 0.01] })).toBe(3)
+  const told = tell(createActor(people[0]!, { idle: false }), { go: { to: [0, 0, 4], seconds: 6, at: 1 } })
+  expect(told.ends).toBeCloseTo(7, 6)
+})
+
+test('seconds no gait can keep are an error that names the nearest ones, and nobody has moved', () => {
+  const actor = createActor(people[0]!, { idle: false })
+  const go = (o: { to: Place; seconds: number; speed?: number; gait?: Gait }) => () => actor.go({ at: 0, ...o })
+  expect(go({ to: [0, 0, 4], seconds: 2 })).toThrow(/at a walk takes at least 3\.\d+ s, not 2: .*gait: "run"/)
+  expect(go({ to: [0, 0, 30], seconds: 2, gait: 'run' })).toThrow(
+    /at least \d+\.\d+ s, not 2: write more seconds, or leave/,
+  )
+  // On half a step a run is no quicker, so nobody is sent running.
+  expect(go({ to: [0, 0, 0.3], seconds: 0.5 })).toThrow(/not 0.5: write more seconds, or leave/)
+  expect(go({ to: [0, 0, 4], seconds: 900 })).toThrow(/takes at most \d+\.\d+ s, not 900: write fewer seconds/)
+  // The turn they would begin with is not kept either, and the message counts it.
+  expect(go({ to: [0, 0, -3], seconds: 2.5 })).toThrow(
+    /at least \d\.\d+ s \(2 s of them the turn towards it\), not 2.5/,
+  )
+  expect(go({ to: [0, 0, 4], seconds: 5, speed: 1 })).toThrow(/not both/)
+  for (const seconds of [0, -1, Number.NaN, Infinity]) {
+    expect(go({ to: [0, 0, 4], seconds })).toThrow(/A way can not take/)
+  }
+  expect(actor.busyUntil).toBe(0)
+  expect(actor.placeAt(9)).toMatchObject({ at: [0, 0, 0], facing: 0 })
+  // The least seconds the message names are enough.
+  expect(actor.go({ at: 0, to: [0, 0, 4], seconds: 3.79 })).toBeCloseTo(3.79, 6)
+})

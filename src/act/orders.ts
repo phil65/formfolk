@@ -19,7 +19,18 @@ interface When {
  * field matters it may stand alone: `{ feel: 'happy' }`, `{ say: 'Hello' }`, `{ pose: 'squat' }`.
  */
 export type Order =
-  | { go: { to: Vec3; via?: Vec3[]; gap?: number; gait?: Gait; speed?: number; facing?: number | Vec3; at?: number } }
+  | {
+      go: {
+        to: Vec3
+        via?: Vec3[]
+        gap?: number
+        gait?: Gait
+        speed?: number
+        seconds?: number
+        facing?: number | Vec3
+        at?: number
+      }
+    }
   | { turn: number | Vec3 | { to: number | Vec3; seconds?: number; at?: number } }
   | { look: Vec3 | null | (When & { to?: Vec3 | null; facing?: number; up?: number }) }
   | { sit: null | (When & { height?: number; on?: Seat }) }
@@ -59,7 +70,7 @@ export function ordersGuide(): string {
   return [
     'Orders are data, one name with its fields. Places are [x, y, z] in metres, y up; they start at the origin and',
     'face +z. `at` is the second an order begins (left out: now), `until` the second it ends (left out: it stays).',
-    `- { go: { to: [0, 0, 3], gait: "walk" } }  gaits: ${Object.keys(GAITS).join(', ')}; also via: [[x, y, z], …], gap, speed (m/s), facing (degrees or a place)`,
+    `- { go: { to: [0, 0, 3], gait: "walk" } }  gaits: ${Object.keys(GAITS).join(', ')}; also via: [[x, y, z], …], gap, speed (m/s) or seconds (there after so many, a turn towards the way included), facing (degrees or a place)`,
     '- { turn: 90 }  on the spot, to degrees (0 looks along +z, positive to +x) or to a place',
     '- { look: [1, 1.6, 2] }  eyes, then head, then chest; { look: { facing: 90, up: 10 } } a direction; { look: null } lets go',
     '- { sit: { height: 0.45 } }  on a seat right behind them, or on: { at: [x, height, z], facing }; { stand: {} } gets up',
@@ -94,7 +105,7 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
       const gait = (o.gait as Gait | undefined) ?? 'walk'
       const from = actor.placeAt(Math.max(at, actor.busyUntil)).at
       const ends = actor.go({
-        ...(o as { gait?: Gait; speed?: number; gap?: number; via?: Vec3[] }),
+        ...(o as { gait?: Gait; speed?: number; seconds?: number; gap?: number; via?: Vec3[] }),
         at,
         to,
         gait,

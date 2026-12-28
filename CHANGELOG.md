@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- `go` takes `seconds` in place of a `speed`: `{ go: { to: [0, 0, 4], seconds: 6 } }` is there after six seconds, a turn
+  towards the way included, so a scene keeps its times whatever starts and stops cost. Seconds that the gait can not keep
+  are an error that names the least or the most there are.
+
 ## [0.4.0] - 2026-12-28
 
 - People start and stop like people: the weight goes over to one foot before the other one leaves, the first and the last

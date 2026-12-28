@@ -111,7 +111,14 @@ export class Legs {
     return this.#add(planTurn(this.rig, this.#place, this.#prints, { from, heading: to, seconds, ground: this.ground }))
   }
 
-  go(at: number, through: readonly (readonly [number, number])[], gait: Gait, speed?: number): number {
+  /** `seconds`: from setting off until they stand there, a turn towards the way included. */
+  go(
+    at: number,
+    through: readonly (readonly [number, number])[],
+    gait: Gait,
+    speed?: number,
+    seconds?: number,
+  ): number {
     this.#seated(at, 'go')
     if (!(gait in GAITS)) throw new Error(`There is no gait "${gait}". There are: ${Object.keys(GAITS).join(', ')}`)
     if (speed !== undefined && !(speed >= 0.05 && Number.isFinite(speed))) {
@@ -119,24 +126,38 @@ export class Legs {
         `Nobody goes at a speed of ${speed}: write metres a second, at least 0.05 (a walk is about 1.2, a run 2.7), or leave speed out for the gait's own`,
       )
     }
-    let from = Math.max(at, this.free)
+    if (seconds !== undefined && speed !== undefined) {
+      throw new Error(
+        `A way takes its seconds (${seconds}) or goes at a speed (${speed}), not both: leave one of them out`,
+      )
+    }
+    if (seconds !== undefined && !(seconds >= 0.05 && Number.isFinite(seconds))) {
+      throw new Error(
+        `A way can not take ${seconds} seconds: write how long it takes from setting off until they are there, or leave seconds out for the gait's own speed`,
+      )
+    }
+    const from = Math.max(at, this.free)
     const here = this.#place
     const first = through.find(([x, z]) => Math.hypot(x - here.x, z - here.z) > 0.02)
-    if (!first) return from
+    // There already: with seconds they stand until those are over, so what comes next keeps its time.
+    if (!first) return from + (seconds ?? 0)
     // A way that starts beside or behind them: they turn first.
     const toward = near(here.heading, headingOf(first[0] - here.x, first[1] - here.z))
-    let stays: Side | undefined
-    if (Math.abs(toward - here.heading) > 60) {
-      from = this.turn(from, toward)
-      stays = toward > here.heading ? 'right' : 'left'
-    }
-    return this.#add(
-      planWay(this.rig, this.#place, this.#prints, {
-        ...{ from, through, gait, speed, stays, ground: this.ground },
-        shape: GAITS[gait],
-        manner: this.manner,
-      }),
-    )
+    const turn =
+      Math.abs(toward - here.heading) > 60
+        ? planTurn(this.rig, here, this.#prints, { from, heading: toward, ground: this.ground })
+        : undefined
+    const stays: Side | undefined = turn && (toward > here.heading ? 'right' : 'left')
+    const turned = turn ? turn.move.to - from : 0
+    // Planned before the turn is kept: a way that can not be gone leaves them as they were.
+    const way = planWay(this.rig, turn?.move.end ?? here, turn?.prints ?? this.#prints, {
+      ...{ from: from + turned, through, gait, speed, stays, ground: this.ground },
+      ...(seconds !== undefined && { seconds: seconds - turned, turned }),
+      shape: GAITS[gait],
+      manner: this.manner,
+    })
+    if (turn) this.#add(turn)
+    return this.#add(way)
   }
 
   /** Sits down on a seat right behind them, or on one they stand in front of. Answers the second they sit. */

@@ -279,7 +279,7 @@ for an agent's prompt.
 
 | Order | Does |
 | --- | --- |
-| `go` | walks to a place, also `via` places on a curve, with a `gait` (`stroll`, `walk`, `hurry`, `run`), `speed`, `gap` and what to face there; turns on the spot first if the way starts more than 60° off |
+| `go` | walks to a place, also `via` places on a curve, with a `gait` (`stroll`, `walk`, `hurry`, `run`), `speed` or `seconds`, `gap` and what to face there; turns on the spot first if the way starts more than 60° off |
 | `turn` | turns on the spot in steps, to degrees or to a place |
 | `look` | at a place, at a direction, or at where something is at a second (a function); `null` lets go |
 | `sit`, `stand` | sits down on a seat behind them (`height`) or `on` one they stand before; gets up |
@@ -326,7 +326,10 @@ cut into a whole number of steps that end with the feet together.
 **Starts, stops and hills** (`way.ts`, `steps.ts`): a `Pace` brings the speed up and down again without a kick, over
 one or two steps of a walk and more of a run. The weight goes over to the foot that stays (`LEAD`) before the other
 heel comes up. `marksOver` sets the places where feet land, shorter ones where somebody is slower; every time of a step
-is a share of the steps around it. A run's slow first and last steps are walked, without a flight. Uphill and downhill
+is a share of the steps around it. A run's slow first and last steps are walked, without a flight. With `seconds` a way
+takes just that long from setting off until they stand there, a turn towards it included (one to `facing` comes after):
+`speedFor` looks for the speed, between 0.05 m/s and what the gait can do (about 2 m/s walked, 6 run), and what no gait
+can keep is an error that names the nearest seconds. Uphill and downhill
 steps are shorter and, unless a speed was asked for, slower, the hips hang a little lower, and uphill the heel behind
 comes up earlier.
 

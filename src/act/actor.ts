@@ -23,6 +23,11 @@ export interface GoOptions {
   gait?: Gait
   /** Metres a second; the gait's own without. */
   speed?: number
+  /**
+   * Seconds from setting off until they stand there, in place of a speed: a turn towards the way is part of them, one to
+   * `facing` comes after. An error when the gait can not be that fast or that slow; who is there already stands so long.
+   */
+  seconds?: number
   /** What they face when they are there: degrees, or a place. */
   facing?: number | Where
 }
@@ -118,7 +123,7 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
     get busyUntil() {
       return busy
     },
-    go({ at, to, via = [], gap = 0, gait = 'walk', speed, facing }) {
+    go({ at, to, via = [], gap = 0, gait = 'walk', speed, seconds, facing }) {
       const here = legs.last
       const from = Math.max(at, legs.free)
       const goal = placed(to, from)
@@ -126,7 +131,7 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       const way = Math.hypot(goal[0] - before[0], goal[2] - before[2])
       const short = way > 0 ? Math.min(gap, way) / way : 0
       const end: [number, number] = [goal[0] + (before[0] - goal[0]) * short, goal[2] + (before[2] - goal[2]) * short]
-      let there = legs.go(at, [...via.map(ground2), end], gait, speed)
+      let there = legs.go(at, [...via.map(ground2), end], gait, speed, seconds)
       if (facing !== undefined) there = actor.turn({ at: there, to: facing })
       return until(there)
     },

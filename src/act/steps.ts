@@ -182,6 +182,9 @@ export interface WayOrder {
   shape: GaitShape
   manner: MannerShape
   speed?: number
+  /** Seconds the way takes in place of a speed, and those of them a turn towards it took before (`from` is after it). */
+  seconds?: number | undefined
+  turned?: number
   /** The foot that came down last in a turn just before: the weight is on its way to it, and the other one goes first. */
   stays?: Side
   ground: Ground
@@ -223,6 +226,52 @@ function marksOver(pace: Pace, stride: number, near: number, flight: (metres: nu
 /** Seconds somebody of usual size who walks takes to put the weight on one foot, before the other one steps out. */
 const LEAD = 0.5
 
+/** The slowest speed there is, and the fastest that still looks like its gait, in usual walking speeds: 2 and 6 m/s. */
+const SLOWEST = 0.05
+const BRISKEST = { walk: 1.6, run: 4.8 }
+const round = (n: number) => String(Math.round(n * 100) / 100)
+
+/**
+ * The speed at which a way takes the seconds somebody asked for. Faster is shorter only up to a point: getting going and
+ * stopping take longer the faster somebody is, so the shortest time is looked for first.
+ */
+function speedFor(order: WayOrder, total: number, usual: number, paceAt: (speed: number) => Pace): number {
+  const { gait, turned = 0 } = order
+  const seconds = order.seconds!
+  const taking = (speed: number) => paceAt(speed).seconds
+  const quickestTo = (fastest: number) => {
+    let quickest = fastest
+    for (let i = 0; i <= 60; i++) {
+      const speed = SLOWEST * (fastest / SLOWEST) ** (i / 60)
+      if (taking(speed) < taking(quickest) - 1e-9) quickest = speed
+    }
+    return quickest
+  }
+  const quickest = quickestTo(usual * (flies(GAITS[gait]) ? BRISKEST.run : BRISKEST.walk))
+  const turn = turned ? ` (${round(turned)} s of them the turn towards it)` : ''
+  const way = `A way of ${round(total)} m at a ${gait}`
+  if (seconds < taking(quickest) - 1e-6) {
+    // A run helps only where the way is long enough to get going.
+    const run = taking(quickestTo(usual * BRISKEST.run)) < taking(quickest) - 0.05
+    const faster = run ? ', a faster gait (gait: "run")' : ''
+    throw new Error(
+      `${way} takes at least ${round(taking(quickest) + turned + 0.005)} s${turn}, not ${round(seconds + turned)}: write more seconds${faster}, or leave seconds out for the gait's own speed`,
+    )
+  }
+  if (seconds > taking(SLOWEST) + 1e-6) {
+    throw new Error(
+      `${way} takes at most ${round(taking(SLOWEST) + turned - 0.005)} s${turn}, not ${round(seconds + turned)}: write fewer seconds, and a later at if they should wait before`,
+    )
+  }
+  let [slow, fast] = [SLOWEST, quickest]
+  for (let i = 0; i < 60; i++) {
+    const middle = (slow + fast) / 2
+    if (taking(middle) > seconds) slow = middle
+    else fast = middle
+  }
+  return fast
+}
+
 /** A way and the steps along it. */
 export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, order: WayOrder): Planned<WayMove> {
   const { shape, manner, ground, from } = order
@@ -231,13 +280,19 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
   const inseam = rig.figure.measures.inseam
   const usual = 1.25 * Math.sqrt(inseam / 0.8)
   const steep = steepness(path, ground)
-  const wanted = order.speed ?? (usual * shape.speed * manner.speed) / (1 + 1.2 * steep)
-  const quick = wanted / usual
   const size = Math.sqrt(rig.scale)
   // Nobody is at full speed at once, nor stands at once: it takes one or two steps, more when they run.
-  const up = size * Math.min(2.6, 0.85 + 0.4 * quick)
-  const down = size * Math.min(3.2, 1.45 + 0.35 * quick)
-  const pace = paceOver(total, wanted, up, down, size * (0.9 + 0.4 * Math.min(1, total / inseam)))
+  const paceAt = (speed: number): Pace => {
+    const [up, down] = [0.85 + 0.4 * (speed / usual), 1.45 + 0.35 * (speed / usual)]
+    const least = size * (0.9 + 0.4 * Math.min(1, total / inseam))
+    return paceOver(total, speed, size * Math.min(2.6, up), size * Math.min(3.2, down), least)
+  }
+  const wanted =
+    order.seconds === undefined
+      ? (order.speed ?? (usual * shape.speed * manner.speed) / (1 + 1.2 * steep))
+      : speedFor(order, total, usual, paceAt)
+  const quick = wanted / usual
+  const pace = paceAt(wanted)
   // Faster is longer steps only as far as legs reach, then quicker ones.
   const longest = (flies(shape) ? 2.1 : 1.02) * rig.legLength
   const stride = Math.min(longest, inseam * (0.55 + 0.33 * (pace.speed / usual)) * manner.step) / (1 + 0.8 * steep)
