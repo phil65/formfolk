@@ -7,9 +7,9 @@ import { wearOf } from '../person/usual.js'
 import { type Body, bodyOf } from './body.js'
 import { bottomPieces } from './bottoms.js'
 import { cutSheet } from './cut.js'
-import { fallingBody } from './fall.js'
+import { fallingBody, mixOf } from './fall.js'
 import { partOf } from './part.js'
-import type { Piece } from './piece.js'
+import type { Falls, Piece } from './piece.js'
 import type { Sheet } from './sheet.js'
 import { shoePieces } from './shoes.js'
 import { solidSheet } from './solid.js'
@@ -65,25 +65,101 @@ interface Built {
 interface Under {
   /** Where the outermost of them lies over each skin vertex: x, y, z. */
   lies: Float32Array
-  /** How much the most hanging of them falls (`Falls.share`). */
-  falls: number
+  /** The body that one was cut from; none where nothing is worn. */
+  from: (Body | undefined)[]
+  /** How those that fall do it. */
+  falls: Falls[]
+  /** The bodies they were cut from, by their mix. */
+  bodies: Map<string, Body>
+}
+
+/** How many rings of neighbours are looked at for what lies in front of a vertex. */
+const RINGS = 4
+/** In front of a vertex is what is this near to its normal, in squares of its edges, … */
+const NEAR = 0.7
+/** … and looks the same way: a cosine. Between the legs the other thigh does not. */
+const ALONG = 0.5
+
+/**
+ * How far over each vertex of a body the clothes so far lie, in metres. Where the body they were cut from has the
+ * vertex in the same place, they lie on its own normal. Else their vertices are elsewhere, and it is the furthest of
+ * those that lie in front of the vertex, within the length of its edges.
+ */
+function underOf(body: Body, { lies, from }: Under): Float32Array {
+  const { near, normals, count } = body
+  const { positions } = body.facts
+  const under = new Float32Array(count)
+  const seen = new Int32Array(count).fill(-1)
+  // This body falls at least as much as those under it, so cloth is not further over it than over the one it is from.
+  const lifts = new Float32Array(count)
+  for (let v = 0; v < count; v++) {
+    const at = from[v]?.facts.positions
+    if (!at || from[v] === body) continue
+    const [x, y, z] = [lies[v * 3]! - at[v * 3]!, lies[v * 3 + 1]! - at[v * 3 + 1]!, lies[v * 3 + 2]! - at[v * 3 + 2]!]
+    lifts[v] = Math.sqrt(x * x + y * y + z * z)
+  }
+  for (let v = 0; v < count; v++) {
+    const [px, py, pz] = [positions[v * 3]!, positions[v * 3 + 1]!, positions[v * 3 + 2]!]
+    const [nx, ny, nz] = [normals[v * 3]!, normals[v * 3 + 1]!, normals[v * 3 + 2]!]
+    const at = from[v]?.facts.positions
+    if (!at) continue
+    if (at[v * 3] === px && at[v * 3 + 1] === py && at[v * 3 + 2] === pz) {
+      const over = (lies[v * 3]! - px) * nx + (lies[v * 3 + 1]! - py) * ny + (lies[v * 3 + 2]! - pz) * nz
+      under[v] = Math.max(0, over)
+      continue
+    }
+    let edge = 0
+    for (let i = near.start[v]!; i < near.start[v + 1]!; i++) {
+      const w = near.list[i]! * 3
+      edge += (positions[w]! - px) ** 2 + (positions[w + 1]! - py) ** 2 + (positions[w + 2]! - pz) ** 2
+    }
+    edge /= near.start[v + 1]! - near.start[v]!
+    const found = [v]
+    seen[v] = v
+    let next = 0
+    for (let ring = 0; ring <= RINGS; ring++) {
+      const end = found.length
+      for (; next < end; next++) {
+        const w = found[next]!
+        const same = normals[w * 3]! * nx + normals[w * 3 + 1]! * ny + normals[w * 3 + 2]! * nz
+        if (same > ALONG && from[w] && from[w] !== body) {
+          const [x, y, z] = [lies[w * 3]! - px, lies[w * 3 + 1]! - py, lies[w * 3 + 2]! - pz]
+          const over = x * nx + y * ny + z * nz
+          const beside = x * x + y * y + z * z - over * over
+          if (beside <= NEAR * edge) under[v] = Math.max(under[v]!, Math.min(over, lifts[w]!))
+        }
+        if (ring === RINGS) continue
+        for (let i = near.start[w]!; i < near.start[w + 1]!; i++) {
+          const beside = near.list[i]!
+          if (seen[beside] === v) continue
+          seen[beside] = v
+          found.push(beside)
+        }
+      }
+    }
+  }
+  return under
+}
+
+/** The body that a garment is cut from: as it falls, but at least as much as what it lies over. */
+function bodyUnder(bare: Body, falls: Falls | undefined, so: Under): Body {
+  if (!falls) return bare
+  so.falls.push(falls)
+  const mix = mixOf(so.falls)
+  if (!mix.length) return bare
+  const name = JSON.stringify(mix)
+  let body = so.bodies.get(name)
+  if (!body) so.bodies.set(name, (body = fallingBody(bare, mix)))
+  return body
 }
 
 /** One garment as sheets. `so` learns of it. */
 function build(bare: Body, { garment, tucked }: Worn, so: Under): Built {
   const pieces = piecesOf(garment, bare.facts, { tucked })
-  // The pieces of a garment fall as one, and at least as much as what they lie over.
-  const falls = pieces[0]!.falls
-  if (falls) so.falls = Math.max(so.falls, falls.share)
-  const body = falls ? fallingBody(bare, { ...falls, share: so.falls }) : bare
-  const { lies } = so
-  /** How far over each vertex of this body the clothes lie, in metres. */
-  const under = new Float32Array(body.count)
-  for (let v = 0; v < body.count; v++) {
-    let over = 0
-    for (let i = v * 3; i < v * 3 + 3; i++) over += (lies[i]! - body.facts.positions[i]!) * body.normals[i]!
-    under[v] = Math.max(0, over)
-  }
+  // The pieces of a garment fall as one.
+  const body = bodyUnder(bare, pieces[0]!.falls, so)
+  const { lies, from } = so
+  const under = underOf(body, so)
   const before = under.slice()
   const { index } = body.facts
   const sheets: Sheet[] = []
@@ -111,6 +187,7 @@ function build(bare: Body, { garment, tucked }: Worn, so: Under): Built {
   }
   for (let v = 0; v < body.count; v++) {
     if (under[v] === before[v]) continue
+    from[v] = body
     for (let i = v * 3; i < v * 3 + 3; i++) lies[i] = positions[i]! + under[v]! * body.normals[i]!
   }
   const covered = new Uint8Array(index.length / 3)
@@ -134,7 +211,7 @@ function uncovered(sheet: Sheet, hidden: Uint8Array): Sheet {
 /** The maker of clothes: every garment of `wear` as a part, the skin under them hidden, the person on their soles. */
 export const wear: Maker = (facts, person): Made => {
   const body = bodyOf(facts)
-  const under: Under = { lies: facts.positions.slice(), falls: 0 }
+  const under: Under = { lies: facts.positions.slice(), from: Array(body.count), falls: [], bodies: new Map() }
   const built = layersOf(wearOf(person)).map((worn) => build(body, worn, under))
   const hidden = new Uint8Array(facts.index.length / 3)
   const parts: Part[] = []

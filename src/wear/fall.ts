@@ -19,6 +19,16 @@ const BACK_SIDE = 0.4
 /** Levels over the edge where a shirt is tucked in, within which it comes back to the body, and the last of them. */
 const GATHER = 0.22
 const TUCKED = 0.06
+/** Between the legs: shares of the way out to the fall up to which a point stays, and from which it goes. */
+const INSIDE = [0.1, 0.25] as const
+/** How much a thigh's skin looks away from the middle, as a cosine: up to here it stays, from here on it goes. */
+const FACING = [-0.4, 0] as const
+/** The level from which the trunk is between the legs. */
+const CROTCH = 0.85
+/** How often what stays there is spread to the skin around it, so cloth goes over to the fall in many small steps. */
+const SPREAD = 15
+/** Metres from the middle of the trunk up to which a point has no direction, and from which it has one. */
+const MIDDLE = [0.03, 0.08] as const
 /** How often the vertices slide on the fall, so what was the underside of a bust is spread over it. */
 const SLIDE = 30
 /** Beside the hips they do it less and less between these levels, but where cloth is so many metres off the skin. */
@@ -42,6 +52,18 @@ function directionOf(turn: number): Flat {
   const z = turn <= 2 ? 1 - turn : turn - 3
   const far = Math.sqrt(x * x + z * z)
   return [x / far, z / far]
+}
+
+/** A direction as a share of a turn, 0 the front: a polynomial for the angle (to 0.1 degrees), without a jump. */
+function shareOf(x: number, z: number): number {
+  const [wide, deep] = [Math.abs(x), Math.abs(z)]
+  const most = Math.max(wide, deep)
+  if (most < 1e-9) return 0
+  const a = Math.min(wide, deep) / most
+  const eighth = (a * (Math.PI / 4 + (1 - a) * (0.2447 + 0.0663 * a))) / (2 * Math.PI)
+  const quarter = wide < deep ? eighth : 0.25 - eighth
+  const half = z < 0 ? 0.5 - quarter : quarter
+  return x < 0 ? 1 - half : half
 }
 
 /** The surface that cloth falls on: how far from the upright line through the trunk, by direction and height. */
@@ -129,9 +151,25 @@ function fallOf(body: Body, until?: number): Fall {
   }
 }
 
+/** Numbers of the `mine` vertices, each so often half way to the mean of its neighbours. `down`: never up. */
+function averaged(near: Body['near'], numbers: Float32Array, mine: readonly number[], passes: number, down = false) {
+  let now = numbers
+  for (let pass = 0; pass < passes; pass++) {
+    const next = now.slice()
+    for (const v of mine) {
+      let sum = 0
+      for (let n = near.start[v]!; n < near.start[v + 1]!; n++) sum += now[near.list[n]!]!
+      const mean = (now[v]! + sum / (near.start[v + 1]! - near.start[v]!)) / 2
+      next[v] = down ? Math.min(now[v]!, mean) : mean
+    }
+    now = next
+  }
+  return now
+}
+
 /** Where each skin vertex goes when the trunk is what a cloth that hangs from it looks like: x, y, z from its place. */
 function fallen(body: Body, until?: number): Float32Array {
-  const { count, near, level } = body
+  const { count, near, level, normals } = body
   const { positions, limb } = body.facts
   const trunk = ['torso', 'leg_left', 'leg_right'].map((name) => LIMBS.indexOf(name as (typeof LIMBS)[number]))
   const arms = [LIMBS.indexOf('arm_left'), LIMBS.indexOf('arm_right')]
@@ -144,8 +182,10 @@ function fallen(body: Body, until?: number): Float32Array {
       break
     }
   }
+  const { centre, far: fallAt } = fallOf(body, until)
   const mine: number[] = []
   const share: number[] = []
+  const goes = new Float32Array(count).fill(1)
   for (let v = 0; v < count; v++) {
     if (!trunk.includes(limb[v]!) || level[v]! <= FROM[0] || level[v]! >= TO[1]) continue
     let far = ARM * ARM
@@ -159,28 +199,30 @@ function fallen(body: Body, until?: number): Float32Array {
     const end = until === undefined ? TO : ([until - TUCKED, until] as const)
     const falls = ramp(level[v]!, ...FROM) * (1 - ramp(level[v]!, ...end)) * ramp(Math.sqrt(far), 0, ARM)
     if (falls <= 0) continue
+    // Skin between the legs stays: its way out would go through a thigh.
+    const leg = limb[v] !== trunk[0]
+    if (leg || level[v]! > CROTCH) {
+      const [x, z] = [positions[v * 3]! - centre[0], positions[v * 3 + 2]! - centre[1]]
+      const out = Math.sqrt(x * x + z * z) || 1e-9
+      goes[v] = ramp(out / fallAt(turnOf(x, z), positions[v * 3 + 1]!), ...INSIDE)
+      if (leg) goes[v]! *= ramp((x * normals[v * 3]! + z * normals[v * 3 + 2]!) / out, ...FACING)
+    }
     mine.push(v)
     share.push(falls)
   }
-  const { centre, far } = fallOf(body, until)
+  const spread = averaged(near, goes, mine, SPREAD, true)
+  mine.forEach((v, i) => (share[i]! *= spread[v]!))
   /** How much further out than a point the fall is, as a factor. */
-  const outOf = (x: number, y: number, z: number) => Math.max(1, far(turnOf(x, z), y) / (Math.sqrt(x * x + z * z) || 1))
+  const outOf = (x: number, y: number, z: number) =>
+    Math.max(1, fallAt(turnOf(x, z), y) / (Math.sqrt(x * x + z * z) || 1))
   // A hem beside the hips keeps the joints it has there: what slid up from the thigh would go with the thigh.
-  let slides = new Float32Array(count)
+  const wanted = new Float32Array(count)
   mine.forEach((v, i) => {
     const [x, y, z] = [positions[v * 3]! - centre[0], positions[v * 3 + 1]!, positions[v * 3 + 2]! - centre[1]]
     const off = ramp((outOf(x, y, z) - 1) * Math.sqrt(x * x + z * z), ...OFF)
-    slides[v] = share[i]! * Math.max(off, 1 - ramp(level[v]!, ...HIPS_FROM))
+    wanted[v] = share[i]! * Math.max(off, 1 - ramp(level[v]!, ...HIPS_FROM))
   })
-  for (let pass = 0; pass < 4; pass++) {
-    const next = slides.slice()
-    for (const v of mine) {
-      let sum = 0
-      for (let n = near.start[v]!; n < near.start[v + 1]!; n++) sum += slides[near.list[n]!]!
-      next[v] = (slides[v]! + sum / (near.start[v + 1]! - near.start[v]!)) / 2
-    }
-    slides = next
-  }
+  const slides = averaged(near, wanted, mine, 4)
   const now = Float32Array.from(positions)
   const next = Float32Array.from(positions)
   for (let pass = 0; pass <= SLIDE; pass++) {
@@ -218,49 +260,62 @@ function fallen(body: Body, until?: number): Float32Array {
   return now
 }
 
-const known = new WeakMap<Body, Map<string, Body>>()
+/** What `fallen` answered, by its `until`: the same for every share. */
+const known = new WeakMap<Body, Map<number | undefined, Float32Array>>()
+
+function fallenOnce(body: Body, until?: number): Float32Array {
+  let mine = known.get(body)
+  if (!mine) known.set(body, (mine = new Map()))
+  let by = mine.get(until)
+  if (!by) mine.set(until, (by = fallen(body, until)))
+  return by
+}
+
+/** Clothes that fall, worn over each other, as ways of falling and how much of each: a tucked one adds what it falls more. */
+export function mixOf(worn: readonly Falls[]): Falls[] {
+  const mix: Falls[] = []
+  let sum = 0
+  for (const falls of [...worn].sort((a, b) => (b.until ?? Infinity) - (a.until ?? Infinity) || b.share - a.share)) {
+    if (falls.share <= sum) continue
+    mix.push({ ...falls, share: falls.share - sum })
+    sum = falls.share
+  }
+  return mix
+}
 
 /**
  * The body as cloth that falls sees it: chest, belly and shoulder blades go on straight down instead of back. Cloth
- * that is cut from it and pushed out over it hangs, and keeps the joints of the skin it was.
+ * that is cut from it and pushed out over it hangs, and keeps the joints of the skin it was. `mix`: from `mixOf`.
  */
-export function fallingBody(body: Body, { share, until }: Falls): Body {
-  if (share <= 0) return body
-  const key = `${share} ${until}`
-  const mine = known.get(body) ?? new Map<string, Body>()
-  known.set(body, mine)
-  const before = mine.get(key)
-  if (before) return before
+export function fallingBody(body: Body, mix: readonly Falls[]): Body {
+  if (!mix.length) return body
   const { facts, count } = body
-  const by = fallen(body, until)
-  const positions = facts.positions.map((x, i) => x + share * by[i]!)
+  const by = new Float32Array(count * 3)
+  for (const { share, until } of mix) {
+    const all = fallenOnce(body, until)
+    for (let i = 0; i < by.length; i++) by[i]! += share * all[i]!
+  }
+  const positions = facts.positions.map((x, i) => x + by[i]!)
   const normals = normalsOf(positions, facts.index)
   // The places on the limbs go with the vertices, so a hem, a row of buttons and a jacket's front edge stay straight.
   const [level, along, around] = [body.level.slice(), facts.along.slice(), facts.around.slice()]
   const torso = LIMBS.indexOf('torso')
   const middle = jointAt(facts, 'hips')[2]
+  const turnAt = (at: Float32Array, v: number) => shareOf(at[v * 3]!, at[v * 3 + 2]! - middle)
   for (let v = 0; v < count; v++) {
-    const [x, y, z] = [by[v * 3]!, by[v * 3 + 1]!, by[v * 3 + 2]!]
-    if (!x && !y && !z) continue
+    if (!by[v * 3] && !by[v * 3 + 1] && !by[v * 3 + 2]) continue
     level[v] = levelOf(body, positions[v * 3 + 1]!)
     if (facts.limb[v] !== torso) continue
     along[v]! += level[v]! - body.level[v]!
-    const turn = around[v]! + sideways(positions, v, middle) - sideways(facts.positions, v, middle)
+    const [x, z] = [facts.positions[v * 3]!, facts.positions[v * 3 + 2]! - middle]
+    const turned = turnAt(positions, v) - turnAt(facts.positions, v)
+    const turn = around[v]! + (turned - Math.round(turned)) * ramp(Math.sqrt(x * x + z * z), ...MIDDLE)
     around[v] = turn - Math.floor(turn)
   }
-  const falling = {
+  return {
     ...body,
     facts: { ...facts, positions, normals, along, around },
     level,
     normals: smoothed(normals, body.near, 3),
   }
-  mine.set(key, falling)
-  return falling
-}
-
-/** How far a point is to the side of the front (or the back), as a share of a turn: exact near the middle. */
-function sideways(positions: Float32Array, v: number, middle: number): number {
-  const x = positions[v * 3]!
-  const z = positions[v * 3 + 2]! - middle
-  return ((z < 0 ? -1 : 1) * x) / (Math.sqrt(x * x + z * z) || 1) / (2 * Math.PI)
 }

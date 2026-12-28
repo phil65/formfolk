@@ -123,7 +123,9 @@ instead of folded. It fades out towards the shoulders and the arms; beside the h
 cloth is far from the skin, because one that came up from the thigh would go with the thigh in a squat. Levels,
 `along` and `around` go with the vertices: a hem stays level and a row of buttons straight. `share` is how much of all
 this a garment does (`fit` 0.3 and more: all of it), and `until` the level at which a tucked shirt is back at the body.
-A garment falls at least as much as the ones under it.
+Skin between the legs stays where it is, because its way out goes through a thigh, and the skin around it goes out less
+and less towards it. A garment falls at least as much as the ones under it, each down to its own `until` (`mixOf`): a
+tight sweater over a tucked shirt hangs with the shirt down to the waist and follows the body below.
 
 **The neck.** A `Neckline` is a round hole (a ball about a point in the neck, `wide` and `forward` in neck radii), a
 line between `back` and `front` above which there is nothing, and a notch `v` down the chest. `band` keeps only what
@@ -162,7 +164,10 @@ hems smooth their reach around each ring. A full trouser cuff has a short downwa
 **One over another.** `layersOf(wear)` is the order of building: shoes first (trousers hang over shoes and boots),
 then the list's order, but a sweater or jacket listed before trousers or a skirt goes over them, and a shirt listed
 before them is tucked in. The builder keeps where the clothes so far lie over each skin vertex; the next cut lies
-3 mm over that, measured along its own normal. So nothing has a layer number, and a jacket over a sweater is wider than one over a shirt.
+3 mm over that, measured along its own normal. Clothes that fall differently are cut from different bodies, with the
+same vertex in different places; there the builder takes the furthest cloth in front of the vertex (`underOf` in
+`src/wear/wear.ts`), but never more than that cloth lies over its own body. So nothing has a layer number, and a jacket
+over a sweater is wider than one over a shirt.
 
 **What is hidden.** A cut with `covers` hides the skin triangles that lie a ring of vertices inside its border, and
 the same triangles of the garments under it. Skirts, the free part of tops, the front of an open jacket and sandals

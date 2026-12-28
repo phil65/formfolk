@@ -7,6 +7,7 @@ import { EXAMPLES, type Garment, type Person, readPerson, wearOf } from '../src/
 import { type Cut, layersOf, piecesOf, wear } from '../src/wear'
 import { bodyOf, heightOf, jointAt } from '../src/wear/body'
 import { cutSheet } from '../src/wear/cut'
+import { fallingBody } from '../src/wear/fall'
 import type { Sheet } from '../src/wear/sheet'
 import { model } from './body'
 
@@ -350,3 +351,37 @@ test(
   },
   SLOW,
 )
+
+test(
+  'a top that hangs from a large bust does not go out through the thighs: no edge of it is long',
+  () => {
+    const woman = { build: 'woman', height: 1.65, chest: 1.5, underbust: 0.78, waist: 0.7, hip: 1.05 } as const
+    const shirt: Garment = { kind: 'shirt', length: 0.6, fit: 0.5 }
+    const { parts } = wear(growBody({ body: woman }, model).facts, { wear: [{ kind: 'trousers' }, shirt] } as Person)
+    const { positions, index } = parts.find((part) => part.name === 'shirt')!
+    let longest = 0
+    for (let i = 0; i < index.length; i++) {
+      const [a, b] = [index[i]! * 3, index[i % 3 === 2 ? i - 2 : i + 1]! * 3]
+      const [x, y, z] = [0, 1, 2].map((k) => positions[a + k]! - positions[b + k]!) as [number, number, number]
+      longest = Math.max(longest, Math.hypot(x, y, z))
+    }
+    // The skin itself is stretched on this body: the same shirt with `fit: 0` has edges of 17 cm.
+    expect(longest).toBeLessThan(0.2)
+  },
+  SLOW,
+)
+
+test('skin keeps its direction around the trunk when it goes out to where cloth falls', () => {
+  for (const person of [
+    {},
+    { body: { build: 'woman', chest: 1.18, underbust: 0.8, waist: 0.72, hip: 1.15 } },
+  ] as Person[]) {
+    const bare = bodyOf(growBody(person, model).facts)
+    const { around } = fallingBody(bare, [{ share: 1 }]).facts
+    const turns = around.map((turn, v) => {
+      const by = turn - bare.facts.around[v]!
+      return Math.abs(by - Math.round(by))
+    })
+    expect(turns.reduce((most, turn) => Math.max(most, turn), 0)).toBeLessThan(0.05)
+  }
+})
