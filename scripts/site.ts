@@ -21,8 +21,10 @@ async function build(): Promise<void> {
   if (!made.success) throw new AggregateError(made.logs, 'the page did not build')
   await cp(join(root, 'demo/index.html'), join(out, 'index.html'))
   await cp(join(root, 'demo/style.css'), join(out, 'style.css'))
-  const body = Bun.file(join(root, 'data/body.bin'))
-  if (await body.exists()) await Bun.write(join(out, 'body.bin'), body)
+  for (const name of ['body.bin', 'body-coarse.bin']) {
+    const body = Bun.file(join(root, 'data', name))
+    if (await body.exists()) await Bun.write(join(out, name), body)
+  }
   await Bun.write(join(out, '.nojekyll'), '')
 }
 

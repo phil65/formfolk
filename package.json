@@ -32,11 +32,13 @@
       "types": "./dist/three/index.d.ts",
       "import": "./dist/three/index.js"
     },
-    "./body.bin": "./data/body.bin"
+    "./body.bin": "./data/body.bin",
+    "./body-coarse.bin": "./data/body-coarse.bin"
   },
   "files": [
     "dist",
     "data/body.bin",
+    "data/body-coarse.bin",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",

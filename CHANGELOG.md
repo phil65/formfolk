@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- `formfolk/body-coarse.bin`: the body with 8,000 instead of 20,000 vertices, for faceted shading and people far
+  away. `readModel` reads it like `body.bin`; a dressed person has about half the vertices.
+
 - `packFigure(figure)` and `unpackFigure(bytes)`: a figure as bytes, for a server that builds and a stage that draws.
   `packShapes` delivers the face shapes once for many people, `{ face: false }` leaves them out; `gzip` and `gunzip`.
 

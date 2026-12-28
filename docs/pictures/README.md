@@ -17,6 +17,7 @@ crop, brows and lashes. Each line is the command that made the picture, after `b
 | `style-range.png` | where `style` holds: eyes 0.8 to 2, head 0.8 and 1.8, hands and feet | `style` as in the labels, `--view front,face --across --label` |
 | `smooth-flat.png` | smooth beside flat shading | `'{body: {build: man}, seed: 4}' --shading smooth --shading flat --mood smile --view front,bust,hand --across --label` |
 | `colours.png` | skin, eyes, lips and blush | colours as in the labels, `--mood smile --view face,face-three-quarter --across --label` |
+| `body-fine.png`, `body-coarse.png` | two dressed people from `body.bin` and from `body-coarse.bin`, smooth and flat | `examples/anna.person.yaml examples/walter.person.yaml --view three-quarter,bust,face --shading smooth --shading flat --mood smile --body fine --across --label --width 300 --height 420` (and `--body coarse`) |
 | `far-from-the-model.png` | bodies the judge warns about, and one it lets pass | `body` as in the labels, `--view front,side --across --label` |
 | `details.png` | hand, feet (GNM has no toes), the back and the top of the head | `'{body: {build: woman}}' --view hand,feet,face-back,face-above --pose a` |
 | `hair-styles.png` | the nine styles from five sides | `'{name: bald, body: {build: woman}, hair: {style: bald, color: "#6b4226"}}'` and the same with `buzz`, `crop`, `side`, `bob`, `long`, `bun`, `ponytail`, `curls`, `--view face,face-three-quarter,face-side,face-back,face-above --width 250 --height 250 --across --label` |
@@ -29,7 +30,8 @@ crop, brows and lashes. Each line is the command that made the picture, after `b
 | `looks-faces.png` | skin, blush, lips, eyes and brows at bust distance and near | six people: `skin.color` `#f0d5c0` (blush 0, then 1 with `mouth.color` `#b03a4a`), `#c68e62`, `#8a5a3a`, `#4a2f22` (blush 1, brows `thick: 2`), and a drawn one (`style: {head: 1.4, eyes: 1.6, plain: 0.6}`, brows `thick: -2`); eyes `#5b7f95`, `#4f7a3a`, `#3a2416`, `#2a1a10`, `#3f8fc0`; `--mood smile --view bust,face --width 300 --height 300 --across --label` |
 
 What to look for: in `style-range.png` eyes of 2 blow the face up, and a head of 1.8 sits on the shoulders without a
-neck; in `smooth-flat.png` flat shading only shows from near, because the triangles are small.
+neck; in `smooth-flat.png` flat shading only shows from near, because the triangles are small; in `body-coarse.png` it
+shows from afar, and the smooth columns say what the coarse body costs (edges of clothes, creases in a face from near).
 
 ## Pictures of acting
 

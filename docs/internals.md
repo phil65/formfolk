@@ -362,6 +362,17 @@ a cut; `span`; `path`), landmark points and the fields of the face as sums over 
 - The gums are moved to 9 mm under the skin where they were nearer (a smile pressed the chin's skin through them).
 - GNM's feet have no toes. Its group of the soles misses the lowest vertices by 2 mm, so the floor is the lowest skin.
 
+`--coarse` writes `data/body-coarse.bin` (1.1 MB) instead, and nothing else: the same body with 8,001 vertices, for
+faceted shading and for people far away. `readModel` reads it like the other; it has its own `id`. Only what a face
+shape moves by more than 8 mm stays whole (lips and eye sockets too), the teeth keep a third and the tongue a fifth
+of their vertices. Clothes, hair, brows and lashes are made on it as on the other, so a dressed person has about half
+the vertices and bytes and is built in a third of the time. What it costs: the edges of clothes are more angular,
+since they follow the skin's triangles (necklines, a jacket's front), and from near a smooth face shows slight
+creases. The measures are taken on its own mesh: the chest's level is searched on each body and comes out 2 cm
+lower here, so `chest` and `underbust` name slightly different cuts (on the average person 1.7 and 5 cm less) and a
+person who gives them is a little different on the coarse body; all other measures agree within 4 mm.
+`docs/pictures/body-fine.png` and `body-coarse.png` show both.
+
 ## Pictures without a screen
 
 `bun scripts/shot.ts <person.yaml | "{…}"> … --out sheet.png` grows people in Chromium's headless shell (software

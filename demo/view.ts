@@ -181,6 +181,9 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
   let pose: Pose | undefined
   let grew: ReturnType<typeof grownOf> | undefined
   let faceted = false
+  /** The body with fewer vertices, for faceted shading: loaded the first time it is asked for. */
+  let coarse: Awaited<ReturnType<typeof readModel>> | undefined
+  let shown: Person | undefined
   let viewName = 'front'
   /** Whether the camera is still where a view put it: then it follows a person who grows. */
   let framed = true
@@ -409,7 +412,8 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     guide: GUIDE,
     judge: judged,
     show(person) {
-      figure = buildFigure(person, model)
+      shown = person
+      figure = buildFigure(person, faceted && coarse ? coarse : model)
       grew = grownOf(model, person)
       recast()
       regrow()
@@ -511,7 +515,18 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     },
     flat(on) {
       faceted = on
-      regrow()
+      const again = (): void => {
+        if (shown) view.show(shown)
+        else regrow()
+      }
+      // Flat faces want few and large triangles: the coarse body, if the page has it.
+      if (on && !coarse)
+        void fetch('body-coarse.bin').then(async (answer) => {
+          if (!answer.ok) return
+          coarse = await readModel(new Uint8Array(await answer.arrayBuffer()))
+          if (faceted) again()
+        })
+      again()
     },
     turn(on) {
       controls.autoRotate = on
