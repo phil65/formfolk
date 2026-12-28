@@ -7,7 +7,7 @@
   down, walkers swing their arms more and land on the heel of a straighter leg, and the hips never jerk. Turns and
   runs take a little longer than before (180 degrees 2.0 s instead of 1.7). In `GAITS`, `bounce` replaces `dip` and
   `hop`; `back`, `inward` and `reach` are new.
-- A speed or a turn's `seconds` of 0, less or no number is an error that says what to write; it gave a broken pose.
+- A speed or a turn's `seconds` below 0.05 or no number is an error that says what to write; it gave a broken pose.
 
 ## [0.2.1] - 2026-12-28
 

@@ -1,7 +1,7 @@
 import { add, sub, times, turned } from '../figure/math.js'
 import type { Vec3 } from '../figure/types.js'
 import { flies, type Gait, type GaitShape, type MannerShape } from './gaits.js'
-import { clamp, forward, leftward, lerp, mix, near, pitch, smooth, span, yaw } from './math.js'
+import { clamp, forward, leftward, lerp, near, pitch, smooth, span, yaw } from './math.js'
 import type { Leg, Rig, Side } from './rig.js'
 import { alongPath, type Path, pathThrough, type Place, shareOf, speedShare, whenShare } from './way.js'
 
@@ -230,6 +230,9 @@ export const footRoom = (rig: Rig): number => 0.68 * Math.hypot(rig.legs.left.to
 export const footGap = (rig: Rig, left: Print, right: Print): number =>
   apart(sole(rig.legs.left, left), sole(rig.legs.right, right))
 
+/** Shares of the way of a foot in the air at which it needs room. */
+const ON_THE_WAY = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1]
+
 /** A turn on the spot, with steps when it is more than a glance. */
 export function planTurn(
   rig: Rig,
@@ -256,22 +259,32 @@ export function planTurn(
       // Side by side the heels of an opened foot and the other would meet: it steps out until there is room, at its
       // place and on the way there.
       const from = now[side]
-      let to = from
-      for (let out = width; out < 3 * width; out += 0.05 * width) {
-        to = standing(rig, { ...start, heading }, order.ground, out)[side]
-        const clear = [0.6, 0.8, 1].every((share) => {
-          const on = { ankle: mix(from.ankle, to.ankle, share), yaw: lerp(from.yaw, to.yaw, share) }
-          const both = { ...now, [side]: on }
-          return footGap(rig, both.left, both.right) >= 1.05 * footRoom(rig)
-        })
-        if (clear) break
-      }
       const t0 = order.from + i * slot
-      swings[side].push({
+      const stepTo = (out: number): Swing => ({
         times: [t0, t0 + 0.3 * slot, t0 + 0.8 * slot, t0 + 1.2 * slot],
-        ...{ from, to, off: 28, strike: 0, lift: 0.06 * rig.scale, soft: true },
+        ...{ from, to: standing(rig, { ...start, heading }, order.ground, out)[side] },
+        ...{ off: 28, strike: 0, lift: 0.06 * rig.scale, soft: true },
       })
-      now[side] = to
+      const room = (swing: Swing) => {
+        const gaps = ON_THE_WAY.map((share) => {
+          const both = { ...now, [side]: footAt(rig.legs[side], [swing], from, t0 + (0.3 + 0.5 * share) * slot) }
+          return footGap(rig, both.left, both.right)
+        })
+        return Math.min(...gaps)
+      }
+      let swing = stepTo(width)
+      let most = room(swing)
+      for (
+        let out = width;
+        most < 1.05 * footRoom(rig) && out < width + 2 * footRoom(rig);
+        out += 0.05 * footRoom(rig)
+      ) {
+        const wider = stepTo(out)
+        const gap = room(wider)
+        if (gap > most) [swing, most] = [wider, gap]
+      }
+      swings[side].push(swing)
+      now[side] = swing.to
       side = other(side)
     }
   }
@@ -320,11 +333,13 @@ export function footAt(leg: Leg, swings: readonly Swing[], first: Print, t: numb
   const a = pivoted(from, leg.toeFrom, swing.off)
   const b = pivoted(to, leg.heelFrom, -swing.strike)
   // Fast in the middle of the way, and highest early: the knee folds first.
-  const e = 0.35 * w + 0.65 * smooth(w)
+  // A soft step is off the floor before it goes sideways, and over its place before it is down.
+  const away = swing.soft ? smooth((w - 0.12) / 0.8) : smooth(w)
+  const e = swing.soft ? away : 0.35 * w + 0.65 * away
   const up = swing.lift * (swing.soft ? Math.sin(Math.PI * w ** 0.7) ** 2 : Math.sin(Math.PI * w ** 0.8))
   return {
     ankle: [lerp(a[0], b[0], e), lerp(a[1], b[1], e) + up, lerp(a[2], b[2], e)],
-    yaw: lerp(from.yaw, near(from.yaw, to.yaw), smooth(w)),
+    yaw: lerp(from.yaw, near(from.yaw, to.yaw), away),
     pitch: lerp(swing.off, -swing.strike, smooth(w * 1.15)),
     load: 0.3 * Math.cos(Math.PI * w) ** 2,
     air: Math.sin(Math.PI * w),

@@ -168,8 +168,10 @@ test('nothing jerks: the hips change their speed evenly, whatever the legs do', 
 }, 20_000)
 
 test('a turn on the spot: feet and legs keep a shoe apart, and one foot stands while the other steps', () => {
-  for (const figure of people) {
+  const thin = buildFigure({ name: 'Thin', body: { build: 'woman', hip: 0.5 } }, model)
+  for (const figure of [...people, thin]) {
     const rig = rigOf(figure)
+    const knees = long(minus(rest(figure, 'left_knee'), rest(figure, 'right_knee')))
     for (const to of [30, 60, 90, 135, 180, -120]) {
       const actor = createActor(figure, { idle: false })
       const done = actor.turn({ at: 0, to })
@@ -182,7 +184,7 @@ test('a turn on the spot: feet and legs keep a shoe apart, and one foot stands w
           return { ankle: at(`${side}_foot`), yaw: ((Math.atan2(x, z) - Math.atan2(rx, rz)) * 180) / Math.PI }
         }
         expect(footGap(rig, print('left'), print('right'))).toBeGreaterThan(0.9 * footRoom(rig))
-        expect(long(minus(at('left_knee'), at('right_knee')))).toBeGreaterThan(0.15)
+        expect(long(minus(at('left_knee'), at('right_knee')))).toBeGreaterThan(0.6 * knees)
         const steady = (['left', 'right'] as const).filter(
           (side) => long(minus(at(`${side}_toe_base`), before(`${side}_toe_base`))) < 0.0005,
         )
@@ -262,13 +264,33 @@ test('whatever the speed, legs reach the floor where they stand, and a walker do
   }
 })
 
+test('a turn on the spot: a foot is off the floor before it goes round, and does not slide', () => {
+  for (const figure of people) {
+    const actor = createActor(figure, { idle: false })
+    const done = actor.turn({ at: 0, to: 180 })
+    const slid = { left: 0, right: 0 }
+    let before = seen(actor, 0)
+    for (let t = FRAME; t <= done; t += FRAME) {
+      const at = seen(actor, t)
+      for (const side of ['left', 'right'] as const) {
+        const [x, , z] = minus(at(`${side}_toe_base`), before(`${side}_toe_base`))
+        if (down(figure, at, side) && down(figure, before, side)) slid[side] += Math.hypot(x, z)
+      }
+      before = at
+    }
+    // Metres in the three steps each foot takes.
+    expect(Math.max(slid.left, slid.right)).toBeLessThan(0.01)
+  }
+})
+
 test('a speed or a time that can not be is an error that says what to write, and changes nothing', () => {
   const actor = createActor(people[0]!, { idle: false })
-  for (const speed of [0, -1, Number.NaN, Infinity]) {
-    expect(() => actor.go({ at: 0, to: [0, 0, -3], speed })).toThrow(/metres a second above 0/)
+  for (const speed of [0, -1, Number.MIN_VALUE, Number.NaN, Infinity]) {
+    expect(() => actor.go({ at: 0, to: [0, 0, -3], speed })).toThrow(/at least 0.05/)
   }
-  for (const seconds of [0, -1, Number.NaN]) {
+  for (const seconds of [0, -1, Number.MIN_VALUE, Number.NaN]) {
     expect(() => actor.turn({ at: 0, to: 90, seconds })).toThrow(/leave seconds out/)
+    expect(() => actor.turn({ at: 0, to: [0, 0, 0], seconds })).toThrow(/leave seconds out/)
   }
   expect(actor.busyUntil).toBe(0)
   expect(actor.placeAt(9).facing).toBe(0)

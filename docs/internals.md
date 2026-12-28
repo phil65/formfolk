@@ -317,7 +317,8 @@ restlessness, in standing as in walking. The usual speed follows the legs (`1.25
 cut into a whole number of steps that end with the feet together.
 
 **Turns** go in pairs of steps of up to about 70 degrees: one foot opens towards where they turn, the other follows. A
-foot steps out as far as a shoe needs to pass the other (`footGap`, `footRoom` in `steps.ts`), and the body turns evenly
+foot steps out as far as a shoe needs to pass the other (`footGap`, `footRoom` in `steps.ts`), it is off the floor
+before it goes round and over its place before it is down, and the body turns evenly
 between them.
 
 `test/motion.test.ts` has what a run, a turn, a walk and sitting down must hold, in numbers. To look at it:

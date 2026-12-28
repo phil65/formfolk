@@ -42,6 +42,12 @@ const DOWN = 1.25
 const UP = 1.15
 /** How far the back is bowed at a share of the time of getting up: most at a third of it. */
 const bowed = (u: number) => Math.sin(Math.PI * u * (1.6 - 0.6 * u)) ** 2
+/** Throws when a turn can not take that long. */
+export function checkSeconds(seconds?: number): void {
+  if (seconds !== undefined && !(seconds >= 0.05 && Number.isFinite(seconds))) {
+    throw new Error(`A turn can not take ${seconds} seconds: write at least 0.05, or leave seconds out`)
+  }
+}
 const said = (n: number) => String(Math.round(n * 100) / 100)
 
 /**
@@ -98,9 +104,6 @@ export class Legs {
 
   turn(at: number, heading: number, seconds?: number): number {
     this.#seated(at, 'turn')
-    if (seconds !== undefined && !(seconds > 0 && Number.isFinite(seconds))) {
-      throw new Error(`A turn can not take ${seconds} seconds: write more than 0, or leave seconds out`)
-    }
     const from = Math.max(at, this.free)
     const to = near(this.#place.heading, heading)
     if (Math.abs(to - this.#place.heading) < 0.5) return from
@@ -110,9 +113,9 @@ export class Legs {
   go(at: number, through: readonly (readonly [number, number])[], gait: Gait, speed?: number): number {
     this.#seated(at, 'go')
     if (!(gait in GAITS)) throw new Error(`There is no gait "${gait}". There are: ${Object.keys(GAITS).join(', ')}`)
-    if (speed !== undefined && !(speed > 0 && Number.isFinite(speed))) {
+    if (speed !== undefined && !(speed >= 0.05 && Number.isFinite(speed))) {
       throw new Error(
-        `Nobody goes at a speed of ${speed}: write metres a second above 0 (a walk is about 1.2, a run 2.7), or leave speed out for the gait's own`,
+        `Nobody goes at a speed of ${speed}: write metres a second, at least 0.05 (a walk is about 1.2, a run 2.7), or leave speed out for the gait's own`,
       )
     }
     let from = Math.max(at, this.free)

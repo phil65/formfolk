@@ -5,7 +5,7 @@ import { poseOf, headBy } from './body.js'
 import { type Feeling, FEELING_NAMES } from './feelings.js'
 import { type Gait, MANNERS } from './gaits.js'
 import { type GestureName, GESTURE_NAMES, GESTURES, type Made, makeGesture } from './gestures.js'
-import { Legs } from './legs.js'
+import { checkSeconds, Legs } from './legs.js'
 import { headingOf, leftward, near } from './math.js'
 import { rigOf, type Side } from './rig.js'
 import { speechOf } from './say.js'
@@ -131,6 +131,7 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       return until(there)
     },
     turn({ at, to, seconds }) {
+      checkSeconds(seconds)
       const here = legs.last
       const from = Math.max(at, legs.free)
       let heading = to as number
