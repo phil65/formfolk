@@ -57,6 +57,9 @@ test('a puppet needs no model, and one that is there changes nothing', () => {
 
 test('a natural person without a model: an error that says what to hand in', () => {
   for (const person of [{}, anna, { look: 'natural' }] satisfies Person[]) expect(needsModel(person)).toBe(true)
+  // An empty file is no person yet: it is read with the body at hand, and `readPerson` says what is wrong.
+  expect(needsModel(null)).toBe(true)
+  expect(needsModel(undefined)).toBe(true)
   expect(() => buildFigure(anna)).toThrow(/^Anna grows from the body file: .*readModel.*body\.bin.*look: puppet/)
   expect(() => buildFigure({})).toThrow(/^This person grows from the body file/)
 })

@@ -341,8 +341,11 @@ function uncovered(skin: Part, hidden: Uint8Array): Part {
   return { ...skin, index }
 }
 
-/** Whether somebody grows from the body file: with `look: puppet` it need not be loaded. */
-export const needsModel = (person: Person): boolean => (person.look ?? USUAL.look) !== 'puppet'
+/**
+ * Whether somebody grows from the body file: with `look: puppet` it need not be loaded. What is no person yet (an empty
+ * file gives `null`) counts as one who does: `readPerson` then says what is wrong with it.
+ */
+export const needsModel = (person: Person | null | undefined): boolean => (person?.look ?? USUAL.look) !== 'puppet'
 
 /**
  * A person as a figure, by their `look`: the same text and model always give the same one. A puppet needs no model, and

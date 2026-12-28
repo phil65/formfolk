@@ -75,6 +75,8 @@ const sliders = buildSliders({
     // Somebody with this field alone, and the haircut, on which it depends what shows of the hair.
     const alone = path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), 1) as { hair?: object }
     const style = fieldOf(person, ['hair', 'style'])
+    // A bald head has no hair to cut: the check says so for every look, the puppet's notes leave it to that.
+    if (path[0] === 'hair' && path[1] !== 'style' && style === 'bald') return 'does nothing on a bald head'
     return puppetNotes({ ...alone, hair: { ...alone.hair, style } } as Person).find(
       (note) => note.path.join() === path.join(),
     )?.message
