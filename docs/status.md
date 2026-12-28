@@ -53,6 +53,8 @@ trial (`version: 0`): the format and the API may still change, and it is not on 
   backwards or sideways; no clips.
 - **Coarse body:** `chest` and `underbust` are cut 2 cm lower than on the fine body (each mesh searches its own widest
   chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
+  Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the
+  arms and the loop comes out 27 cm short. The cut itself has to learn where the trunk ends.
 - **Not there:** children (GNM knows adults only).
 
 ## Next steps
