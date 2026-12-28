@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 - People start and stop like people: the weight goes over to one foot before the other one leaves, the first and the last
   steps are shorter and slower, and the trunk leans a little against it. A way takes about a second longer for it (4 m
   at a walk: 4.8 seconds instead of 3.7). Who turns round and goes back steps out with the foot that turned first.
