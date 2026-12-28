@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 - Long hair stays whole when the head or the trunk turns: it rests on the shoulders and the back, moves with them there
   and winds between them and the head, so no shoulder comes through it. Long hair and a ponytail lie on the clothes
   instead of on the skin under them, so no shirt shows through, and long hair falls behind the shoulders without wings.
