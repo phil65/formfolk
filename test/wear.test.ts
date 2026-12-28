@@ -122,6 +122,16 @@ test(
   SLOW,
 )
 
+test('a full trouser cuff has a lower edge to cover the shoe opening', () => {
+  const piece = piecesOf({ kind: 'trousers', length: 1 }, facts)[0] as Cut
+  const under = new Float32Array(body.count)
+  const plain = cutSheet(body, piece, under).sheet
+  const cuff = cutSheet(body, piece, under, 0.014).sheet
+  expect(cuff.positions.length).toBeGreaterThan(plain.positions.length)
+  const low = (sheet: Sheet) => Math.min(...sheet.positions.filter((_, i) => i % 3 === 1))
+  expect(low(cuff)).toBeLessThan(low(plain) - 0.005)
+})
+
 test(
   'every example is dressed: parts that move with the skin, on their soles, the same every time',
   () => {

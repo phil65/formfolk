@@ -1,4 +1,5 @@
-import { type Body, limbsOf } from './body.js'
+import { LIMBS } from '../model/names.js'
+import { type Body, jointAt, limbsOf } from './body.js'
 import { type Cloth, clip, clothOf, valueAt } from './cloth.js'
 import { type Fields, fieldsOf } from './field.js'
 import { hangFrom } from './hang.js'
@@ -102,7 +103,7 @@ function deepOf(body: Body, inside: Uint8Array): Uint8Array {
 }
 
 /** How often an edge is drawn towards its own middle. */
-const STRAIGHTEN = 3
+const STRAIGHTEN = 5
 
 /**
  * The edges of a sheet made straighter: a cut goes through the skin's triangles one by one and comes out slightly
@@ -138,7 +139,7 @@ function straighten(sheet: Sheet, border: readonly (readonly [number, number, nu
  * A cut piece as a mesh: the skin inside its bounds, pushed out by `out` (and over what lies `under` it at each skin
  * vertex, in metres) and smoothed, its edges turned in, and free cloth below its hem.
  */
-export function cutSheet(body: Body, piece: Cut, under: Float32Array): Built {
+export function cutSheet(body: Body, piece: Cut, under: Float32Array, cuffDrop = 0): Built {
   const { facts, normals } = body
   const fields = fieldsOf(body, piece.from, piece.neck)
   const cloth = cutOut(body, fields)
@@ -169,6 +170,32 @@ export function cutSheet(body: Body, piece: Cut, under: Float32Array): Built {
   const moved = straighten(sheet, border)
   const free = border.filter(([a, b]) => onHem(a) && onHem(b))
   const turned = border.filter(([a, b]) => !(onHem(a) && onHem(b)))
+  if (cuffDrop) {
+    const legs = ['leg_left', 'leg_right', 'foot_left', 'foot_right'].map((limb) =>
+      LIMBS.indexOf(limb as (typeof LIMBS)[number]),
+    )
+    const ankle = jointAt(facts, 'left_foot')[1]
+    const cuff = new Map<number, number>()
+    const end = (v: number) => {
+      if (sheet.positions[v * 3 + 1]! > ankle + 0.07) return false
+      return [0, 1, 2].some((k) => cloth.share[v * 3 + k]! > 0 && legs.includes(facts.limb[cloth.skin[v * 3 + k]!]!))
+    }
+    const lower = (v: number) => {
+      let found = cuff.get(v)
+      if (found === undefined) {
+        const point = pointOf(v)
+        point.position[1] -= cuffDrop
+        moved.get(v)?.forEach((by, axis) => (point.position[axis]! += by))
+        cuff.set(v, (found = addPoint(sheet, point, piece.color)))
+      }
+      return found
+    }
+    for (const [a, b] of border) {
+      if (!end(a) || !end(b)) continue
+      sheet.index.push(b, a, lower(a), b, lower(a), lower(b))
+      sheet.source.push(-1, -1)
+    }
+  }
   if (piece.rim) {
     const inner = new Map<number, number>()
     const innerOf = (v: number) => {

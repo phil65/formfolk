@@ -107,8 +107,19 @@ export function hangFrom(
     })
     const far = start.map((vertex) => vertex.far)
     for (const { height, outline, out } of down) {
+      for (let i = 0; i < start.length; i++) {
+        far[i] = Math.max(far[i]!, farIn(outline, centre, start[i]!.direction) + out)
+      }
+      if (chain.closed) {
+        for (let pass = 0; pass < 2; pass++) {
+          const before = far.slice()
+          for (let i = 0; i < far.length; i++) {
+            const beside = (before[(i + far.length - 1) % far.length]! + before[(i + 1) % far.length]!) / 2
+            far[i] = Math.max(far[i]!, 0.7 * before[i]! + 0.3 * beside)
+          }
+        }
+      }
       const now = start.map(({ direction, held, top }, i) => {
-        far[i] = Math.max(far[i]!, farIn(outline, centre, direction) + out)
         const x = centre[0] + direction[0] * far[i]!
         const z = centre[1] + direction[1] * far[i]!
         const free = smooth(clamp((top - height) / TAKEOVER))

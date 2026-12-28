@@ -75,7 +75,12 @@ function build(body: Body, { garment, tucked }: Worn, under: Float32Array): Buil
       for (let v = 0; v < body.count; v++) if (limb[v] === foot && positions[v * 3 + 1]! < piece.welt) gone[v] = 1
     } else if (piece.type === 'solid') sheets.push(solidSheet(body, piece, under))
     else {
-      const { sheet, reach, deep } = cutSheet(body, piece, under)
+      const { sheet, reach, deep } = cutSheet(
+        body,
+        piece,
+        under,
+        garment.kind === 'trousers' && (garment.length ?? USUAL.trousers.length) > 0.98 ? 0.014 : 0,
+      )
       sheets.push(sheet)
       for (let v = 0; v < reach.length; v++) if (reach[v]! > under[v]!) under[v] = reach[v]!
       if (deep) for (let v = 0; v < body.count; v++) if (deep[v]) gone[v] = 1

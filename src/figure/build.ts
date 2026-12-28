@@ -24,8 +24,8 @@ export type Maker = (facts: BodyFacts, person: Person) => Made
 export const MAKERS: Maker[] = [wear, hair, brows, lashes]
 
 const MATERIALS: Record<ModelPart['name'], { kind: MaterialKind; roughness: number }> = {
-  skin: { kind: 'skin', roughness: 0.62 },
-  eyes: { kind: 'eye', roughness: 0.12 },
+  skin: { kind: 'skin', roughness: 0.72 },
+  eyes: { kind: 'eye', roughness: 0.2 },
   teeth: { kind: 'tooth', roughness: 0.3 },
   tongue: { kind: 'skin', roughness: 0.4 },
 }

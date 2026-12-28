@@ -220,8 +220,8 @@ function curtain(head: Head, given: HairGiven, hairdo: Pick<Hairdo, 'lift'>, the
           wide: (t) => broad * (0.5 + 0.5 * smooth(t / 0.15)) * lerp(1, the.blunt, smooth((t - 0.75) / 0.25)),
           thick: (t) =>
             the.thick * (0.4 + 0.6 * smooth(t / 0.15)) * lerp(1, 0.5 + 0.5 * the.blunt, smooth((t - 0.8) / 0.2)),
-          color: mix(varied(color, 0.05, ...who, 'root'), [0, 0, 0], 0.12 * layer),
-          tip: mix(varied(color, 0.1, ...who, 'tip'), [0, 0, 0], 0.12 * layer),
+          color: mix(varied(color, 0.05, ...who, 'root'), [0, 0, 0], 0.06 * layer),
+          tip: mix(varied(color, 0.1, ...who, 'tip'), [0, 0, 0], 0.06 * layer),
           fall: {
             below: () => -16,
             until: the.until(around, k) + layer * 0.012 * s,
@@ -289,16 +289,16 @@ const long: Styler = (head, given) => {
     line: partingOf(head, to),
     front: to > 0 ? [52, 30] : to < 0 ? [30, 52] : [42, 42],
     apart: 0.014 * s,
-    until: (az, k) => hem + 0.05 * smooth(1 - Math.abs(az) / 100) + 0.03 * chance(...given.seed, 'hem', k),
+    until: (az, k) => hem + 0.025 * smooth(1 - Math.abs(az) / 100) + 0.01 * chance(...given.seed, 'hem', k),
     full: s * lerp(0.008, 0.018, given.volume),
-    wide: 0.028 * s,
+    wide: 0.034 * s,
     thick: 0.007 * s,
-    blunt: 0.3,
+    blunt: 0.6,
     // At the shoulders the hair gives way to them: all of it goes behind, what hung beside the face too.
     around: (az, y) => {
       const low = smooth((levels.chin + 0.03 - y) / (levels.chin - levels.neck))
       const wide = Math.abs(az)
-      return (Math.sign(az) || 1) * lerp(wide, lerp(138, 180, smooth((wide - 30) / 150)), low)
+      return (Math.sign(az) || 1) * lerp(wide, Math.max(wide, 102 + 78 * smooth((wide - 30) / 150)), low)
     },
     out: () => 1,
     under: 1,
@@ -422,7 +422,7 @@ const curls: Styler = (head, given) => {
   const top = s * lerp(0.008, 0.024, given.length) * lerp(0.7, 1.3, given.volume)
   const size = s * lerp(0.0165, 0.023, given.length)
   const base = (down: number) => top * Math.min(1, (1 - down) * 5 + 0.3)
-  // Every curl is a ball half sunk in the closed layer, which shows only as the dark between them.
+  // Curved ridges overlap across the closed layer, with tips turning back toward their roots.
   const around = head.skull(0, 60)
   const rows = (0.92 * size) / around / RAD
   const roots = rootsOf(head, { rows, apart: 0.98 * size, margin: -3, seed: [...given.seed, 'curl'] })
@@ -432,17 +432,36 @@ const curls: Styler = (head, given) => {
     roots.push(direction(az, el))
     az += (0.9 * size) / (around * Math.max(0.35, Math.cos(el * RAD))) / RAD
   }
-  const balls = roots.map((root, k) => {
+  const locks = roots.map((root, k) => {
     const { az, el } = anglesOf(root)
     const who = [...given.seed, 'curl', k]
     const radius = size * lerp(0.8, 1.15, chance(...who, 'size'))
-    return {
-      centre: head.at(az, el, base(downOf(head, az, el)) + radius * lerp(-0.1, 0.25, chance(...who, 'out'))),
-      radius,
-      color: varied(given.color, 0.14, ...who),
+    const centre = head.at(az, el, base(downOf(head, az, el)) + 0.25 * radius)
+    const across = unit(cross(Math.abs(root[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], root))
+    const along = unit(cross(root, across))
+    const color = varied(given.color, 0.1, ...who)
+    const lock: Lock = { points: [], out: [], wide: [], thick: [], color, tip: varied(color, 0.07, ...who, 'tip') }
+    const phase = 2 * Math.PI * chance(...who, 'phase')
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8
+      const turn = phase + 1.55 * Math.PI * t
+      const reach = radius * (0.25 + 0.5 * smooth(t / 0.25))
+      lock.points.push(
+        add(
+          centre,
+          add(
+            scaled(across, reach * Math.cos(turn)),
+            add(scaled(along, reach * Math.sin(turn)), scaled(root, radius * (0.15 + 0.2 * Math.sin(Math.PI * t)))),
+          ),
+        ),
+      )
+      lock.out.push(root)
+      lock.wide.push(radius * (0.75 + 0.45 * Math.sin(Math.PI * t)))
+      lock.thick.push(radius * 0.25)
     }
+    return lock
   })
-  return { lift: (_, down) => base(down), hollow: () => 0.3, fade: 0.1, scalp: 0, roughness: 0.85, locks: [], balls }
+  return { lift: (_, down) => base(down), hollow: () => 0.15, fade: 0.1, scalp: 0, roughness: 0.8, locks }
 }
 
 export const STYLES: Record<Exclude<HairStyle, 'bald'>, Styler> = {

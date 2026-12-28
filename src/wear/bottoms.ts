@@ -6,7 +6,7 @@ import type { Cut, Piece, Ring } from './piece.js'
 import { HIPS, WAIST } from './tops.js'
 
 /** `length` of trousers as `along` of the leg: 0 just under the crotch, 0.5 the knee, 1 the ankle. */
-const legOf = (length: number) => (length <= 0.5 ? 0.17 + 0.66 * length : 0.5 + 0.86 * (length - 0.5))
+const legOf = (length: number) => (length <= 0.5 ? 0.17 + 0.66 * length : 0.5 + 0.98 * (length - 0.5))
 
 /** `length` of a skirt as the level of its hem: 0 just under the crotch, 0.5 the knee, 1 the ankle. */
 function hemOf(body: Body, length: number): number {

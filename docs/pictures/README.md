@@ -109,5 +109,6 @@ upon and the jacket's tail hangs behind the seat; in `wear-squat.png` the long s
 are lumpy from near.
 
 In the hair sheets, look at the hairline (forehead, temples, around the ears, nape), at the crown from above, and at
-where hanging hair meets ears and shoulders. Known weak spots: `curls` are balls, not ringlets; a thin short `bob` shows
-its single locks beside the face; very long hair keeps to the chest when the hips turn (`hair-poses.png`, twist).
+where hanging hair meets ears and shoulders. Known weak spots: `curls` are short curved locks, not ringlets; a thin short `bob`
+shows its single locks beside the face; very long hair keeps to the chest when the hips turn, and a shoulder comes
+through its wide curtain there (`hair-poses.png`, twist).

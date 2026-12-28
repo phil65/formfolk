@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Long hair stays spread across the back instead of narrowing to a tail; its tips end more evenly. Curly hair uses
+  overlapping curved locks in place of separate balls. Existing hair fields render differently.
+- Full-length trousers reach the ankle and their cuffs extend over the top of shoes. Cut edges and free hems are
+  smoother, including on the coarse body. These change the rendered shape of existing clothing.
+- Build faces have stronger leans, and skin and eyes have rougher materials. Existing people render differently.
+
 - People run: both feet leave the ground, the arms swing at the sides, the body leans and goes up and down with the
   steps. A turn on the spot no longer crosses the feet, hands no longer go through the thighs of somebody who sits
   down, walkers swing their arms more and land on the heel of a straighter leg, and the hips never jerk. Turns and

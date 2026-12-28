@@ -42,12 +42,12 @@ const WISH = 0.025
 /** What a build leans the face to, in deviations: men's faces are larger and wider at the jaw, their brows lower. */
 const FACES: Record<'woman' | 'man', Partial<Record<FaceField, number>>> = {
   woman: {
-    ...{ 'shape.width': -0.4, 'shape.length': -0.4, 'jaw.width': -0.6, 'jaw.height': -0.4, 'jaw.chin': -0.3 },
-    ...{ 'nose.width': -0.4, 'nose.length': -0.3, 'brows.height': 0.4, 'mouth.full': 0.3, 'cheeks.full': 0.3 },
+    ...{ 'shape.width': -0.65, 'shape.length': -0.55, 'jaw.width': -0.9, 'jaw.height': -0.6, 'jaw.chin': -0.45 },
+    ...{ 'nose.width': -0.55, 'nose.length': -0.45, 'brows.height': 0.55, 'mouth.full': 0.45, 'cheeks.full': 0.45 },
   },
   man: {
-    ...{ 'shape.width': 0.4, 'shape.length': 0.4, 'jaw.width': 0.6, 'jaw.height': 0.4, 'jaw.chin': 0.3 },
-    ...{ 'nose.width': 0.4, 'nose.length': 0.3, 'brows.height': -0.4, 'mouth.full': -0.3, 'cheeks.full': -0.3 },
+    ...{ 'shape.width': 0.65, 'shape.length': 0.55, 'jaw.width': 0.9, 'jaw.height': 0.6, 'jaw.chin': 0.45 },
+    ...{ 'nose.width': 0.55, 'nose.length': 0.45, 'brows.height': -0.55, 'mouth.full': -0.45, 'cheeks.full': -0.45 },
   },
 }
 /** How far a lean of the face may be missed, in deviations. */

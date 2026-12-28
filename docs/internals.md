@@ -25,7 +25,8 @@ Person ── solvePerson (src/model/solve.ts) ──► amounts of the model's 
   deviations from there (`BodySolution.place`). Girths cannot tell the builds apart (a man's chest minus underbust is
   the larger one); `test/model.test.ts` has a measure of the bust that does.
 - **Face**: `solveFace`, one linear step. Each field is a sum of landmark coordinates, scaled so that 1 is one
-  deviation among the model's faces. `style.plain` scales the result towards the average face.
+  deviation among the model's faces. Build faces have stronger implicit leans in the jaw, nose, brows and width.
+  `style.plain` scales the result towards the average face.
 - **Style**: space warps on the grown body (`styled`): the head about its joint, hands about the wrists, feet about
   the ankles, eyes as a band around both eyes plus each eye alone (at most 1.25). GNM's own `skel_*` modes are not
   used for this: they only lengthen bones. `BodyFacts.scale` says how much larger each skin vertex became, and the
@@ -143,7 +144,8 @@ in a narrow band beside the hip, the upper or the lower ones by its height, and 
 (`drapedAt`). All of it is a function of the pose alone: no frame knows of the one before.
 
 **Edges.** A cut goes through the skin's triangles one by one, so its edge comes out slightly jagged: each vertex of
-a border is drawn towards the middle of its two neighbours there, three times (`straighten` in `cut.ts`).
+a border is drawn towards the middle of its two neighbours there, five times (`straighten` in `cut.ts`). Closed free
+hems smooth their reach around each ring. A full trouser cuff has a short downward edge over the shoe opening.
 
 **One over another.** `layersOf(wear)` is the order of building: shoes first (trousers hang over shoes and boots),
 then the list's order, but a sweater or jacket listed before trousers or a skirt goes over them, and a shirt listed
@@ -187,7 +189,7 @@ the dice. `STYLES` has the eight that grow hair. A `Hairdo` is data:
 - `locks`: each a `Lock`, a middle line with, at every point, the way outward, a width and a thickness. `sweep` makes
   a lock a ridge of three points across: the edges sink under the neighbours and are darker, so strands show without a
   lamp, in smooth and in flat shading.
-- `balls`: a bun, the tie of a ponytail, every curl.
+- `balls`: a bun, the tie of a ponytail.
 
 Three ways to lay locks, in `styles.ts` and `flow.ts`:
 
@@ -198,6 +200,7 @@ Three ways to lay locks, in `styles.ts` and `flow.ts`:
   go out and come back in, so nothing kinks over an ear or a shoulder. `bob` ends over the shoulders; `long` sends
   all hair behind them. Nothing is pushed out of the body point by point: every lock comes to rest the same way.
 - the tail of a ponytail: one hung line, eight strands wound around it.
+- `curls`: overlapping curved ridges on the closed cap, instead of individual balls.
 
 Hair has no face shapes (`moving` is 0). Its weights go by height: the head down to the jaw, then the neck, then
 `spine_3` below the shoulders, so long hair stays on the back when the head turns. It does not swing, and it does not
@@ -212,8 +215,8 @@ every mood move it; `thick` is its width. Lashes stand on the upper lid's own ed
 on dark skin), darker skin around the eyes, lips, and for the eye a white that reddens to the corners, an iris with a
 dark rim, a pupil, the lid's shade and a painted light in the eye.
 
-Triangles (average woman, usual length): `buzz` 3,200, `crop` 9,100, `side` 10,600, `bob` 6,600, `long` 9,900, `bun`
-10,800, `ponytail` 11,200, `curls` 16,300; brows 120, lashes 168. A style builds in 10 to 50 ms.
+Triangles (average woman, usual length): `buzz` 3,200, `crop` 9,100, `side` 10,600, `bob` 6,400, `long` 9,700, `bun`
+10,800, `ponytail` 11,200, `curls` 8,500; brows 120, lashes 168. A style builds in 10 to 50 ms.
 
 Hair uses `Math.sin` and its kin, which engines need not round alike: the same text gives the same bytes in one
 engine (the tests hold that for Bun), not promised across engines.

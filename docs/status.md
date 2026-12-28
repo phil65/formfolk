@@ -47,16 +47,19 @@ that falls, the pack, the coarse body; 0.2.1 adds `formfolk/package.json` as an 
 - **Body:** face fields are subtle at ±2; GNM's feet have no toes; the judge warns above 2.04 m while the height slider
   goes to 2.1; the adult ranges in `shapes.ts` are not the model's. `style.head` and `style.eyes` are narrowed to what
   holds (0.85 to 1.5, 0.8 to 1.6).
-- **Clothes:** free cloth is the tent over both legs (`wear-walk.png`, `wear-sit-down.png`): a wide stride or a run
+- **Clothes:** shirts follow the chest and the belly instead of hanging from them. Free cloth is the tent over both
+  legs (`wear-walk.png`, `wear-sit-down.png`): a wide stride or a run
   opens a skirt as far as the legs go, however narrow it is cut, and its hem has corners at the sides; behind, where
   both halves of a skirt meet, there can be a crease; cloth does not swing, and it knows of no chair. Collars are
   lumpy from near. Not there: trousers in boots, heels.
 - **Cloth and light:** where cloth is shorter behind a bent leg its joint stretches, and three.js turns normals with
   the same matrix, so such a panel is lit slightly wrong (a review saw it; right would be the inverse transpose, in a
-  shader of our own). A top ends at the middle of the thigh at most; a coat below the knee would need a tail there
-  too. A leg turned half around (no pose does it) leaves its cloth without a direction.
-- **Hair:** long hair has a gap down the middle of the back at some lengths; `curls` are balls; `long` makes dark wings at
-  the shoulders; very long hair pokes through the back in `twist`; hair does not swing.
+  shader of our own; one that swapped the line in through `onBeforeCompile` drew nothing and is not in). A top ends
+  at the middle of the thigh at most; a coat below the knee would need a tail there too. A leg turned half around (no
+  pose does it) leaves its cloth without a direction.
+- **Hair:** long hair lies across the whole back, so a shirt shows through its parting in places, and in `twist` a
+  shoulder comes through it; `long` makes dark wings at the shoulders; near the crown some roots of locks show the
+  darker cap; `curls` are short curved locks, not ringlets; hair does not swing.
 - **Acting:** no steps backwards or sideways; no clips. A way begins and ends within two or three steps without a
   shift of weight before it or braking steps after it; a runner's fists leave the thumb out. A standing foot stays level
   on a slope, so its toes go into the ground uphill (1.2 cm at a rise of 0.4). Long steps end where legs do (a walk of
