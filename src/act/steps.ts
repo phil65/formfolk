@@ -1,6 +1,6 @@
 import { add, sub, times, turned } from '../figure/math.js'
 import type { Vec3 } from '../figure/types.js'
-import type { Gait, GaitShape, MannerShape } from './gaits.js'
+import { flies, type Gait, type GaitShape, type MannerShape } from './gaits.js'
 import { clamp, forward, leftward, lerp, near, pitch, smooth, span, yaw } from './math.js'
 import type { Leg, Rig, Side } from './rig.js'
 import { alongPath, type Path, pathThrough, type Place, shareOf, speedShare, whenShare } from './way.js'
@@ -21,6 +21,8 @@ export interface Swing {
   strike: number
   /** Metres the ankle is lifted on the way. */
   lift: number
+  /** Set down without a thud, as in a step on the spot. */
+  soft?: boolean
 }
 
 /** A foot at one second. */
@@ -66,7 +68,8 @@ export type Move = WayMove | TurnMove
 export function placeIn(move: Move, t: number): Place & { speed: number; done: number } {
   const x = span(t, move.from, move.to)
   if (move.kind === 'turn') {
-    const heading = lerp(move.start.heading, move.end.heading, (1 - Math.cos(Math.PI * x)) / 2)
+    // Even in the middle: the feet come round in even steps, and the body stays between them.
+    const heading = lerp(move.start.heading, move.end.heading, shareOf(x, 0.25))
     return { x: move.start.x, z: move.start.z, heading, speed: 0, done: 0 }
   }
   const { path, ramp, start } = move
@@ -115,6 +118,18 @@ export interface WayOrder {
   ground: Ground
 }
 
+/** Leg lengths the hips go while one foot of a runner is down: more would overstretch the leg. */
+const STANCE = 0.84
+
+/** The times of a step (`GaitShape.phases`) for its length in leg lengths: long steps of a run are longer flights. */
+function phasesFor(shape: GaitShape, length: number): GaitShape['phases'] {
+  const { phases } = shape
+  if (!flies(shape)) return phases
+  const share = Math.min(1, STANCE / ((2 + phases[1] - phases[2]) * length))
+  const [heelOff, toesOff, strike, flat] = phases
+  return [(heelOff + 2) * share - 2, (toesOff + 2) * share - 2, strike * share, flat * share]
+}
+
 /** A way and the steps along it. */
 export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, order: WayOrder): Planned<WayMove> {
   const { shape, manner, ground, from } = order
@@ -124,13 +139,15 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
   const usual = 1.25 * Math.sqrt(inseam / 0.8)
   const wanted = order.speed ?? usual * shape.speed * manner.speed
   const stride = inseam * (0.55 + 0.33 * (wanted / usual)) * manner.step
-  const count = Math.max(1, Math.round(total / stride))
+  // Rather one step more than one that is a lunge.
+  const count = Math.max(1, Math.round(total / stride), Math.ceil(total / (1.15 * stride)))
   const step = total / count
-  const ramp = Math.min(0.45, (0.1 + 0.35 * rig.scale * (wanted / usual) ** 1.2) / total)
+  const ramp = Math.min(0.45, (0.1 + 0.35 * rig.scale * (wanted / usual) ** 1.6) / total)
   // Even a short way takes the time its steps take.
   const seconds = Math.max(total / wanted / (1 - ramp), (count + 1) * 0.36)
   const pace = total / seconds / (1 - ramp)
   const when = (metres: number) => from + seconds * whenShare(clamp(metres / total), ramp)
+  const phases = phasesFor(shape, step / rig.legLength)
   const end: Place = { ...alongPath(path, total), heading: path.headings.at(-1)! }
   const wide = standWidth(rig)
   const narrow = Math.min(wide, shape.width * rig.scale)
@@ -152,7 +169,7 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
 
   const swings: Record<Side, Swing[]> = { left: [], right: [] }
   const now = { ...prints }
-  const [heelOff, toesOff, strike, flat] = shape.phases
+  const [heelOff, toesOff, strike, flat] = phases
   for (let k = 1; k <= count + 1; k++) {
     const closing = k > count
     const metres = Math.min(k, count) * step
@@ -175,9 +192,41 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
     side = other(side)
   }
   const to = Math.max(from + seconds, swings.left.at(-1)?.times[3] ?? 0, swings.right.at(-1)?.times[3] ?? 0)
-  const move: WayMove = { kind: 'way', from, to, start, end, path, ramp, pace, gait: shape, gaitName: order.gait, step }
+  const move: WayMove = {
+    ...{ kind: 'way', from, to, start, end, path, ramp, pace, step },
+    ...{ gait: { ...shape, phases }, gaitName: order.gait },
+  }
   return { move, swings, prints: now }
 }
+
+/** Heel and tip of the toes of a foot, on the ground. */
+function sole(leg: Leg, print: Print): [Vec3, Vec3] {
+  const reach = Math.hypot(leg.toeFrom[0], leg.toeFrom[2])
+  const end = (z: number): Vec3 => {
+    const at = add(print.ankle, turned(yaw(print.yaw), [(leg.toeFrom[0] * z) / reach, 0, z]))
+    return [at[0], 0, at[2]]
+  }
+  return [end(leg.heelFrom[2]), end(1.45 * reach)]
+}
+
+/** Metres between two lines on the ground. */
+function apart([a, b]: readonly [Vec3, Vec3], [c, d]: readonly [Vec3, Vec3]): number {
+  const cross = (o: Vec3, p: Vec3, q: Vec3) => (p[0] - o[0]) * (q[2] - o[2]) - (p[2] - o[2]) * (q[0] - o[0])
+  if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) return 0
+  const to = (p: Vec3, from: Vec3, end: Vec3) => {
+    const [x, z] = [end[0] - from[0], end[2] - from[2]]
+    const u = clamp(((p[0] - from[0]) * x + (p[2] - from[2]) * z) / (x * x + z * z || 1))
+    return Math.hypot(p[0] - from[0] - x * u, p[2] - from[2] - z * u)
+  }
+  return Math.min(to(a, c, d), to(b, c, d), to(c, a, b), to(d, a, b))
+}
+
+/** Metres the middle lines of two feet keep apart in a turn: the width of a shoe. */
+export const footRoom = (rig: Rig): number => 0.7 * Math.hypot(rig.legs.left.toeFrom[0], rig.legs.left.toeFrom[2])
+
+/** How far apart the middle lines of two feet are that stand or swing at these places. */
+export const footGap = (rig: Rig, left: Print, right: Print): number =>
+  apart(sole(rig.legs.left, left), sole(rig.legs.right, right))
 
 /** A turn on the spot, with steps when it is more than a glance. */
 export function planTurn(
@@ -187,21 +236,32 @@ export function planTurn(
   order: { from: number; heading: number; seconds?: number; ground: Ground },
 ): Planned<TurnMove> {
   const by = order.heading - start.heading
-  const seconds = order.seconds ?? 0.45 + Math.abs(by) / 140
+  const seconds = order.seconds ?? 0.5 + Math.abs(by) / 120
   const end: Place = { ...start, heading: order.heading }
   const swings: Record<Side, Swing[]> = { left: [], right: [] }
   const now = { ...prints }
   if (Math.abs(by) >= 12) {
-    const chunks = Math.ceil(Math.abs(by) / 75)
-    const slot = seconds / (2 * chunks)
+    // One foot opens towards where they turn, the other follows it.
+    const pairs = Math.ceil(Math.abs(by) / 61)
+    // The weight still goes over to a foot while the other one leaves: no step ends with a jerk.
+    const slot = seconds / (2 * pairs + 0.2)
+    const width = standWidth(rig)
     let side: Side = by > 0 ? 'left' : 'right'
-    for (let i = 0; i < 2 * chunks; i++) {
-      const heading = start.heading + (by * Math.ceil((i + 1) / 2)) / chunks
-      const to = standing(rig, { ...start, heading }, order.ground, standWidth(rig))[side]
+    for (let i = 0; i < 2 * pairs; i++) {
+      // The last pair turns less, so that they end with their feet as close as always.
+      const pair = (i >> 1) + 1
+      const heading = pair === pairs ? order.heading : start.heading + (by * pair) / (pairs - 0.3)
+      // Side by side the heels of an opened foot and the other would meet: it steps out as far as there is room.
+      let to = now[side]
+      for (let out = width; out < 3 * width; out += 0.05 * width) {
+        to = standing(rig, { ...start, heading }, order.ground, out)[side]
+        const both = { ...now, [side]: to }
+        if (footGap(rig, both.left, both.right) >= footRoom(rig)) break
+      }
       const t0 = order.from + i * slot
       swings[side].push({
-        times: [t0, t0 + 0.22 * slot, t0 + 0.82 * slot, t0 + slot],
-        ...{ from: now[side], to, off: 14, strike: 0, lift: 0.035 * rig.scale },
+        times: [t0, t0 + 0.3 * slot, t0 + 0.8 * slot, t0 + 1.2 * slot],
+        ...{ from: now[side], to, off: 28, strike: 0, lift: 0.06 * rig.scale, soft: true },
       })
       now[side] = to
       side = other(side)
@@ -253,12 +313,12 @@ export function footAt(leg: Leg, swings: readonly Swing[], first: Print, t: numb
   const b = pivoted(to, leg.heelFrom, -swing.strike)
   // Fast in the middle of the way, and highest early: the knee folds first.
   const e = 0.35 * w + 0.65 * smooth(w)
-  const up = swing.lift * Math.sin(Math.PI * w ** 0.8)
+  const up = swing.lift * (swing.soft ? Math.sin(Math.PI * w ** 0.7) ** 2 : Math.sin(Math.PI * w ** 0.8))
   return {
     ankle: [lerp(a[0], b[0], e), lerp(a[1], b[1], e) + up, lerp(a[2], b[2], e)],
     yaw: lerp(from.yaw, near(from.yaw, to.yaw), smooth(w)),
     pitch: lerp(swing.off, -swing.strike, smooth(w * 1.15)),
-    load: 0.3 * (1 - Math.sin(Math.PI * w)),
+    load: 0.3 * Math.cos(Math.PI * w) ** 2,
     air: Math.sin(Math.PI * w),
   }
 }

@@ -40,6 +40,8 @@ export interface PlaceNow extends Place {
 
 const DOWN = 1.25
 const UP = 1.15
+/** How far the back is bowed at a share of the time of getting up: most at a third of it. */
+const bowed = (u: number) => Math.sin(Math.PI * u * (1.6 - 0.6 * u)) ** 2
 const said = (n: number) => String(Math.round(n * 100) / 100)
 
 /**
@@ -175,7 +177,10 @@ export class Legs {
     return footAt(this.rig.legs[side], this.swings[side], this.#first[side], t)
   }
 
-  /** How far they sit at a second (0 to 1), how far they bow on the way down or up (0 to 1), and on what. */
+  /**
+   * How far they sit at a second (0 to 1), how far they bow on the way down or up (0 to 1), and on what. The back
+   * bows before the hips leave the seat, and comes up after they are on it: else they would fall over backwards.
+   */
   sitting(t: number): { weight: number; bow: number; on?: Sitting } {
     for (let i = this.sittings.length - 1; i >= 0; i--) {
       const on = this.sittings[i]!
@@ -183,11 +188,11 @@ export class Legs {
       if (t >= on.end) break
       if (t < on.seated) {
         const u = (t - on.from) / (on.seated - on.from)
-        return { weight: smooth(u), bow: Math.sin(Math.PI * u), on }
+        return { weight: smooth(u / 0.86), bow: bowed(1 - u), on }
       }
       if (t < on.up) return { weight: 1, bow: 0, on }
       const u = (t - on.up) / (on.end - on.up)
-      return { weight: 1 - smooth(u), bow: Math.sin(Math.PI * u), on }
+      return { weight: 1 - smooth((u - 0.2) / 0.8), bow: bowed(u), on }
     }
     return { weight: 0, bow: 0 }
   }

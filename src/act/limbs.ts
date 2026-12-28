@@ -1,6 +1,6 @@
 import { add, between, cross, dot, length, scaled, sub, times, turned, unit } from '../figure/math.js'
 import type { Quat, Vec3 } from '../figure/types.js'
-import { clamp, forward, lerp, near, pitch, slerp, yaw } from './math.js'
+import { clamp, forward, lerp, near as nearest, pitch, slerp, yaw } from './math.js'
 import type { Arm, Frame, Leg } from './rig.js'
 import type { FootNow } from './steps.js'
 
@@ -24,7 +24,7 @@ function middle(from: Vec3, to: Vec3, first: number, second: number, pole: Vec3)
 export function setLeg(frame: Frame, leg: Leg, foot: FootNow, heading: number): void {
   const hip = frame.place(leg.hip)
   // The knee points between where the hips face and where the toes point.
-  const facing = lerp(heading, near(heading, foot.yaw), 0.5)
+  const facing = lerp(heading, nearest(heading, foot.yaw), 0.5)
   const { middle: knee, end } = middle(hip, foot.ankle, leg.thigh, leg.shin, forward(facing))
   const base = yaw(facing)
   const thigh = times(between(turned(base, leg.thighRest), sub(knee, hip)), base)
@@ -38,7 +38,14 @@ export function setLeg(frame: Frame, leg: Leg, foot: FootNow, heading: number): 
 /** How upper arm and forearm stand in the world when the wrist is at `to`, the elbow towards `pole`. */
 export function armTo(frame: Frame, arm: Arm, to: Vec3, pole: Vec3): { upper: Quat; fore: Quat } {
   const shoulder = frame.place(arm.arm)
-  const { middle: elbow, end } = middle(shoulder, to, arm.upper, arm.fore, pole)
+  // The last bit of its length an arm stretches more and more slowly: else the elbow would snap when it gets straight.
+  const way = sub(to, shoulder)
+  const far = length(way)
+  const whole = arm.upper + arm.fore
+  const soft = 0.04 * whole
+  const over = far - (whole - soft)
+  const near = over > 0 ? add(shoulder, scaled(way, (whole - soft * Math.exp(-over / soft)) / far)) : to
+  const { middle: elbow, end } = middle(shoulder, near, arm.upper, arm.fore, pole)
   const base = frame.world(arm.arm)
   const upper = times(between(turned(base, arm.upperRest), sub(elbow, shoulder)), base)
   return { upper, fore: times(between(turned(upper, arm.foreRest), sub(end, elbow)), upper) }

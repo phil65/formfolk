@@ -20,35 +20,44 @@ export interface GaitShape {
   width: number
   /** Degrees the body leans forward at full speed. */
   lean: number
-  /** How far the arms swing against a walk's, and degrees the elbows are bent more. */
+  /**
+   * How far the arms swing for the length of the step, degrees the upper arms hang back in the middle of it, degrees the elbows
+   * are bent more, and degrees the forearms point inward.
+   */
   swing: number
+  back: number
   elbow: number
-  /** Metres the hips are lower than standing, and how far they go down on each landing and up in each flight. */
+  inward: number
+  /** Metres the hips are lower than standing, and a run's way up in each flight and down over each foot. */
   crouch: number
-  dip: number
-  hop: number
+  bounce: number
+  /** How straight a leg gets, as a share of its length. */
+  reach: number
   /** How far the hands close, 0 to 1. */
   fist: number
 }
 
 export const GAITS: Record<Gait, GaitShape> = {
   stroll: {
-    ...{ speed: 0.7, phases: [-1.92, -1.3, -0.5, -0.32], off: 48, strike: 10, lift: 0.03, width: 0.075 },
-    ...{ lean: 1, swing: 0.8, elbow: 0, crouch: 0, dip: 0, hop: 0, fist: 0 },
+    ...{ speed: 0.7, phases: [-1.91, -1.36, -0.55, -0.37], off: 48, strike: 14, lift: 0.03, width: 0.075 },
+    ...{ lean: 1, swing: 1.5, back: 0, elbow: 0, inward: 0, crouch: 0, bounce: 0, reach: 0.996, fist: 0 },
   },
   walk: {
-    ...{ speed: 1, phases: [-1.95, -1.33, -0.5, -0.3], off: 58, strike: 15, lift: 0.04, width: 0.065 },
-    ...{ lean: 3, swing: 1, elbow: 4, crouch: 0, dip: 0, hop: 0, fist: 0 },
+    ...{ speed: 1, phases: [-1.92, -1.37, -0.55, -0.35], off: 58, strike: 20, lift: 0.04, width: 0.065 },
+    ...{ lean: 3, swing: 1.4, back: 0, elbow: 4, inward: 0, crouch: 0, bounce: 0, reach: 0.996, fist: 0 },
   },
   hurry: {
-    ...{ speed: 1.35, phases: [-1.96, -1.36, -0.48, -0.3], off: 62, strike: 18, lift: 0.05, width: 0.055 },
-    ...{ lean: 6, swing: 1.25, elbow: 28, crouch: 0.01, dip: 0, hop: 0, fist: 0.2 },
+    ...{ speed: 1.35, phases: [-1.92, -1.39, -0.53, -0.35], off: 62, strike: 23, lift: 0.05, width: 0.055 },
+    ...{ lean: 6, swing: 1.55, back: 8, elbow: 28, inward: 0, crouch: 0.01, bounce: 0, reach: 0.996, fist: 0.2 },
   },
   run: {
-    ...{ speed: 2.2, phases: [-2, -1.62, -0.3, -0.2], off: 66, strike: 0, lift: 0.2, width: 0.03 },
-    ...{ lean: 11, swing: 1.7, elbow: 70, crouch: 0.035, dip: 0.03, hop: 0.04, fist: 0.6 },
+    ...{ speed: 2.2, phases: [-1.92, -1.6, -0.27, -0.15], off: 62, strike: 6, lift: 0.2, width: 0.03 },
+    ...{ lean: 20, swing: 2.05, back: 20, elbow: 78, inward: 22, crouch: 0.036, bounce: 0.03, reach: 0.985, fist: 0.6 },
   },
 }
+
+/** Whether both feet are off the ground between two steps: the toes of one leave before the heel of the other lands. */
+export const flies = ({ phases }: GaitShape): boolean => 2 + phases[1] < 1 + phases[2]
 
 /** How a manner shows: in the walk, in how somebody stands, and in how restless they are. */
 export interface MannerShape {
