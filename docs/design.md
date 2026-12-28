@@ -110,6 +110,30 @@ themselves such functions (fields in, `Piece[]` or `Lock[]` out), and only one p
 meshes. So programs can come later without a rebuild. Before they are built: the same test as for the village styles
 (three models, one task, three rounds with pictures, a person looks).
 
+### Other styles of people (idea, 2026-12-28)
+
+Today there is one body, GNM's, and `style` turns dials on it (head, eyes, hands, feet, `plain`); a host can add its
+own materials and faceted shading. That reaches from realistic to large-headed and low-poly, not further: a paper
+cut-out person, a block person or a stick figure is another body, not this one bent.
+
+What already carries other bodies is the `Figure`: parts of any shape, joints by name at any place, face shapes by
+name. An actor reads leg lengths and hip height from the joints, so the same orders move a figure of any proportions,
+and `figureObject` draws whatever parts there are. What is bound to GNM: `buildFigure` (one builder), the makers
+(clothes and hair wrap GNM's skin) and the measures in a figure.
+
+So a style in this sense is *a builder: a `Person` in, a `Figure` out*, with its own makers and, if it moves
+differently, its own gaits and manners (those are data already). The same person text and the same orders, another
+look. Steps, in this order:
+
+1. One second builder written by hand in this package, far from the first (flat cut-out people: a large round head,
+   a small body, a mouth and eyes that are a few shapes), to find what the contract must say: which joints a figure
+   must have, which face shapes an actor may count on, what a person's fields mean where there is no waist to measure
+   (a field that a style cannot show warns, it is no error).
+2. Then name the choice in the person's text (which field is open) and check a built `Figure` like any other data
+   (joints known, weights that sum, sizes within limits).
+3. Then a style as a program, by the contract above: `figure(person, dice)` yields a `Figure`, checked. Not before
+   two builders exist: one cannot tell from one what is general.
+
 ### How they meet in a film
 
 formfolk knows none of the others; the host joins them.
