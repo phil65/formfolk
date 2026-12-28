@@ -272,10 +272,15 @@ test('as orders: the answer says that they step and what they face, and a wrong 
   const actor = still(people[0]!)
   const said = (go: object) => tell(actor, { go } as Order, actor.busyUntil).text
   expect(said({ to: [0, 0, -0.4] })).toMatch(
-    /^Anna steps back towards \[0, 0, -0.4\], about 0.4 m, still facing 0°; there at/,
+    /^Anna goes to \[0, 0, -0.4\], about 0.4 m, and steps back, still facing 0°; there at/,
   )
   expect(said({ to: [0.4, 0, -0.4] })).toContain('steps to their left')
   expect(said({ to: [-1, 0, -1.6], turn: false })).toContain('steps back and to their right')
+  // What they face in the end is not what they faced on the way.
+  const turning = still(people[0]!)
+  const there = tell(turning, { go: { to: [0, 0, -0.4], facing: 90 } })
+  expect(there.text).toContain('steps back, still facing 0°, then turns to 90°; there at')
+  expect(Math.round(turning.placeAt(there.ends).facing)).toBe(90)
   expect(said({ to: [-1, 0, 2] })).toContain('goes to [-1, 0, 2] at a walk')
   for (const field of ['back', 'side', 'backwards']) {
     expect(() => said({ to: [0, 0, 0], [field]: true })).toThrow(new RegExp(`go has no ${field}.*turn: false`))

@@ -58,6 +58,7 @@ export interface Answer {
 const s = (n: number) => `${Math.round(n * 10) / 10} s`
 const m = (n: number) => `${Math.round(n * 100) / 100} m`
 const place = (p: Vec3) => `[${p.map((n) => Math.round(n * 100) / 100).join(', ')}]`
+const degrees = (n: number) => `${Math.round(-near(0, -n))}°`
 const isPlace = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number')
 const fields = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
@@ -83,9 +84,10 @@ function checkGo(o: Record<string, unknown>): void {
   }
 }
 
-/** Which way they stepped on a straight way that ends then, and what they faced: nothing when they went ahead. */
-function unturned(actor: Actor, from: Vec3, at: number, ends: number): { where: string; facing: number } | undefined {
-  const [x, , z] = actor.placeAt(ends).at
+/** How they stepped on a straight way that ends then, in words, and what they faced: nothing when they went ahead. */
+function unturned(actor: Actor, from: Vec3, at: number, ends: number): string | undefined {
+  const last = actor.placeAt(ends)
+  const [x, , z] = last.at
   const [dx, dz] = [x - from[0], z - from[2]]
   const half = Math.hypot(dx, dz) / 2
   if (half < 0.01) return undefined
@@ -100,7 +102,8 @@ function unturned(actor: Actor, from: Vec3, at: number, ends: number): { where: 
   if (Math.abs(off) <= 60) return undefined
   const aside = off > 0 ? 'to their left' : 'to their right'
   const where = Math.abs(off) < 110 ? aside : Math.abs(off) > 160 ? 'back' : `back and ${aside}`
-  return { where, facing: near(0, facing) }
+  const turns = Math.abs(near(facing, last.facing) - facing) > 0.5 ? `, then turns to ${degrees(last.facing)}` : ''
+  return `steps ${where}, still facing ${degrees(facing)}${turns}`
 }
 
 /** What agents are told about orders: the names, their fields and what they answer. */
@@ -154,7 +157,7 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
       const far = Math.hypot(to[0] - from[0], to[2] - from[2])
       const how = o.via === undefined ? unturned(actor, from, at, ends) : undefined
       const text = how
-        ? `${who} steps ${how.where} towards ${place(to)}, about ${m(far)}, still facing ${Math.round(how.facing)}°`
+        ? `${who} goes to ${place(to)}, about ${m(far)}, and ${how}`
         : `${who} goes to ${place(to)} at a ${gait}, about ${m(far)}`
       return { text: `${text}; there at ${s(ends)}.`, ends }
     }

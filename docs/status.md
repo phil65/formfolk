@@ -74,6 +74,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 - **Acting:** no clips. A runner's fists leave the thumb out. Who steps back does not look over the shoulder (a `look` at
   what is behind them does it by hand), and every way ends with the feet together: one told right after another (a walk,
   a step aside, a walk) begins with a new shift of weight, so there is half a second of standing between them.
+  A turn on the spot is many quick small steps (six for 180° in two seconds); fewer and larger ones need wider prints or
+  a pivot on the ball of the foot. In steps aside the hips are two thirds of the way over the foot that carries, not on it.
   On stairs feet stand level, but a foot that swings knows nothing of the edges between. Long steps end where legs do (a
   walk of more than about 2 m/s and a run of more than 6 only get quicker), and a swinging foot may cut its way short
   by 3 cm at such speeds. Arms stop when the feet do; they do not swing out.

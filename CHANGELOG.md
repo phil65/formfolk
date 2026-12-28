@@ -4,7 +4,8 @@
 
 - People step back and aside: `{ go: { to } }` to a place up to half a metre behind or beside them no longer turns them
   round, they step there and go on facing where they face. `turn: false` does so however far it is, `turn: true` turns
-  also for a short way. `seconds`, `speed`, `facing` and `gap` work as ever; a run or `via` with `turn: false` is an error.
+  also for a short way. `seconds`, `speed`, `facing` and `gap` work as ever; `via` with `turn: false` is an error, and so is a run
+  that would go back or aside.
 - An unknown field in `go` as data is an error that names the fields there are.
 - Who turns to go somewhere steps out with the foot that is behind, without closing the feet and halting first. Turning
   feet are longer in the air and higher, and who looks at nothing in particular looks where they turn to first.
