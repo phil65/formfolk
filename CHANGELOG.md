@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 - People step back and aside: `{ go: { to } }` to a place up to half a metre behind or beside them no longer turns them
   round, they step there and go on facing where they face. `turn: false` does so however far it is, `turn: true` turns
   also for a short way. `seconds`, `speed`, `facing` and `gap` work as ever; `via` with `turn: false` is an error, and so is a run
