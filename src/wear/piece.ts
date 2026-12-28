@@ -26,6 +26,16 @@ interface Stuff {
   color: Color
   /** Default `cloth`. */
   material?: MaterialKind
+  /** It hangs from the trunk instead of following it. Left out: it follows the skin. */
+  falls?: Falls
+}
+
+/** How cloth falls from chest, belly and shoulder blades. */
+export interface Falls {
+  /** 0 it clings to the trunk, 1 it falls freely from what stands out furthest. */
+  share: number
+  /** The level (as `Region.level`) at which it is gathered to the body again: where a shirt is tucked in. */
+  until?: number
 }
 
 /**

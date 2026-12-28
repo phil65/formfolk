@@ -113,11 +113,22 @@ their weights and their face shapes. It lies `out` metres over the skin along a 
 says so. Smoothing moves a vertex outwards only, and by 6 cm at most: cloth spans the hollow of the back and never
 goes into the body. Edges are turned in by `rim`, so cloth has a thickness to look at. The parts are double-sided.
 
+**Tops hang** (`src/wear/fall.ts`). A piece with `falls` is not cut from the body but from what falling cloth makes of
+it (`fallingBody`), the same skin vertices in other places. The trunk is sliced every 1.5 cm; the hull of each slice,
+as distances in 64 directions from an upright line, is how far cloth is out there; and from the top down no slice is
+nearer than the one above it less 12 cm a metre in front and behind, 40 at the sides. Every vertex of the trunk goes
+out to that surface and slides on it towards the middle of its neighbours, so the underside of a bust is spread
+instead of folded. It fades out towards the shoulders and the arms; beside the hips vertices slide only where the
+cloth is far from the skin, because one that came up from the thigh would go with the thigh in a squat. Levels,
+`along` and `around` go with the vertices: a hem stays level and a row of buttons straight. `share` is how much of all
+this a garment does (`fit` 0.3 and more: all of it), and `until` the level at which a tucked shirt is back at the body.
+A garment falls at least as much as the ones under it.
+
 **The neck.** A `Neckline` is a round hole (a ball about a point in the neck, `wide` and `forward` in neck radii), a
 line between `back` and `front` above which there is nothing, and a notch `v` down the chest. `band` keeps only what
 is near the hole and the notch: that is a collar or a lapel.
 
-**Free cloth.** Above the hips a top follows the body. Below (`HIPS`, 0.86 on the torso's scale) cloth with a `hang`
+**Free cloth.** Above the hips a top is cut from the skin. Below (`HIPS`, 0.86 on the torso's scale) cloth with a `hang`
 goes on as rings: each ring is the outline of trunk and legs with what they wear at its height, never narrower than
 the ring above. A ring follows the joints of the hem, and within 10 cm below it the joints of free cloth. A skirt is
 a short cut at the waist and rings down to its hem.
@@ -149,8 +160,8 @@ hems smooth their reach around each ring. A full trouser cuff has a short downwa
 
 **One over another.** `layersOf(wear)` is the order of building: shoes first (trousers hang over shoes and boots),
 then the list's order, but a sweater or jacket listed before trousers or a skirt goes over them, and a shirt listed
-before them is tucked in. The builder keeps how far over each skin vertex the clothes so far lie; the next cut lies
-3 mm over that. So nothing has a layer number, and a jacket over a sweater is wider than one over a shirt.
+before them is tucked in. The builder keeps where the clothes so far lie over each skin vertex; the next cut lies
+3 mm over that, measured along its own normal. So nothing has a layer number, and a jacket over a sweater is wider than one over a shirt.
 
 **What is hidden.** A cut with `covers` hides the skin triangles that lie a ring of vertices inside its border, and
 the same triangles of the garments under it. Skirts, the free part of tops, the front of an open jacket and sandals

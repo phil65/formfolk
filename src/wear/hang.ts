@@ -13,10 +13,10 @@ const TAKEOVER = 0.1
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 const smooth = (x: number) => x * x * (3 - 2 * x)
 
-type Flat = readonly [number, number]
+export type Flat = readonly [number, number]
 
 /** The convex outline of points in a plane, counter-clockwise. */
-function hullOf(points: Flat[]): Flat[] {
+export function hullOf(points: Flat[]): Flat[] {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
   const cross = (o: Flat, a: Flat, b: Flat) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
   const half = (list: Flat[]) => {
@@ -46,18 +46,22 @@ function bodyAt(body: Body, height: number): number[] {
 }
 
 /** How far from `centre` in a direction the outline is; 0 if the direction misses it. */
-function farIn(outline: Flat[], centre: Flat, direction: Flat): number {
+export function farIn(outline: Flat[], centre: Flat, direction: Flat): number {
+  const [dx, dz] = direction
   let far = 0
-  outline.forEach((p, i) => {
-    const q = outline[(i + 1) % outline.length]!
-    const edge: Flat = [q[0] - p[0], q[1] - p[1]]
-    const across = direction[0] * edge[1] - direction[1] * edge[0]
-    if (Math.abs(across) < 1e-12) return
-    const to: Flat = [p[0] - centre[0], p[1] - centre[1]]
-    const t = (to[0] * edge[1] - to[1] * edge[0]) / across
-    const u = (to[0] * direction[1] - to[1] * direction[0]) / across
+  for (let i = 0; i < outline.length; i++) {
+    const p = outline[i]!
+    const q = outline[i + 1 < outline.length ? i + 1 : 0]!
+    const ex = q[0] - p[0]
+    const ez = q[1] - p[1]
+    const across = dx * ez - dz * ex
+    if (Math.abs(across) < 1e-12) continue
+    const x = p[0] - centre[0]
+    const z = p[1] - centre[1]
+    const t = (x * ez - z * ex) / across
+    const u = (x * dz - z * dx) / across
     if (u >= -1e-9 && u <= 1 + 1e-9 && t > far) far = t
-  })
+  }
   return far
 }
 

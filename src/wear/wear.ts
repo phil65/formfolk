@@ -7,6 +7,7 @@ import { wearOf } from '../person/usual.js'
 import { type Body, bodyOf } from './body.js'
 import { bottomPieces } from './bottoms.js'
 import { cutSheet } from './cut.js'
+import { fallingBody } from './fall.js'
 import { partOf } from './part.js'
 import type { Piece } from './piece.js'
 import type { Sheet } from './sheet.js'
@@ -60,14 +61,36 @@ interface Built {
   covered: Uint8Array
 }
 
-/** One garment as sheets. `under` is how far over each skin vertex the clothes so far lie, and learns of this one. */
-function build(body: Body, { garment, tucked }: Worn, under: Float32Array): Built {
+/** The clothes so far. */
+interface Under {
+  /** Where the outermost of them lies over each skin vertex: x, y, z. */
+  lies: Float32Array
+  /** How much the most hanging of them falls (`Falls.share`). */
+  falls: number
+}
+
+/** One garment as sheets. `so` learns of it. */
+function build(bare: Body, { garment, tucked }: Worn, so: Under): Built {
+  const pieces = piecesOf(garment, bare.facts, { tucked })
+  // The pieces of a garment fall as one, and at least as much as what they lie over.
+  const falls = pieces[0]!.falls
+  if (falls) so.falls = Math.max(so.falls, falls.share)
+  const body = falls ? fallingBody(bare, { ...falls, share: so.falls }) : bare
+  const { lies } = so
+  /** How far over each vertex of this body the clothes lie, in metres. */
+  const under = new Float32Array(body.count)
+  for (let v = 0; v < body.count; v++) {
+    let over = 0
+    for (let i = v * 3; i < v * 3 + 3; i++) over += (lies[i]! - body.facts.positions[i]!) * body.normals[i]!
+    under[v] = Math.max(0, over)
+  }
+  const before = under.slice()
   const { index } = body.facts
   const sheets: Sheet[] = []
   const { limb, positions } = body.facts
   /** 1 for each skin vertex that lies deep under a piece, or in a closed sole. */
   const gone = new Uint8Array(body.count)
-  for (const piece of piecesOf(garment, body.facts, { tucked })) {
+  for (const piece of pieces) {
     if (piece.type === 'sole') {
       sheets.push(soleSheet(body, piece))
       if (!piece.closed) continue
@@ -85,6 +108,10 @@ function build(body: Body, { garment, tucked }: Worn, under: Float32Array): Buil
       for (let v = 0; v < reach.length; v++) if (reach[v]! > under[v]!) under[v] = reach[v]!
       if (deep) for (let v = 0; v < body.count; v++) if (deep[v]) gone[v] = 1
     }
+  }
+  for (let v = 0; v < body.count; v++) {
+    if (under[v] === before[v]) continue
+    for (let i = v * 3; i < v * 3 + 3; i++) lies[i] = positions[i]! + under[v]! * body.normals[i]!
   }
   const covered = new Uint8Array(index.length / 3)
   for (let t = 0; t < covered.length; t++) {
@@ -107,7 +134,7 @@ function uncovered(sheet: Sheet, hidden: Uint8Array): Sheet {
 /** The maker of clothes: every garment of `wear` as a part, the skin under them hidden, the person on their soles. */
 export const wear: Maker = (facts, person): Made => {
   const body = bodyOf(facts)
-  const under = new Float32Array(body.count)
+  const under: Under = { lies: facts.positions.slice(), falls: 0 }
   const built = layersOf(wearOf(person)).map((worn) => build(body, worn, under))
   const hidden = new Uint8Array(facts.index.length / 3)
   const parts: Part[] = []

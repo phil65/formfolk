@@ -2,7 +2,7 @@ import { USUAL } from '../person/shapes.js'
 import type { Top } from '../person/types.js'
 import { type Body, jointAt, levelOf } from './body.js'
 import { shade } from './colors.js'
-import type { Cut, Neckline, Piece, Region, Ring, Solid } from './piece.js'
+import type { Cut, Falls, Neckline, Piece, Region, Ring, Solid } from './piece.js'
 
 /** Where trousers and skirts begin, as a level: under the navel. */
 export const WAIST = 0.6
@@ -62,6 +62,8 @@ export function topPieces(top: Top, body: Body, how: { tucked?: boolean } = {}):
   const sleeve = 0.05 + 0.88 * (top.sleeves ?? usual.sleeves)
   const out = THICK[top.kind] + 0.004 * fit
   const loose = 0.05 * fit
+  // Only a tight top clings to chest and belly, any other hangs from them.
+  const falls: Falls = { share: Math.min(1, fit / 0.3), ...(how.tucked && { until: WAIST - 0.015 }) }
   const front: Pick<Region, 'around'> = open ? { around: [GAP, 1 - GAP] } : {}
   const trunk: Region[] = [
     { limb: 'torso', level: [0, cutTo], ...front },
@@ -148,5 +150,5 @@ export function topPieces(top: Top, body: Body, how: { tucked?: boolean } = {}):
       pieces.push(solid)
     }
   }
-  return pieces
+  return pieces.map((piece) => ({ ...piece, falls }))
 }

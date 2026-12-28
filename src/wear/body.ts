@@ -60,7 +60,7 @@ function neighbours(index: Uint32Array, count: number): Body['near'] {
   return { start, list }
 }
 
-function smoothed(normals: Float32Array, near: Body['near'], passes: number): Float32Array {
+export function smoothed(normals: Float32Array, near: Body['near'], passes: number): Float32Array {
   let now = Float32Array.from(normals)
   for (let pass = 0; pass < passes; pass++) {
     const next = Float32Array.from(now)

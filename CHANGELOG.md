@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Shirts, sweaters and jackets hang: from bust, belly and shoulder blades the cloth falls to the hem instead of going
+  back to the body, and a tucked one comes back to the waistband. `fit` says how much: below 0.3 a top clings more and
+  more, at 0 it follows the body as before. Tops render differently; in `piecesOf` their pieces have a new field `falls`.
+
 ## [0.5.0] - 2026-12-28
 
 - `go` takes `seconds` in place of a `speed`: `{ go: { to: [0, 0, 4], seconds: 6 } }` is there after six seconds, a turn

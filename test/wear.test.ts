@@ -5,7 +5,7 @@ import { growBody } from '../src/figure/build'
 import { JOINTS, LIMBS } from '../src/model'
 import { EXAMPLES, type Garment, type Person, readPerson, wearOf } from '../src/person'
 import { type Cut, layersOf, piecesOf, wear } from '../src/wear'
-import { bodyOf, jointAt } from '../src/wear/body'
+import { bodyOf, heightOf, jointAt } from '../src/wear/body'
 import { cutSheet } from '../src/wear/cut'
 import type { Sheet } from '../src/wear/sheet'
 import { model } from './body'
@@ -318,6 +318,35 @@ test(
     expect(tail.high).toBeLessThan(hipsOf(inCoat)[2] - 0.05)
     const fell = span(posed(inCoat, coat, POSES.sit(inCoat)), 1, lowBack(coat))
     expect(fell.high).toBeLessThan(hipsOf(inCoat)[1])
+  },
+  SLOW,
+)
+
+test(
+  'a top falls from the bust to its hem, a tight one follows the body, and a jacket stays over both',
+  () => {
+    const woman = growBody({ body: { build: 'woman', chest: 1.12, underbust: 0.84, waist: 0.8 } }, model).facts
+    /** How far forward the front of a garment is, every two centimetres from the bust down to a shirt's hem. */
+    const front = (list: Garment[], name: string) => {
+      const { positions } = wear(woman, { wear: list } as Person).parts.find((part) => part.name === name)!
+      const rows: number[] = []
+      const top = heightOf(bodyOf(woman), 0.32)
+      for (let v = 0; v < positions.length; v += 3) {
+        const row = Math.floor((top - positions[v + 1]!) / 0.02)
+        if (row >= 0 && row < 12 && Math.abs(positions[v]!) < 0.1)
+          rows[row] = Math.max(rows[row] ?? -1, positions[v + 2]!)
+      }
+      return rows
+    }
+    /** The most that it goes back below what stood out further up. */
+    const back = (rows: number[]) =>
+      Math.max(...rows.map((z, row) => Math.max(...rows.slice(0, row + 1)) - 0.12 * 0.02 * row - z))
+    const usual = front([{ kind: 'shirt' }], 'shirt')
+    expect(usual).toHaveLength(12)
+    expect(back(usual)).toBeLessThan(0.005)
+    expect(back(front([{ kind: 'shirt', fit: 0 }], 'shirt'))).toBeGreaterThan(0.015)
+    const over = front([{ kind: 'shirt' }, { kind: 'jacket', fit: 0 }], 'jacket')
+    over.forEach((z, row) => expect(z).toBeGreaterThan(usual[row]!))
   },
   SLOW,
 )

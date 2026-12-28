@@ -42,13 +42,16 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 ## What is weak
 
 - **Builds:** `woman` and `man` now differ at a glance (`pictures/builds.png`), by modes of the model chosen by eye.
-  Still weak: a shirt clings to a man's chest and shows its muscles; the faces of the builds differ less than the
+  Still weak: the faces of the builds differ less than the
   bodies; a small `chest` alone makes a woman thin all over instead of flat (the model's cheapest way to a girth is
   weight); the frame's ratios are ANSUR II from memory and want checking against the tables.
 - **Body:** face fields are subtle at ±2; GNM's feet have no toes; the judge warns above 2.04 m while the height slider
   goes to 2.1; the adult ranges in `shapes.ts` are not the model's. `style.head` and `style.eyes` are narrowed to what
   holds (0.85 to 1.5, 0.8 to 1.6).
-- **Clothes:** shirts follow the chest and the belly instead of hanging from them. Free cloth is the tent over both
+- **Clothes:** tops hang from chest and belly at rest, but as an offset of the skin: when somebody bends, the cloth
+  bends with the belly and does not fall anew, and it has no folds. Above the bust and under the arms it still follows
+  the body, so a heavy man's chest shows a crease beside the arm. The front edges of an open jacket are a little wavy
+  over a large bust, and a button sits on the nearest vertex, so it can be a centimetre off the middle. Free cloth is the tent over both
   legs (`wear-walk.png`, `wear-sit-down.png`): a wide stride or a run
   opens a skirt as far as the legs go, however narrow it is cut, and its hem has corners at the sides; behind, where
   both halves of a skirt meet, there can be a crease; cloth does not swing, and it knows of no chair. Collars are
