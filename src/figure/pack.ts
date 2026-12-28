@@ -6,7 +6,7 @@
  * then the blocks in the order the header names them, each filled up to four bytes. Little-endian.
  */
 import { SHAPES } from '../model/names.js'
-import type { Figure, MaterialKind, Part, Skeleton } from './types.js'
+import type { Drape, Figure, MaterialKind, Part, Skeleton } from './types.js'
 
 const VERSION = 1
 /** Positions are whole steps from here: a person stands on y = 0, so its middle is about a metre up. */
@@ -47,6 +47,8 @@ interface FigureHeader {
   measures: Record<string, number>
   joints: { names: string[]; parents: number[] }
   skinning: { follows: number[]; driver: number[] }
+  /** The joints of free cloth: which skinning joint, and how it turns. */
+  drapes?: [joint: number, drape: Drape][]
   parts: PartHeader[]
 }
 
@@ -301,6 +303,7 @@ export function packFigure(figure: Figure, options: PackOptions = {}): Uint8Arra
     blocks.push(shapes.vertices, shapes.deltas)
     return { ...header, shapes: { step: shapes.step, table: shapes.table } }
   })
+  const drapes = skinning.flatMap(({ drape }, s): [number, Drape][] => (drape ? [[s, drape]] : []))
   const header: FigureHeader = {
     ...(figure.name !== undefined && { name: figure.name }),
     model: figure.model,
@@ -308,6 +311,7 @@ export function packFigure(figure: Figure, options: PackOptions = {}): Uint8Arra
     measures: Object.fromEntries(Object.entries(figure.measures).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
     joints: { names: joints.map(({ name }) => name), parents: joints.map(({ parent }) => parent) },
     skinning: { follows: skinning.map(({ follows }) => follows), driver: skinning.map(({ driver }) => driver) },
+    ...(drapes.length > 0 && { drapes }),
     parts,
   }
   return written('FFIG', header, blocks)
@@ -324,6 +328,14 @@ function skeletonOf(header: FigureHeader, bones: Float64Array): Skeleton {
     if (!(joint >= 0 && joint < names.length && driver[s]! >= -1 && driver[s]! < names.length))
       throw new Error('This figure moves vertices with a joint it has not: it was changed after packing.')
   })
+  const drapes = new Map(header.drapes ?? [])
+  for (const [s, { on, lines }] of drapes) {
+    const known = (j: number) => j >= 0 && j < names.length
+    if (!(s >= 0 && s < follows.length && on >= -1 && on < follows.length))
+      throw new Error('This figure hangs cloth on a joint it has not: it was changed after packing.')
+    if (!lines.every(({ from, to, by }) => known(from) && known(to) && known(by)))
+      throw new Error('This figure lays cloth over a joint it has not: it was changed after packing.')
+  }
   return {
     joints: names.map((name, j) => ({
       name: name as Skeleton['joints'][number]['name'],
@@ -331,11 +343,10 @@ function skeletonOf(header: FigureHeader, bones: Float64Array): Skeleton {
       rest: [bones[j * 6]!, bones[j * 6 + 1]!, bones[j * 6 + 2]!],
       axis: [bones[j * 6 + 3]!, bones[j * 6 + 4]!, bones[j * 6 + 5]!],
     })),
-    skinning: follows.map((joint, s) => ({
-      follows: joint,
-      driver: driver[s]!,
-      fraction: bones[names.length * 6 + s]!,
-    })),
+    skinning: follows.map((joint, s) => {
+      const drape = drapes.get(s)
+      return { follows: joint, driver: driver[s]!, fraction: bones[names.length * 6 + s]!, ...(drape && { drape }) }
+    }),
   }
 }
 

@@ -53,8 +53,8 @@ export const scarf: Maker = (facts, person) => {
 
 - `parts`: each a `Part` (`src/figure/types.ts`). `partOn` makes one that moves with the skin: every vertex takes the
   four joints and weights of a skin vertex (`follows`, or the nearest) and what the face shapes do to it, so a beard
-  follows the jaw. Normals come from the triangles. For weights of your own (a skirt that hangs between the legs)
-  fill `joints` (into `skeleton.skinning`, 88 entries) and `weights` (sum 255) yourself.
+  follows the jaw. Normals come from the triangles. For weights of your own fill `joints` (into `skeleton.skinning`:
+  the body's 88, then the joints of free cloth, see "Clothes") and `weights` (sum 255) yourself.
 - `hidden`: one byte for each skin triangle in the order of `facts.index`, 1 where the part covers it. `buildFigure`
   leaves those triangles out of the skin, so no skin shows through cloth in a deep bend.
 - `lift`: metres the person stands higher (soles). Everything is moved up at the end; makers work with bare feet at 0.
@@ -118,8 +118,32 @@ is near the hole and the notch: that is a collar or a lapel.
 
 **Free cloth.** Above the hips a top follows the body. Below (`HIPS`, 0.86 on the torso's scale) cloth with a `hang`
 goes on as rings: each ring is the outline of trunk and legs with what they wear at its height, never narrower than
-the ring above. A ring follows the joints of the hem, and within 10 cm below it the legs: left and right by its side,
-thigh and shin by its height. A skirt is a short cut at the waist and rings down to its hem.
+the ring above. A ring follows the joints of the hem, and within 10 cm below it the joints of free cloth. A skirt is
+a short cut at the waist and rings down to its hem.
+
+**The joints of free cloth** (`src/wear/drape.ts`, `Drape` in `src/figure/types.ts`). Cloth that follows the nearer
+leg tears in a stride: one half goes forward, the other back. So free cloth has skinning joints of its own, which the
+first garment that hangs adds to the end of `facts.skeleton.skinning` (16 of them: a figure in trousers has none).
+They are ordinary skinning joints: parts name them in `joints`, `posed` and three.js treat them as any other, and
+they hold plain data. Each stands for a direction around the hips (front left, left, back left, and the same on the
+right), once above the knees and once below, and a pose turns it as **the line that is furthest out in its
+direction**, measured along the floor:
+
+- above the knees the lines are the thighs, below them the shins: in front, a skirt lies over the leg in front; behind,
+  over the leg behind; between them it hangs. Lines that are about as far out (4 cm) share the joint, so nothing
+  jumps when the legs pass each other. A joint below the knees hangs on the one above it.
+- behind, a bent leg is hollow: there the line from hip to ankle counts too, once the heel is clearly (12 cm) further
+  back than the knees. The cloth spans from the seat to the heel, and it is as much shorter along that line as the
+  line is, so the hem of a long skirt stays at the heels in a squat instead of going through the floor.
+- `Cut.tail` (tops have it): the joints at the sides and behind never lean forward (`Drape.never`), so a jacket's
+  tail hangs behind somebody who sits, while its front lies on the thighs. A skirt goes with the thighs: one sits on it.
+
+A vertex takes the joint of its own side in front or behind (between the legs it mixes both sides), the side's joint
+in a narrow band beside the hip, the upper or the lower ones by its height, and the hips above the legs
+(`drapedAt`). All of it is a function of the pose alone: no frame knows of the one before.
+
+**Edges.** A cut goes through the skin's triangles one by one, so its edge comes out slightly jagged: each vertex of
+a border is drawn towards the middle of its two neighbours there, three times (`straighten` in `cut.ts`).
 
 **One over another.** `layersOf(wear)` is the order of building: shoes first (trousers hang over shoes and boots),
 then the list's order, but a sweater or jacket listed before trousers or a skirt goes over them, and a shirt listed
@@ -133,9 +157,10 @@ hide nothing. A closed shoe hides the foot down to the floor.
 To add a kind: a function to `Piece[]` beside `topPieces`, `bottomPieces` and `shoePieces`, and its fields in
 `src/person`. `test/wear.test.ts` holds what must stay true; the sheets `docs/pictures/wear-*.png` show it.
 
-Not there yet: trousers tucked into boots, heels, pockets and seams, and cloth that falls by its weight. Free cloth
-follows the legs, so the long skirt of a wide stride spreads between them, and the back of a jacket does not fall
-when its wearer sits.
+Not there yet: trousers tucked into boots, heels, pockets and seams, and cloth that swings or falls by its weight.
+Free cloth is the tent over both legs: a wide stride opens a skirt as far as the legs go, however narrow it is cut;
+where both halves of a skirt meet behind there can be a crease; and the cloth knows of no chair, so what hangs down
+behind a seat goes through it.
 
 ## Hair
 
@@ -207,6 +232,10 @@ W_j   = W_parent · R_j                       pos_j = pos_parent + W_parent · (
 D_d   = W_c · rot(axis_c, s · twist)         for skinning joint d that follows control joint c
 vertex = Σ w_d · (D_d · (v − rest_c) + pos_c)
 ```
+
+A joint of free cloth (`drape` in its entry) has a place of its own to turn about instead of `rest_c`, carried by the
+hips or by the joint it hangs on, and `D_d` is the hips' turn times the swing of its line (`placed` gives the places
+as `spots`, `pivotOf` the place in the A-pose).
 
 `twist` is how far the driver's quaternion turns about the bone of `c`; `s` is `fraction − 1` if the driver is `c`
 itself, else `fraction`. That is GNM's rig: `test/figure.test.ts` compares 400 vertices of six people in random poses
@@ -298,8 +327,9 @@ goes on with what the one before was doing.
 
 ## three.js
 
-`figureObject(figure)` (`src/three/figure-object.ts`): one `SkinnedMesh` a part on one `Skeleton` of 88 bones that all
-hang on the group (flat). `applyPose` writes each bone's matrix as `T(pos_c) · D_d` with the inverse `T(−rest_c)`;
+`figureObject(figure)` (`src/three/figure-object.ts`): one `SkinnedMesh` a part on one `Skeleton` with a bone for every
+skinning joint (88, and 16 more with free cloth) that all hang on the group (flat). `applyPose` writes each bone's
+matrix as `T(pos_c) · D_d` with the inverse `T(−rest_c)`;
 a nested bone tree would apply a twist twice. Face shapes are added on the CPU for the vertices that move, with new
 normals for the triangles around them; three.js morph targets would need 68 targets a part. `joint(name)` is an
 `Object3D` that moves with a joint. A test compares three.js's own skinning with `posed`.

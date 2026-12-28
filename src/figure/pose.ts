@@ -1,6 +1,22 @@
 import { SHAPES } from '../model/names.js'
-import { about, between, cross, IDENTITY, inverse, matrixOf, multiply, sub, times, turned, unit } from './math.js'
-import type { Figure, JointName, Part, Pose, Quat, Skeleton, Vec3 } from './types.js'
+import {
+  about,
+  add,
+  between,
+  cross,
+  dot,
+  IDENTITY,
+  inverse,
+  length,
+  matrixOf,
+  multiply,
+  scaled,
+  sub,
+  times,
+  turned,
+  unit,
+} from './math.js'
+import type { Drape, Figure, JointName, Part, Pose, Quat, Skeleton, Vec3 } from './types.js'
 
 /** The A-pose the figure was grown in: nothing is turned, the face is at rest. */
 export function restPose(figure: Figure): Pose {
@@ -32,8 +48,102 @@ export interface Placed {
   places: Float32Array
   /** How each of the 64 joints is turned (W in design §4). */
   turns: Float32Array
-  /** How each of the 88 skinning joints is turned (D in design §4). */
+  /** How each of the skinning joints is turned (D in design §4). */
   skin: Float32Array
+  /** x, y, z of the place each skinning joint turns about: its joint's, or a joint of free cloth's own. */
+  spots: Float32Array
+}
+
+/** Where a skinning joint turns in the A-pose. */
+export function pivotOf(skeleton: Skeleton, d: number): Vec3 {
+  const { follows, drape } = skeleton.skinning[d]!
+  return drape ? drape.rest : skeleton.joints[follows]!.rest
+}
+
+/** Lines within about this many metres of the furthest one share a joint of free cloth. */
+const SHARED = 0.04
+
+/**
+ * How a joint of free cloth is turned under the joint it follows, as nine numbers: as the line that is furthest out
+ * in the joint's direction is swung from its rest direction, and as much shorter along it as that line now is (a
+ * bent leg from hip to ankle), so a hem stays where the line ends. Swings are an axis times its angle, so lines can
+ * share.
+ */
+function drapeTurn(
+  skeleton: Skeleton,
+  drape: Drape,
+  places: Float32Array,
+  turns: Float32Array,
+  follows: number,
+  out: Float32Array,
+): void {
+  const w = follows * 9
+  /** A way in the world, in the axes of the joint it follows: by the transpose of how that is turned. */
+  const within = (a: number, b: number): Vec3 => {
+    const d = [0, 1, 2].map((axis) => places[b * 3 + axis]! - places[a * 3 + axis]!)
+    return [
+      turns[w]! * d[0]! + turns[w + 3]! * d[1]! + turns[w + 6]! * d[2]!,
+      turns[w + 1]! * d[0]! + turns[w + 4]! * d[1]! + turns[w + 7]! * d[2]!,
+      turns[w + 2]! * d[0]! + turns[w + 5]! * d[1]! + turns[w + 8]! * d[2]!,
+    ]
+  }
+  // How far out a joint is counts along the floor: cloth hangs down, however the hips are tilted. For hips that lie
+  // flat there is no such direction, and their own counts.
+  const [tx, ty, tz] = drape.toward
+  const level: Vec3 = [
+    turns[w]! * tx + turns[w + 1]! * ty + turns[w + 2]! * tz,
+    0,
+    turns[w + 6]! * tx + turns[w + 7]! * ty + turns[w + 8]! * tz,
+  ]
+  const flat = length(level)
+  const outOf = (joint: number): number => {
+    if (flat < 0.3) return dot(within(follows, joint), drape.toward)
+    const d = [0, 2].map((axis) => places[joint * 3 + axis]! - places[follows * 3 + axis]!)
+    return (d[0]! * level[0] + d[1]! * level[2]) / flat
+  }
+  const lines = drape.lines.map(({ from, to, by, less }) => {
+    const before = sub(skeleton.joints[to]!.rest, skeleton.joints[from]!.rest)
+    const after = within(from, to)
+    const rest = unit(before)
+    const now = unit(after)
+    const across = cross(rest, now)
+    const sine = length(across)
+    return {
+      rest,
+      swing: sine < 1e-9 ? ([0, 0, 0] as Vec3) : scaled(across, Math.atan2(sine, dot(rest, now)) / sine),
+      long: length(after) / length(before),
+      reach: outOf(by) - less,
+    }
+  })
+  const furthest = Math.max(...lines.map(({ reach }) => reach))
+  let sum = 0
+  let swing: Vec3 = [0, 0, 0]
+  let along: Vec3 = [0, 0, 0]
+  let long = 0
+  for (const line of lines) {
+    const share = Math.exp((line.reach - furthest) / SHARED)
+    sum += share
+    swing = add(swing, scaled(line.swing, share))
+    along = add(along, scaled(line.rest, share))
+    long += share * line.long
+  }
+  swing = scaled(swing, 1 / sum)
+  long /= sum
+  along = unit(along)
+  if (drape.never) {
+    // Leaning towards +z is a turn about -x: the axis of leaning towards a level direction t is t × up.
+    const axis: Vec3 = [-drape.never[2], 0, drape.never[0]]
+    const lean = dot(swing, axis)
+    if (lean > 0) swing = sub(swing, scaled(axis, lean))
+  }
+  const angle = length(swing)
+  matrixOf(angle < 1e-9 ? IDENTITY : about(swing, (angle * 180) / Math.PI), 0, out, 0)
+  if (Math.abs(long - 1) < 1e-6) return
+  // Shorter along the line, as wide as before: (turn) · (1 + (long - 1) · along alongᵀ).
+  for (let r = 0; r < 3; r++) {
+    const turnedAlong = out[r * 3]! * along[0] + out[r * 3 + 1]! * along[1] + out[r * 3 + 2]! * along[2]
+    for (let c = 0; c < 3; c++) out[r * 3 + c]! += (long - 1) * turnedAlong * along[c]!
+  }
 }
 
 /** A pose worked out: design §4, checked against GNM's own code. */
@@ -58,8 +168,25 @@ export function placed(skeleton: Skeleton, pose: Pose): Placed {
     }
   })
   const skin = new Float32Array(skinning.length * 9)
+  const spots = new Float32Array(skinning.length * 3)
   const twist = new Float32Array(9)
-  skinning.forEach(({ follows, driver, fraction }, d) => {
+  skinning.forEach(({ follows, driver, fraction, drape }, d) => {
+    if (drape) {
+      drapeTurn(skeleton, drape, places, turns, follows, twist)
+      multiply(turns, follows * 9, twist, 0, skin, d * 9)
+      // Carried by what it hangs on: that one's place, and its turn of the way from there to here.
+      const on = drape.on
+      const from = on < 0 ? joints[follows]!.rest : pivotOf(skeleton, on)
+      const carried = on < 0 ? turns.subarray(follows * 9, follows * 9 + 9) : skin.subarray(on * 9, on * 9 + 9)
+      const place = on < 0 ? places.subarray(follows * 3, follows * 3 + 3) : spots.subarray(on * 3, on * 3 + 3)
+      const way = sub(drape.rest, from)
+      for (let r = 0; r < 3; r++) {
+        spots[d * 3 + r] =
+          place[r]! + carried[r * 3]! * way[0] + carried[r * 3 + 1]! * way[1] + carried[r * 3 + 2]! * way[2]
+      }
+      return
+    }
+    spots.set(places.subarray(follows * 3, follows * 3 + 3), d * 3)
     if (driver < 0) {
       skin.set(turns.subarray(follows * 9, follows * 9 + 9), d * 9)
       return
@@ -72,7 +199,7 @@ export function placed(skeleton: Skeleton, pose: Pose): Placed {
     matrixOf(about(axis, (share * angle * 180) / Math.PI), 0, twist, 0)
     multiply(turns, follows * 9, twist, 0, skin, d * 9)
   })
-  return { places, turns, skin }
+  return { places, turns, skin, spots }
 }
 
 /** Places of the 64 joints in a pose, x, y, z each: for props and cameras. */
@@ -98,8 +225,9 @@ export function shaped(part: Part, shapes: ArrayLike<number>): Float32Array {
 
 /** A part's vertices in a pose, worked out here instead of on the graphics card: for tests, pictures, exports. */
 export function posed(figure: Figure, part: Part, pose: Pose): Float32Array {
-  const { joints, skinning } = figure.skeleton
-  const { places, skin } = placed(figure.skeleton, pose)
+  const { skinning } = figure.skeleton
+  const { skin, spots } = placed(figure.skeleton, pose)
+  const pivots = skinning.map((_, d) => pivotOf(figure.skeleton, d))
   const rest = shaped(part, pose.shapes)
   const out = new Float32Array(rest.length)
   for (let v = 0; v < rest.length / 3; v++) {
@@ -110,15 +238,14 @@ export function posed(figure: Figure, part: Part, pose: Pose): Float32Array {
       const weight = part.weights[v * 4 + k]! / 255
       if (weight === 0) continue
       const d = part.joints[v * 4 + k]!
-      const c = skinning[d]!.follows
-      const from = joints[c]!.rest
+      const from = pivots[d]!
       const px = rest[v * 3]! - from[0]
       const py = rest[v * 3 + 1]! - from[1]
       const pz = rest[v * 3 + 2]! - from[2]
       const m = d * 9
-      x += weight * (skin[m]! * px + skin[m + 1]! * py + skin[m + 2]! * pz + places[c * 3]!)
-      y += weight * (skin[m + 3]! * px + skin[m + 4]! * py + skin[m + 5]! * pz + places[c * 3 + 1]!)
-      z += weight * (skin[m + 6]! * px + skin[m + 7]! * py + skin[m + 8]! * pz + places[c * 3 + 2]!)
+      x += weight * (skin[m]! * px + skin[m + 1]! * py + skin[m + 2]! * pz + spots[d * 3]!)
+      y += weight * (skin[m + 3]! * px + skin[m + 4]! * py + skin[m + 5]! * pz + spots[d * 3 + 1]!)
+      z += weight * (skin[m + 6]! * px + skin[m + 7]! * py + skin[m + 8]! * pz + spots[d * 3 + 2]!)
     }
     out[v * 3] = x
     out[v * 3 + 1] = y

@@ -27,8 +27,47 @@ export type FigureMeasures = Record<MeasureName, number> & {
 export interface Skeleton {
   /** The 64 joints that are turned, parents first. `rest`: place in the A-pose, model axes, on its soles. */
   joints: { name: JointName; parent: number; rest: Vec3; axis: Vec3 }[]
-  /** The 88 that move vertices (design §4). `driver` -1: it follows its joint and nothing else. */
-  skinning: { follows: number; driver: number; fraction: number }[]
+  /**
+   * The joints that move vertices: the body's 88 (design §4), then those of free cloth, if somebody wears any.
+   * `driver` -1: it follows its joint and nothing else.
+   */
+  skinning: SkinJoint[]
+}
+
+export interface SkinJoint {
+  follows: number
+  driver: number
+  fraction: number
+  /** It is a joint of free cloth: it is carried by `follows` and turns as this says. */
+  drape?: Drape
+}
+
+/**
+ * How a joint of free cloth turns (design §8): as the line that is furthest out towards `toward`, so cloth lies over
+ * whichever leg pushes it out there, and shorter along it when that line is (a bent leg, from hip to ankle). Lines
+ * that are about as far out share it. Nothing here depends on an earlier pose.
+ */
+export interface Drape {
+  /** Where it turns, in the A-pose. */
+  rest: Vec3
+  /** A level direction, in the axes of the joint it follows. */
+  toward: Vec3
+  /** What can push the cloth: thighs and shins, or the straight line from a hip to its ankle. */
+  lines: DrapeLine[]
+  /** The skinning joint it hangs on, which carries the place where it turns; -1: the joint it follows does. */
+  on: number
+  /** A level direction it never leans towards: a tail hangs when the legs go forward, a skirt goes with them. */
+  never?: Vec3
+}
+
+/** A line between two joints. The cloth turns as it is swung from where it is in the A-pose. */
+export interface DrapeLine {
+  from: number
+  to: number
+  /** The joint that says how far out the line is. */
+  by: number
+  /** Metres it has to be further out than the others before it counts as much as they do. */
+  less: number
 }
 
 export type MaterialKind = 'skin' | 'eye' | 'tooth' | 'cloth' | 'hair' | 'leather'

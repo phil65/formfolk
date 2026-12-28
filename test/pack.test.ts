@@ -140,6 +140,16 @@ test('an actor does the same with both, to the last bit', () => {
   }
 })
 
+test('the joints of free cloth come back as they were', () => {
+  const cloth = anna.skeleton.skinning.filter(({ drape }) => drape)
+  expect(cloth.length).toBeGreaterThan(0)
+  expect(back.skeleton.skinning).toEqual(anna.skeleton.skinning)
+  const header = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset).getUint32(8, true)
+  const bare = buildFigure({ wear: [{ kind: 'trousers' }] }, model)
+  expect(bare.skeleton.skinning.some(({ drape }) => drape)).toBe(false)
+  expect(header(packFigure(bare))).toBeLessThan(header(packed))
+})
+
 test('three.js draws both alike', () => {
   const pose = POSES.squat(anna)
   express(pose, 'laugh')

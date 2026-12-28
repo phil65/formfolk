@@ -27,7 +27,7 @@ export function jointAt(facts: BodyFacts, name: JointName): Vec3 {
   return facts.skeleton.joints.find((joint) => joint.name === name)!.rest
 }
 
-/** The first of the 88 skinning joints that follows a joint: the one without a twist of its own. */
+/** The first of the skinning joints that follows a joint: the one without a twist of its own. */
 export function boneOf(facts: BodyFacts, name: JointName): number {
   const joint = facts.skeleton.joints.findIndex((one) => one.name === name)
   return facts.skeleton.skinning.findIndex(({ follows }) => follows === joint)

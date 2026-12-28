@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { parse } from 'yaml'
-import { type BodyFacts, buildFigure } from '../src/figure'
+import { type BodyFacts, buildFigure, type Figure, jointsOf, posed, POSES } from '../src/figure'
 import { growBody } from '../src/figure/build'
-import { LIMBS } from '../src/model'
+import { JOINTS, LIMBS } from '../src/model'
 import { EXAMPLES, type Garment, type Person, readPerson, wearOf } from '../src/person'
 import { type Cut, layersOf, piecesOf, wear } from '../src/wear'
 import { bodyOf, jointAt } from '../src/wear/body'
@@ -242,6 +242,72 @@ test(
     expect(roll.moving).toBeGreaterThanOrEqual(0)
     const colors = wear(facts, { wear: [{ kind: 'shirt', color: '#ff0000' }] } as Person).parts[0]!.colors
     expect([...colors.subarray(0, 3)]).toEqual([255, 0, 0])
+  },
+  SLOW,
+)
+
+test(
+  'free cloth lies over the leg that pushes it out, and hangs where none does',
+  () => {
+    const inSkirt = buildFigure({ wear: [{ kind: 'shirt' }, { kind: 'skirt', length: 0.9 }, { kind: 'boots' }] }, model)
+    const inCoat = buildFigure({ wear: [{ kind: 'trousers' }, { kind: 'jacket', open: true, length: 1 }] }, model)
+    // Only what hangs free brings joints of its own: after the body's 88.
+    expect(buildFigure({ wear: [{ kind: 'trousers' }, { kind: 'shoes' }] }, model).skeleton.skinning).toHaveLength(88)
+    for (const figure of [inSkirt, inCoat]) {
+      expect(figure.skeleton.skinning.slice(0, 88).some((joint) => joint.drape)).toBe(false)
+      expect(figure.skeleton.skinning.slice(88).every((joint) => joint.drape)).toBe(true)
+      expect(figure.skeleton.skinning.length).toBe(88 + 16)
+    }
+    const part = (figure: Figure, name: string) => figure.parts.find((one) => one.name === name)!
+    const skirt = part(inSkirt, 'skirt')
+    const coat = part(inCoat, 'jacket')
+    const joint = (places: Float32Array, name: (typeof JOINTS)[number]) => {
+      const j = JOINTS.indexOf(name)
+      return [places[j * 3]!, places[j * 3 + 1]!, places[j * 3 + 2]!] as const
+    }
+    /** The least and the most of one axis among the vertices that `keep` takes. */
+    const span = (at: Float32Array, axis: number, keep: (v: number) => boolean = () => true) => {
+      let low = Infinity
+      let high = -Infinity
+      for (let v = 0; v < at.length / 3; v++) {
+        if (!keep(v)) continue
+        low = Math.min(low, at[v * 3 + axis]!)
+        high = Math.max(high, at[v * 3 + axis]!)
+      }
+      return { low, high }
+    }
+
+    // As it was grown, nothing moves.
+    const grown = posed(inSkirt, skirt, POSES.a(inSkirt))
+    for (let i = 0; i < grown.length; i += 7) expect(grown[i]).toBeCloseTo(skirt.positions[i]!, 5)
+
+    // A stride: the skirt is in front of the knee in front and behind the knee behind, one tent over both legs.
+    const stride = POSES.stride(inSkirt)
+    const places = jointsOf(inSkirt, stride)
+    const knees = [joint(places, 'left_knee'), joint(places, 'right_knee')].sort((a, b) => a[2] - b[2])
+    const strode = posed(inSkirt, skirt, stride)
+    for (const knee of knees) {
+      const near = span(strode, 2, (v) => Math.abs(strode[v * 3 + 1]! - knee[1]) < 0.06)
+      expect(near.high).toBeGreaterThan(knees[1]![2] + 0.03)
+      expect(near.low).toBeLessThan(knees[0]![2] - 0.03)
+    }
+    expect(knees[1]![2] - knees[0]![2]).toBeGreaterThan(0.2)
+
+    // A squat: a long skirt is as short as the way from hip to heel, it does not go through the floor.
+    expect(span(posed(inSkirt, skirt, POSES.squat(inSkirt)), 1).low).toBeGreaterThan(0)
+
+    // Sitting: one sits on a skirt, its back goes forward under the thighs; a coat's tail hangs behind the hips.
+    const lowBack = (own: typeof skirt) => {
+      const { low } = span(own.positions, 1)
+      const { low: back } = span(own.positions, 2, (v) => own.positions[v * 3 + 1]! < low + 0.03)
+      return (v: number) => own.positions[v * 3 + 1]! < low + 0.03 && own.positions[v * 3 + 2]! < back + 0.03
+    }
+    const hipsOf = (figure: Figure) => joint(jointsOf(figure, POSES.sit(figure)), 'left_leg')
+    expect(span(posed(inSkirt, skirt, POSES.sit(inSkirt)), 2, lowBack(skirt)).low).toBeGreaterThan(hipsOf(inSkirt)[2])
+    const tail = span(posed(inCoat, coat, POSES.sit(inCoat)), 2, lowBack(coat))
+    expect(tail.high).toBeLessThan(hipsOf(inCoat)[2] - 0.05)
+    const fell = span(posed(inCoat, coat, POSES.sit(inCoat)), 1, lowBack(coat))
+    expect(fell.high).toBeLessThan(hipsOf(inCoat)[1])
   },
   SLOW,
 )

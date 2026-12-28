@@ -324,10 +324,11 @@ function grown(data: ModelData, person: Person, solution: ReturnType<typeof solv
 /** Everything `lift` higher: a person on soles. */
 function lifted(figure: Figure, lift: number): void {
   for (const part of figure.parts) for (let i = 1; i < part.positions.length; i += 3) part.positions[i]! += lift
-  figure.skeleton.joints = figure.skeleton.joints.map((joint) => ({
-    ...joint,
-    rest: [joint.rest[0], joint.rest[1] + lift, joint.rest[2]],
-  }))
+  const higher = ([x, y, z]: Vec3): Vec3 => [x, y + lift, z]
+  figure.skeleton.joints = figure.skeleton.joints.map((joint) => ({ ...joint, rest: higher(joint.rest) }))
+  figure.skeleton.skinning = figure.skeleton.skinning.map((joint) =>
+    joint.drape ? { ...joint, drape: { ...joint.drape, rest: higher(joint.drape.rest) } } : joint,
+  )
   figure.measures.eyeHeight += lift
   figure.measures.soleHeight += lift
 }

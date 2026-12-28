@@ -1,12 +1,13 @@
 import { LIMBS } from '../model/names.js'
 import type { Color } from '../person/types.js'
-import { type Body, boneOf, heightOf, jointAt } from './body.js'
+import { type Body, heightOf, jointAt } from './body.js'
+import { drapedAt } from './drape.js'
 import type { Ring } from './piece.js'
 import { addPoint, fourOf, type Sheet } from './sheet.js'
 
 /** Skin this far above and below a ring counts as the body that the ring goes around, in metres. */
 const BAND = 0.04
-/** Below the edge it hangs from, free cloth goes over to the legs' joints within this many metres. */
+/** Below the edge it hangs from, free cloth goes over to its own joints within this many metres. */
 const TAKEOVER = 0.1
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -60,25 +61,10 @@ function farIn(outline: Flat[], centre: Flat, direction: Flat): number {
   return far
 }
 
-/** The joints that free cloth at a point follows: each side its leg, the thigh above the knee and the shin below. */
-function legsAt(body: Body, x: number, height: number): Map<number, number> {
-  const { facts } = body
-  const hip = jointAt(facts, 'left_leg')
-  const knee = jointAt(facts, 'left_knee')[1]
-  const left = smooth(clamp(0.5 + x / hip[0]))
-  const shin = smooth(clamp((knee - height) / (0.25 * (hip[1] - knee)) + 0.5))
-  return new Map([
-    [boneOf(facts, 'left_leg'), left * (1 - shin)],
-    [boneOf(facts, 'left_knee'), left * shin],
-    [boneOf(facts, 'right_leg'), (1 - left) * (1 - shin)],
-    [boneOf(facts, 'right_knee'), (1 - left) * shin],
-  ])
-}
-
 /**
  * Free cloth below edges of a sheet: ring after ring at its level, each vertex straight under the one above or
  * further out where the body with what it wears (`under`) is wider, never nearer to that than the ring's `out`.
- * `under` then knows of the rings too.
+ * `under` then knows of the rings too. `tail`: `Cut.tail`.
  */
 export function hangFrom(
   body: Body,
@@ -87,6 +73,7 @@ export function hangFrom(
   rings: readonly Ring[],
   under: Float32Array,
   color: Color,
+  tail = false,
 ): void {
   const centre: Flat = [0, jointAt(body.facts, 'hips')[2]]
   const { positions } = body.facts
@@ -123,13 +110,14 @@ export function hangFrom(
       const now = start.map(({ direction, held, top }, i) => {
         far[i] = Math.max(far[i]!, farIn(outline, centre, direction) + out)
         const x = centre[0] + direction[0] * far[i]!
-        const legs = smooth(clamp((top - height) / TAKEOVER))
+        const z = centre[1] + direction[1] * far[i]!
+        const free = smooth(clamp((top - height) / TAKEOVER))
         const weighted = new Map<number, number>()
-        for (const [joint, weight] of held) weighted.set(joint, (1 - legs) * weight)
-        for (const [joint, weight] of legsAt(body, x, height)) {
-          weighted.set(joint, (weighted.get(joint) ?? 0) + legs * weight)
+        for (const [joint, weight] of held) weighted.set(joint, (1 - free) * weight)
+        for (const [joint, weight] of drapedAt(body, x, height, z, tail)) {
+          weighted.set(joint, (weighted.get(joint) ?? 0) + free * weight)
         }
-        const position = [x, height, centre[1] + direction[1] * far[i]!] as const
+        const position = [x, height, z] as const
         return addPoint(sheet, { position, ...fourOf(weighted) }, color)
       })
       const last = chain.closed ? now.length : now.length - 1

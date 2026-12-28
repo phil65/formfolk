@@ -70,6 +70,8 @@ export interface Cut extends Stuff {
   covers?: 'all' | Region[]
   /** Free cloth that falls from its lowest edge (the largest `level` it is cut at), ring by ring. */
   hang?: Ring[]
+  /** The free cloth is a tail: only its front goes forward with the legs, the rest hangs. Without, one sits on it. */
+  tail?: boolean
 }
 
 /** What a shoe stands on, under one foot. The person stands `height` higher. */
