@@ -295,3 +295,24 @@ test('a speed or a time that can not be is an error that says what to write, and
   expect(actor.busyUntil).toBe(0)
   expect(actor.placeAt(9).facing).toBe(0)
 })
+
+test('sitting down and getting up: the trunk never turns faster than people do', () => {
+  for (const figure of people) {
+    for (const until of [0, 3]) {
+      const actor = createActor(figure, { idle: false })
+      const seated = actor.sit({ at: 0, until })
+      let most = 0
+      for (let t = 0; t < actor.busyUntil + 0.2; t += 2 * FRAME) {
+        const [now, next] = [leaning(seen(actor, t)), leaning(seen(actor, t + 2 * FRAME))]
+        most = Math.max(most, Math.abs(next - now) / (2 * FRAME))
+      }
+      expect(most).toBeGreaterThan(40)
+      expect(most).toBeLessThan(100)
+      // The hips are down while the trunk still comes up.
+      const down = hipsOf(seen(actor, seated))[1]
+      const contact = seated - 0.45
+      expect(hipsOf(seen(actor, contact))[1] - down).toBeLessThan(0.01)
+      expect(leaning(seen(actor, contact)) - leaning(seen(actor, seated))).toBeGreaterThan(15)
+    }
+  }
+}, 30_000)

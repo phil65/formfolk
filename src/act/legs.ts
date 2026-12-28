@@ -1,6 +1,6 @@
 import type { Vec3 } from '../figure/types.js'
 import { type Gait, GAITS, type MannerShape } from './gaits.js'
-import { forward, headingOf, near, smooth } from './math.js'
+import { forward, headingOf, near, smooth, span } from './math.js'
 import type { Rig, Side } from './rig.js'
 import {
   footAt,
@@ -38,10 +38,13 @@ export interface PlaceNow extends Place {
   move?: Move
 }
 
-const DOWN = 1.25
-const UP = 1.15
-/** How far the back is bowed at a share of the time of getting up: most at a third of it. */
-const bowed = (u: number) => Math.sin(Math.PI * u * (1.6 - 0.6 * u)) ** 2
+/**
+ * Seconds of sitting down and of getting up, and what happens at which share of them: the hips move from one share to the
+ * other, the back is bowed most at `bowed`. The back has all of the time, so it never swings up at once.
+ */
+const DOWN = { seconds: 1.65, hips: [0, 0.7], bowed: 0.56 } as const
+const UP = { seconds: 1.5, hips: [0.27, 0.95], bowed: 0.42 } as const
+const bowAt = (u: number, most: number): number => (u < most ? smooth(u / most) : smooth((1 - u) / (1 - most)))
 /** Throws when a turn can not take that long. */
 export function checkSeconds(seconds?: number): void {
   if (seconds !== undefined && !(seconds >= 0.05 && Number.isFinite(seconds))) {
@@ -156,7 +159,7 @@ export class Legs {
       const [fx, , fz] = forward(here.heading)
       seat = { x: here.x - fx * back, z: here.z - fz * back, heading: here.heading }
     }
-    const seated = from + DOWN
+    const seated = from + DOWN.seconds
     // Kept as a height in the world: a seat says its own, one without a place stands `height` over the ground there.
     const top = on ? on.y : this.ground(seat.x, seat.z) + height
     this.sittings.push({ from, seated, up: Infinity, end: Infinity, ...seat, height: top })
@@ -169,7 +172,7 @@ export class Legs {
     const sitting = this.sittings.at(-1)
     if (!sitting || sitting.up !== Infinity) return Math.max(at, this.free)
     sitting.up = Math.max(at, sitting.seated)
-    sitting.end = sitting.up + UP
+    sitting.end = sitting.up + UP.seconds
     this.free = sitting.end
     return sitting.end
   }
@@ -199,11 +202,11 @@ export class Legs {
       if (t >= on.end) break
       if (t < on.seated) {
         const u = (t - on.from) / (on.seated - on.from)
-        return { weight: smooth(u / 0.86), bow: bowed(1 - u), on }
+        return { weight: smooth(span(u, ...DOWN.hips)), bow: bowAt(u, DOWN.bowed), on }
       }
       if (t < on.up) return { weight: 1, bow: 0, on }
       const u = (t - on.up) / (on.end - on.up)
-      return { weight: 1 - smooth((u - 0.2) / 0.8), bow: bowed(u), on }
+      return { weight: 1 - smooth(span(u, ...UP.hips)), bow: bowAt(u, UP.bowed), on }
     }
     return { weight: 0, bow: 0 }
   }
