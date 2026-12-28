@@ -275,6 +275,10 @@ export function packFigure(figure: Figure, options: PackOptions = {}): Uint8Arra
     const count = part.positions.length / 3
     const { step, ints } = stepped(part.positions, CENTRE, POSITION_STEP)
     const normals = Int8Array.from(part.normals, (n) => Math.round(Math.max(-1, Math.min(1, n)) * 127))
+    if (part.index.some((vertex) => vertex >= count))
+      throw new Error(
+        `The part "${part.name}" has a triangle with a vertex it has not (${count} vertices): this is no whole figure.`,
+      )
     const index = count > 65535 ? part.index : Uint16Array.from(part.index)
     blocks.push(ints, normals, part.colors, part.joints, part.weights, index)
     const header: PartHeader = {
@@ -368,6 +372,8 @@ export function unpackFigure(bytes: Uint8Array, shapes?: Uint8Array): Figure {
     const what = `The part "${part.name}" of this figure`
     const n = part.vertices
     const inside = `"${part.name}"`
+    if (!(Number.isFinite(part.step) && part.step > 0))
+      throw new Error(`${what} has no step for its places: it was changed after packing.`)
     const positions = unstepped(file.take(Int16Array, n * 3, inside), CENTRE, part.step)
     const normals = Float32Array.from(file.take(Int8Array, n * 3, inside), (byte) => byte / 127)
     const colors = file.take(Uint8Array, n * 3, inside)

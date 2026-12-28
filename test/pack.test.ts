@@ -222,6 +222,17 @@ test('what is no figure is told so, with what to hand in', async () => {
   wrong.parts[0]!.index[2] = 7
   expect(() => unpackFigure(packFigure(wrong))).toThrow(/"skin".*a triangle with a vertex it has not/)
   expect(unpackFigure(bytes).parts).toHaveLength(1)
+  // One that would wrap around to a vertex that is there.
+  const wrapped = structuredClone(tiny)
+  wrapped.parts[0]!.index[2] = 65536
+  expect(() => packFigure(wrapped)).toThrow(/"skin".*a triangle with a vertex it has not/)
+  // A step that is no number.
+  const text = new TextDecoder('latin1').decode(bytes)
+  const at = text.indexOf('"step":') + 7
+  const end = text.indexOf(',', at)
+  const stepless = bytes.slice()
+  stepless.set(new TextEncoder().encode(`"${'0'.repeat(end - at - 2)}"`), at)
+  expect(() => unpackFigure(stepless)).toThrow(/"skin".*no step for its places/)
 })
 
 test('bytes sit anywhere in their buffer', () => {

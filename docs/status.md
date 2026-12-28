@@ -1,7 +1,8 @@
 # Status and next steps
 
 As of 2026-12-28. The design is `design.md`; this file says what works, what is weak and what comes next. formfolk is a
-trial (`version: 0`): the format and the API may still change, and it is not on npm yet.
+trial (`version: 0`): the format and the API may still change. 0.1.0 is on npm; builds that differ, cloth that falls,
+the pack and the coarse body came after it.
 
 ## What works
 
@@ -32,7 +33,8 @@ trial (`version: 0`): the format and the API may still change, and it is not on 
   away; a dressed person has half the vertices and bytes (about 1.0 MB packed, 0.5 MB gzipped). The test page's
   `faceted` switch uses it.
 - **Build time:** about 0.2 s for a dressed person on a free machine (clothes are most of it), 40 to 100 ms bare.
-- **Reviewed once** by a model of another vendor over the whole source: ten findings, all fixed with tests. The chat
+- **Reviewed twice** by models of other vendors: the whole source (ten findings, all fixed with tests) and the round
+  with cloth joints, pack and builds (seven: two fixed, the rest under "What is weak" or not reachable). The chat
   was tried end to end with a local agent: it rewrote a person, took pictures front and back and described them.
 
 ## What is weak
@@ -48,6 +50,10 @@ trial (`version: 0`): the format and the API may still change, and it is not on 
   opens a skirt as far as the legs go, however narrow it is cut, and its hem has corners at the sides; behind, where
   both halves of a skirt meet, there can be a crease; cloth does not swing, and it knows of no chair. Collars are
   lumpy from near. Not there: trousers in boots, heels.
+- **Cloth and light:** where cloth is shorter behind a bent leg its joint stretches, and three.js turns normals with
+  the same matrix, so such a panel is lit slightly wrong (a review saw it; right would be the inverse transpose, in a
+  shader of our own). A top ends at the middle of the thigh at most; a coat below the knee would need a tail there
+  too. A leg turned half around (no pose does it) leaves its cloth without a direction.
 - **Hair:** long hair has a gap down the middle of the back at some lengths; `curls` are balls; `long` makes dark wings at
   the shoulders; very long hair pokes through the back in `twist`; hair does not swing.
 - **Acting:** the run is a jog with the arms too far forward; a turn of 180° crosses the legs for a moment; no steps
@@ -60,10 +66,10 @@ trial (`version: 0`): the format and the API may still change, and it is not on 
 
 ## Next steps
 
-1. Fixes by worth: the builds, the hair gap, the page's first impression (which example opens, what it does).
-2. A docs page beside the test page.
-3. 0.1.0 on npm.
-4. The first host: people on a film stage (design §11).
+1. The first host: people on a film stage (design §11); the pack is there for it.
+2. Fixes by what that film shows: hair (the gap, curls), the run, a shirt's fit on a man, the skirt's hem.
+3. A docs page beside the test page.
+4. A second style of people, far from the first (design §2b, "Other styles of people").
 
 ## Open questions
 
