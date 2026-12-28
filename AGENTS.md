@@ -53,3 +53,9 @@ uv run scripts/data.py        # data/body.bin again from Google's GNM files (see
   the code doesn't. Short modules, small functions.
 - Never: MetaHuman data, Mixamo clips, SMPL, the likeness of a real person. Licences: `NOTICE`, design §14.
 - GUI and browser tests run off screen (headless), never in a window on somebody's desktop.
+- User-visible changes get a line under `[Unreleased]` in `CHANGELOG.md`.
+
+## Releases
+
+The version is in `package.json`. A pushed tag `vX.Y.Z` publishes to npm through Trusted Publishing (the `release` job in
+`.github/workflows/ci.yml`) and makes a GitHub release.
