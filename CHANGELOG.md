@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
 - Long hair stays spread across the back instead of narrowing to a tail; its tips end more evenly. Curly hair uses
   overlapping curved locks in place of separate balls. Existing hair fields render differently.
 - Full-length trousers reach the ankle and their cuffs extend over the top of shoes. Cut edges and free hems are
