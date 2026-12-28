@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `formfolk/package.json` can be imported: a host that caches built figures takes the version from it.
+
 ## [0.2.0] - 2026-12-28
 
 - `build: woman` and `build: man` differ at a glance: a build is now a place among the model's people (bust, waist and

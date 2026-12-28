@@ -33,7 +33,8 @@
       "import": "./dist/three/index.js"
     },
     "./body.bin": "./data/body.bin",
-    "./body-coarse.bin": "./data/body-coarse.bin"
+    "./body-coarse.bin": "./data/body-coarse.bin",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
