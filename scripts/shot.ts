@@ -206,6 +206,8 @@ try {
   )) as string
   lap('drawn')
   writeFileSync(values.out, Buffer.from(picture.split(',')[1]!, 'base64'))
+  // A shader that does not compile still gives a picture, with a part missing: what the page complained of says why.
+  if (problems.length) console.error(`The page had errors, the picture may be wrong:\n- ${problems.join('\n- ')}`)
   console.log(resolve(values.out))
 } finally {
   await browser.close()
