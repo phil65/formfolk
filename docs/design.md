@@ -279,7 +279,8 @@ terms as its page had them, to be read there again before anything is taken: fre
 are sold; the data itself may not be resold, converted or not; a line of thanks is asked for. Three uses, cheapest
 first: a measure for motion by code (hip, knee and arm over a step of a real walk and a real run, against ours), clips
 after the same retarget as Quaternius', and later examples for a generator of motion. Not by way of AMASS: that is the
-same motion in SMPL's parameters.
+same motion in SMPL's parameters. For looking through data sets of motion, Kaggle's MCP server is in this repository's
+`.mcp.json` (it asks for a login with Kaggle when a tool needs one).
 
 ### What a film stage asks of it
 
