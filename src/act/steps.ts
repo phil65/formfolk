@@ -309,7 +309,7 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
     const long = clamp(far / (1.2 * stride))
     // Whatever the speed, a foot leaves, swings and comes down in time, and in a walk not before the other one is down.
     t[0] = Math.max(t[0], swings[side].at(-1)?.times[3] ?? 0)
-    if (leaving === 0) t[1] = Math.max(t[1], (swings[other(side)].at(-1)?.times[2] ?? 0) + 0.03)
+    if (leaving === 0 || !flies(shape)) t[1] = Math.max(t[1], (swings[other(side)].at(-1)?.times[2] ?? 0) + 0.03)
     t[1] = Math.max(t[1], t[0] + 0.05)
     t[2] = Math.max(t[2], t[1] + 0.12)
     t[3] = Math.max(t[3], t[2] + 0.04)

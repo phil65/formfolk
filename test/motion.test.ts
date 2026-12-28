@@ -1,7 +1,7 @@
 // How a run, a turn and sitting down move, in numbers: what one sees in a video (formshot's `--clip`) and measures here.
 import { expect, test } from 'bun:test'
-import { type Actor, createActor, type Gait, rigOf } from '../src/act'
-import { footGap, footRoom } from '../src/act/steps'
+import { type Actor, createActor, GAITS, type Gait, MANNERS, rigOf } from '../src/act'
+import { footGap, footRoom, planWay, standing, standWidth } from '../src/act/steps'
 import { buildFigure, type Figure, jointsOf } from '../src/figure'
 import { times, turned } from '../src/figure/math'
 import type { Quat } from '../src/figure/types'
@@ -548,6 +548,25 @@ test('whatever the way is, a walker has a foot on the floor at any time, and no 
     expect(at2(seen(actor, there), 'left_foot')).toBeCloseTo(metres + rest(figure, 'left_foot')[2], 2)
   }
 }, 30_000)
+
+test('no foot of a walker leaves before the other one is down, however short or slow the way is', () => {
+  const rig = rigOf(people[0]!)
+  const start = { x: 0, z: 0, heading: 0 }
+  const ground = () => 0
+  for (const gait of ['stroll', 'walk', 'hurry'] as const) {
+    for (const metres of [0.021, 0.06, 0.15, 0.6, 2.3]) {
+      for (const speed of [0.05, 0.1, 0.4, 1, 4]) {
+        const { swings } = planWay(rig, start, standing(rig, start, ground, standWidth(rig)), {
+          ...{ from: 0, through: [[0, metres]], gait, shape: GAITS[gait], manner: MANNERS.calm, speed, ground },
+        })
+        const inOrder = [...swings.left, ...swings.right].sort((a, b) => a.times[1] - b.times[1])
+        for (const [k, swing] of inOrder.slice(1).entries()) {
+          expect(swing.times[1]).toBeGreaterThan(inOrder[k]!.times[2])
+        }
+      }
+    }
+  }
+})
 const at2 = (at: (name: Joint) => Place, name: Joint) => at(name)[2]
 
 test('who turns round to go back steps out with the foot that turned first, and does not stop to think', () => {
