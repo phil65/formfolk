@@ -2,12 +2,14 @@ import { expect, test } from 'bun:test'
 import { gzipSync } from 'node:zlib'
 import { FACE_FIELDS, grownOf, JOINTS, judge, readModel, SHAPES, SKINNING_JOINTS } from '../src/model'
 import { MEASURES } from '../src/model/names'
+import { placed, pointOf } from '../src/model/points'
 import { dataOf } from '../src/model/read'
 import { solveBody, solveFace } from '../src/model/solve'
 import { type Body, checkPerson, chance, type Person, pick, whole } from '../src/person'
 import { bodyBytes, model } from './body'
 
 const data = dataOf(model)
+const judged = (person: Person) => checkPerson(person, { judge: judge(model) })
 
 test('the file is small, and what is no body says what to hand in', async () => {
   expect(bodyBytes.length).toBeLessThan(3_000_000)
@@ -61,9 +63,57 @@ test('a build leans, a measure wins', () => {
   const woman = solveBody(data, { build: 'woman' }).measures
   const man = solveBody(data, { build: 'man' }).measures
   expect(woman.height).toBeLessThan(man.height - 0.08)
-  expect(woman.shoulders).toBeLessThan(man.shoulders)
+  expect(woman.shoulders).toBeLessThan(man.shoulders - 0.04)
+  expect(woman.hip).toBeGreaterThan(man.hip + 0.04)
+  expect(woman.waist).toBeLessThan(man.waist - 0.05)
   expect(woman.hip / woman.waist).toBeGreaterThan(man.hip / man.waist + 0.15)
   expect(solveBody(data, { build: 'woman', height: 1.9 }).measures.height).toBeCloseTo(1.9, 4)
+  // Nobody is in between by accident: who says nothing is still the average person.
+  expect(solveBody(data, { build: 'person' }).largest).toBe(0)
+})
+
+/** How far the breast stands out in front of the trunk below it, in metres: what no tape around the chest says. */
+function bust(body: Body, seed?: number): number {
+  const { modes, amounts } = solveBody(data, body, seed)
+  const at = data.positions
+  const level = at[(data.measures.chest as { points: number[][] }).points[0]![0]! * 3 + 1]!
+  const torso = data.limbNames.indexOf('torso')
+  const skin = data.parts.find((part) => part.name === 'skin')!
+  const front = (from: number, to: number) => {
+    const points = []
+    for (let v = skin.start; v < skin.start + skin.count; v++) {
+      const [x, y, z] = [at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!]
+      if (data.limb[v] === torso && z > 0 && x > 0.05 && x < 0.12 && y > level + from && y < level + to)
+        points.push(pointOf(data, [['vertex', v, 1]], modes))
+    }
+    return placed(points, amounts).reduce((most, value, i) => (i % 3 === 2 ? Math.max(most, value) : most), -1)
+  }
+  return front(-0.09, 0.03) - front(-0.17, -0.12)
+}
+
+test('a woman has a bust and a man has none, whatever the seed', () => {
+  expect(bust({ build: 'woman' })).toBeGreaterThan(0.03)
+  expect(bust({ build: 'man' })).toBeLessThan(-0.015)
+  expect(Math.abs(bust({}))).toBeLessThan(0.015)
+  for (let seed = 1; seed <= 20; seed++) {
+    expect(bust({ build: 'woman' }, seed), `woman ${seed}`).toBeGreaterThan(0.005)
+    expect(bust({ build: 'man' }, seed), `man ${seed}`).toBeLessThan(-0.005)
+  }
+  // With measures too: a heavy man, a slight woman.
+  expect(bust({ build: 'man', waist: 1.1 })).toBeLessThan(0)
+  expect(bust({ build: 'woman', height: 1.6, waist: 0.66 })).toBeGreaterThan(0.02)
+})
+
+test('a measure moves a woman or a man from where they stand, not from the average person', () => {
+  // A tall woman is a woman grown, with the legs and arms of her height: the bones that make people tall do it.
+  const tall = solveBody(data, { build: 'woman', height: 1.9 })
+  expect(tall.measures.inseam).toBeGreaterThan(0.85)
+  expect(tall.measures.hip / tall.measures.waist).toBeGreaterThan(1.35)
+  expect(tall.largest).toBeLessThan(2)
+  // The judge counts from there too: a man of 1.98 m is as rare as a woman of 1.83 m.
+  expect(judged({ body: { build: 'man', height: 1.98 } })).toEqual([])
+  expect(judged({ body: { build: 'woman', height: 1.83 } })).toEqual([])
+  expect(judged({ body: { build: 'woman', height: 2 } })[0]?.message).toMatch(/^body\.height 2 is far from the people/)
 })
 
 test('a seed is another body with the same measures', () => {
@@ -95,8 +145,6 @@ test('what grew is told for the fields a text leaves out', () => {
   expect(grown.body.inseam).toBeGreaterThan(0.77)
   expect(grown.face['nose.width']).toBeCloseTo(2, 2)
 })
-
-const judged = (person: Person) => checkPerson(person, { judge: judge(model) })
 
 test('the model says nothing about people it knows', () => {
   for (const person of [

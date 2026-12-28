@@ -323,8 +323,9 @@ JSON Schema). The reasons:
 
 - **Body in metres, face in deviations.** People know a waist, nobody a nose width. Both go through one solver: a
   face field is a signed distance between landmarks.
-- `build` is a table with three rows of measures. Its numbers are from memory of ANSUR II (US Army, 2012): look them
-  up. `woman` and `man` should differ more than they do (`status.md`).
+- `build` is a place among the model's people: the most likely woman, man or person, from where the measures move
+  the body. Its flesh is a few modes of the model chosen by eye (the model has no labels for the sexes), its frame is
+  from memory of ANSUR II (US Army, 2012): look those numbers up.
 - `seed: 0` is a seed like any other, so a loop from 0 makes a crowd.
 - `style` are factors on what the body would have (`head`, `eyes`, `hands`, `feet`) and `plain` for a simpler face:
   the dial from a natural person to a drawn one. Measures in `body` still hold for the body.
@@ -354,15 +355,18 @@ field), so hosts treat both alike.
 
 ### Solver
 
-`p` are 20 bone modes and 40 body modes, standard normal. `q` is where it starts from: 0, or for mode `i`
-`0.6 · normal(chance(seed, 'body', i))`, a named die each. Each step, until nothing changes:
+`p` are 20 bone modes and 40 body modes, standard normal. `q` is where it starts from: where the build stands (0 for
+the average person), plus for mode `i` `0.6 · normal(chance(seed, 'body', i))` with a seed, a named die each. Each
+step, until nothing changes:
 
 ```
 m = measure(p);  J = ∂m/∂p
-p ← q + Jᵀ (J Jᵀ + S)⁻¹ (wanted − m + J (p − q))        S diagonal: (1e-6 m)² given, σ² a wish from the build
+p ← q + Jᵀ (J Jᵀ + S)⁻¹ (wanted − m + J (p − q))        S diagonal: (1e-6 m)² for what is given
 ```
 
-So a given measure is met, a wish only leans, a seed changes everything but the measures. The Jacobian of a girth is
+So a given measure is met, a seed changes everything but the measures, and a build is where the search begins: first
+tried as wishes on eleven girths and lengths, which made women and men too much alike, since a tape around a bust and
+one around a broad ribcage read the same. The Jacobian of a girth is
 exact and short, since a girth is a sum of edge lengths. Never clamp: say how far from the average it is, and warn.
 
 **Measures.** Each is defined once in the data script, on the final reduced mesh, as an ordered loop of points on

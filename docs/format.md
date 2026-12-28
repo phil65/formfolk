@@ -30,7 +30,7 @@ Measures in metres. Those given are met, the others follow.
 
 | Field | What | May be | Left out |
 | --- | --- | --- | --- |
-| `build` | What the missing measures lean to. | person, woman, man | person, the average of all |
+| `build` | Whose body it is before any measure: the most likely woman, man or person. | person, woman, man | person, the average of all |
 | `height` | Standing, without shoes. | 1 to 2.4 m | follows from the others |
 | `chest` | Around the chest at its widest. | 0.5 to 2 m | follows from the others |
 | `underbust` | Around the ribs, below the chest. | 0.5 to 1.8 m | follows from the others |

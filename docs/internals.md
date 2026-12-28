@@ -14,8 +14,16 @@ Person ── solvePerson (src/model/solve.ts) ──► amounts of the model's 
 ```
 
 - **Body**: `solveBody` takes the most likely body that has the given measures (`p = q + Jᵀ(J Jᵀ + S)⁻¹ …`, design §8).
-  A given measure is met to 0.1 mm, a `build` is a wish of 2.5 %, a seed moves the start `q` by 0.6 deviations. Girths
-  are the hull of a cut through the skin at a fixed place of the template, lengths are sums over joints.
+  A given measure is met to 0.1 mm, a seed moves the start `q` by 0.6 deviations. Girths are the hull of a cut
+  through the skin at a fixed place of the template, lengths are sums over joints.
+- **Build**: `woman` and `man` are places among the model's people, and `q` starts there (`FLESH` and `FRAMES` in
+  `solve.ts`). GNM has no labels for the sexes; which modes tell them apart was seen in pictures of each mode:
+  `body_01` (flat chest and narrow hips to breasts and a wide pelvis), `body_04` (straight trunk to waist over hips),
+  `body_05` (firmer limbs), with `body_00` (lean to heavy) taking off the weight that `body_01` brings. The frame
+  (height, shoulders, arm, inseam) comes from survey ratios as wishes that only the bone modes answer. A measure moves
+  a woman from where the most likely woman stands, so a tall one has the legs of her height, and the judge counts its
+  deviations from there (`BodySolution.place`). Girths cannot tell the builds apart (a man's chest minus underbust is
+  the larger one); `test/model.test.ts` has a measure of the bust that does.
 - **Face**: `solveFace`, one linear step. Each field is a sum of landmark coordinates, scaled so that 1 is one
   deviation among the model's faces. `style.plain` scales the result towards the average face.
 - **Style**: space warps on the grown body (`styled`): the head about its joint, hands about the wrists, feet about

@@ -8,6 +8,8 @@ crop, brows and lashes. Each line is the command that made the picture, after `b
 | --- | --- | --- |
 | `one-person.png` | one person from six sides | `'{seed: 3, body: {build: woman, height: 1.72, waist: 0.72}, skin: {color: "#c68e62", blush: 0.5}, face: {eyes: {color: "#5b7f95"}}}' --mood smile --view front,three-quarter,side,back,bust,face` |
 | `bodies.png` | the bodies of design §3: measures, builds, seeds | nine people with `body` as in the labels, `--view front,side --across --label` |
+| `builds.png` | `{}`, `build: man` and `build: woman`, bare and in shirt and trousers | `'{wear: []}' '{body: {build: man}, wear: []}' '{body: {build: woman}, wear: []}'` and the three with `wear: [{kind: shirt}, {kind: trousers}]`, `--view front,side --across --label --width 300 --height 560` |
+| `builds-seeds.png` | four seeds of each build: men stay men, women women | `'{seed: 1, body: {build: man}}'` … `'{seed: 4, body: {build: woman}}' --view three-quarter --across --label --width 260 --height 520` |
 | `people.png` | six of the people in `examples/`, dressed (the README's picture) | `examples/anna.person.yaml … bruno, carla, mei, pip, walter --view three-quarter --mood smile --across --label --width 300 --height 520` |
 | `people-by-seed.png` | six seeds: other faces and bodies | `'{seed: 1}' … '{seed: 6, body: {build: man}}' --view face,face-three-quarter,front --across --label` |
 | `faces-by-fields.png` | the average face and three made with fields at 2 | fields as in the labels, `--view face,face-three-quarter,face-side --pose a --across --label` |
