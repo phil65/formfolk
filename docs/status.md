@@ -1,8 +1,8 @@
 # Status and next steps
 
 As of 2026-12-28. The design is `design.md`; this file says what works, what is weak and what comes next. formfolk is a
-trial (`version: 0`): the format and the API may still change. 0.2.0 is on npm (builds that differ, cloth that falls,
-the pack, the coarse body); `formfolk/package.json` as an import came after it and waits for the next release.
+trial (`version: 0`): the format and the API may still change. 0.2.1 is on npm (since 0.2.0: builds that differ, cloth
+that falls, the pack, the coarse body; 0.2.1 adds `formfolk/package.json` as an import).
 
 ## What works
 

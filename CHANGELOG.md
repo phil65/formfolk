@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
 - `formfolk/package.json` can be imported: a host that caches built figures takes the version from it.
 
 ## [0.2.0] - 2026-12-28
