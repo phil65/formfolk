@@ -53,11 +53,16 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   opens a skirt as far as the legs go, however narrow it is cut, and its hem has corners at the sides; behind, where
   both halves of a skirt meet, there can be a crease; cloth does not swing, and it knows of no chair. Collars are
   lumpy from near. Not there: trousers in boots, heels.
-- **Cloth and light:** where cloth is shorter behind a bent leg its joint stretches, and three.js turns normals with
-  the same matrix, so such a panel is lit slightly wrong (a review saw it; right would be the inverse transpose, in a
-  shader of our own; one that swapped the line in through `onBeforeCompile` drew nothing and is not in). A top ends
-  at the middle of the thigh at most; a coat below the knee would need a tail there too. A leg turned half around (no
-  pose does it) leaves its cloth without a direction.
+- **Cloth and light:** where cloth is shorter behind a bent leg its joint shrinks along the leg (to about half), and
+  three.js turns normals with the same matrix as positions, not with its inverse transpose. That was measured and is not
+  worth a shader of our own. The two differ by 38° at the worst vertex (a long skirt in `squat`) but by 6° or less on
+  average, and in pictures all that shows is a slightly lighter panel below the seat in a deep knee bend, side by side
+  on light cloth. Most of the wrong light has another cause: the shares of the joints change along the cloth, which
+  the matrix at one vertex does not know. Against the normals of the posed triangles, skirts are 8 to 18° off on
+  average in `squat`, `sit` and `stride`; the inverse transpose takes at most 3° of that away in a squat and adds up to
+  1.5° in a stride. Better light would need normals made from the posed triangles.
+- **Coats:** a top ends at the middle of the thigh at most; a coat below the knee would need a tail there too. A leg
+  turned half around (no pose does it) leaves its cloth without a direction.
 - **Hair:** long hair lies across the whole back, so a shirt shows through its parting in places, and in `twist` a
   shoulder comes through it; `long` makes dark wings at the shoulders; near the crown some roots of locks show the
   darker cap; `curls` are short curved locks, not ringlets; hair does not swing.
