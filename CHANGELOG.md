@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Skirts and the free hems of tops fall: free cloth has joints of its own that lie over whichever leg pushes it out,
+  so a skirt is one tent over both legs in a stride, is sat upon, and stays above the floor in a squat; a jacket's
+  tail hangs behind somebody who sits. `Skeleton.skinning` has 16 more entries for a figure that wears such cloth
+  (`drape` in an entry), and `placed` answers `spots`, the places the skinning joints turn about.
+- The cut edges of cloth (sleeve ends, hems, necklines) are straighter.
+
 ## [0.1.0] - 2026-12-28
 
 The first version, a trial: the format (`version: 0`) and the API may change.

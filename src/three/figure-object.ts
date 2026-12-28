@@ -12,7 +12,7 @@ import {
   Skeleton,
   SkinnedMesh,
 } from 'three'
-import { placed, restPose } from '../figure/pose.js'
+import { pivotOf, placed, restPose } from '../figure/pose.js'
 import type { Figure, Part, Pose } from '../figure/types.js'
 import { type JointName, JOINTS, SHAPES } from '../model/names.js'
 
@@ -153,11 +153,11 @@ function geometryOf(part: Part): BufferGeometry {
 }
 
 /**
- * A figure as three.js objects: one skinned mesh for each part on one skeleton. Its bones are flat: all 88 hang on the
- * group and `applyPose` writes where each is (design §10), so a twist never reaches the next joint twice.
+ * A figure as three.js objects: one skinned mesh for each part on one skeleton. Its bones are flat: all of them hang
+ * on the group and `applyPose` writes where each is (design §10), so a twist never reaches the next joint twice.
  */
 export function figureObject(figure: Figure, options: FigureObjectOptions = {}): FigureObject {
-  const { joints, skinning } = figure.skeleton
+  const { skinning } = figure.skeleton
   const object = new Group()
   object.name = figure.name ?? 'person'
   const bones = skinning.map(() => {
@@ -166,8 +166,8 @@ export function figureObject(figure: Figure, options: FigureObjectOptions = {}):
     object.add(bone)
     return bone
   })
-  const inverses = skinning.map(({ follows }) => {
-    const [x, y, z] = joints[follows]!.rest
+  const inverses = skinning.map((_, d) => {
+    const [x, y, z] = pivotOf(figure.skeleton, d)
     return new Matrix4().makeTranslation(-x, -y, -z)
   })
   const skeleton = new Skeleton(bones, inverses)
@@ -200,14 +200,14 @@ export function figureObject(figure: Figure, options: FigureObjectOptions = {}):
   const handles = new Map<number, Object3D>()
 
   const applyPose = (pose: Pose) => {
-    const { places, turns, skin } = placed(figure.skeleton, pose)
-    skinning.forEach(({ follows }, d) => {
+    const { places, turns, skin, spots } = placed(figure.skeleton, pose)
+    skinning.forEach((_, d) => {
       const m = d * 9
-      const p = follows * 3
+      const p = d * 3
       bones[d]!.matrix.set(
-        ...[skin[m]!, skin[m + 1]!, skin[m + 2]!, places[p]!],
-        ...[skin[m + 3]!, skin[m + 4]!, skin[m + 5]!, places[p + 1]!],
-        ...[skin[m + 6]!, skin[m + 7]!, skin[m + 8]!, places[p + 2]!],
+        ...[skin[m]!, skin[m + 1]!, skin[m + 2]!, spots[p]!],
+        ...[skin[m + 3]!, skin[m + 4]!, skin[m + 5]!, spots[p + 1]!],
+        ...[skin[m + 6]!, skin[m + 7]!, skin[m + 8]!, spots[p + 2]!],
         ...[0, 0, 0, 1],
       )
       bones[d]!.matrixWorldNeedsUpdate = true

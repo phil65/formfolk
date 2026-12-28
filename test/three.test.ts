@@ -42,6 +42,34 @@ test('three.js puts every vertex where the pose has it', () => {
   thing.dispose()
 })
 
+test('free cloth has bones of its own, and three.js puts it where the pose has it', () => {
+  const dressed = buildFigure(
+    { wear: [{ kind: 'skirt', length: 1 }, { kind: 'jacket', open: true, length: 1 }, { kind: 'boots' }] },
+    model,
+  )
+  const thing = figureObject(dressed)
+  const skirt = thing.object.children.find((child) => child.name === 'skirt') as SkinnedMesh
+  expect(skirt.skeleton.bones).toHaveLength(dressed.skeleton.skinning.length)
+  expect(dressed.skeleton.skinning.length).toBeGreaterThan(88)
+  const at = new Vector3()
+  for (const name of ['squat', 'stride', 'sit'] as const) {
+    const pose = POSES[name](dressed)
+    thing.applyPose(pose)
+    thing.object.updateMatrixWorld(true)
+    let worst = 0
+    for (const part of dressed.parts.filter((one) => one.name === 'skirt' || one.name === 'jacket')) {
+      const mesh = thing.object.children.find((child) => child.name === part.name) as SkinnedMesh
+      const want = posed(dressed, part, pose)
+      for (let v = 0; v < want.length / 3; v += 11) {
+        mesh.getVertexPosition(v, at)
+        worst = Math.max(worst, at.distanceTo(new Vector3(want[v * 3], want[v * 3 + 1], want[v * 3 + 2])))
+      }
+    }
+    expect(worst).toBeLessThan(2e-5)
+  }
+  thing.dispose()
+})
+
 test('a joint to hang things on moves with the pose', () => {
   const thing = figureObject(figure)
   const hand = thing.joint('right_hand')

@@ -88,7 +88,7 @@ export function topPieces(top: Top, body: Body, how: { tucked?: boolean } = {}):
     rim: jacket || top.kind === 'sweater' ? 0.006 : 0.004,
     // Under an open jacket one sees in from the front: it hides only the back and the arms.
     covers: open ? [{ limb: 'torso', level: [0, cutTo], around: [0.2, 0.8] }, { limb: 'arm' }] : 'all',
-    ...(rings.length > 0 && { hang: rings }),
+    ...(rings.length > 0 && { hang: rings, tail: true }),
   }
   const pieces: Piece[] = [main]
   if (jacket) {

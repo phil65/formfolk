@@ -64,6 +64,8 @@ The pictures above are older than the clothes: their commands now give people in
 | --- | --- | --- |
 | `wear-people.png` | the eight people of `examples/` dressed | `examples/*.person.yaml --across --label --view front,three-quarter,back --width 300 --height 480` |
 | `wear-sit.png`, `wear-squat.png`, `wear-stride.png`, `wear-arms-up.png`, `wear-twist.png` | the same people in the hard poses | `examples/*.person.yaml --across --pose sit --view three-quarter,back --width 300 --height 400`, and so for each pose |
+| `wear-walk.png` | a long and a short skirt in a walk, as stills from the side and from behind | `examples/carla.person.yaml examples/mei.person.yaml --order 'go: {to: [0, 0, 3]}' --at 0.2,0.5,0.8,1.1,1.4 --view side,back --width 260 --height 420` |
+| `wear-sit-down.png` | a long skirt and an open jacket sitting down and getting up | `examples/carla.person.yaml examples/walter.person.yaml --order 'sit: {at: 0.2}' --order 'stand: {at: 2.5}' --at 0.5,0.8,1.1,1.6,2.7,3.0 --view side,back --width 250 --height 400` |
 | `wear-cuts.png` | fit, sleeves, lengths, flare, shaft; tucked and hanging shirts; jackets open and closed | eight people with `wear` only (below), `--across --view front,side,back --width 300 --height 480` |
 | `wear-necks.png` | crew, v, collar, roll, a closed jacket over a collar, an open one over a v | six people with `wear` only (below), `--across --view bust --width 400 --height 400` |
 | `wear-feet.png` | shoes, a thick sole, boots short and long, sandals, flared trousers over boots | six people with `wear` only (below), `--across --view feet --width 400 --height 400` |
@@ -97,8 +99,10 @@ Of `wear-feet.png`:
 5. `{kind: trousers, length: 0.6}, {kind: sandals}`
 6. `{kind: trousers, flare: 0.6}, {kind: boots}`
 
-What to look for: in `wear-stride.png` Carla's long skirt spreads between the legs, because free cloth follows them;
-in `wear-sit.png` the back of Walter's jacket stands off instead of falling; collars are lumpy from near.
+What to look for: in `wear-walk.png` a skirt is one tent over both legs, in front over the leg in front and behind
+over the heel behind, with corners at the sides of its hem in a wide step; in `wear-sit-down.png` the long skirt is sat
+upon and the jacket's tail hangs behind the seat; in `wear-squat.png` the long skirt stays above the floor. Collars
+are lumpy from near.
 
 In the hair sheets, look at the hairline (forehead, temples, around the ears, nape), at the crown from above, and at
 where hanging hair meets ears and shoulders. Known weak spots: `curls` are balls, not ringlets; a thin short `bob` shows

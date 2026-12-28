@@ -38,8 +38,9 @@ trial (`version: 0`): the format and the API may still change, and it is not on 
 - **Body:** face fields are subtle at ±2; GNM's feet have no toes; the judge warns above 2.04 m while the height slider
   goes to 2.1; the adult ranges in `shapes.ts` are not the model's. `style.head` and `style.eyes` are narrowed to what
   holds (0.85 to 1.5, 0.8 to 1.6).
-- **Clothes:** a long skirt fans out behind the leg in a stride and lumps in a squat (free cloth follows the legs, it
-  does not fall); an open jacket's tail stands off when sitting; sleeve ends and hems are slightly ragged; collars are
+- **Clothes:** free cloth is the tent over both legs (`wear-walk.png`, `wear-sit-down.png`): a wide stride or a run
+  opens a skirt as far as the legs go, however narrow it is cut, and its hem has corners at the sides; behind, where
+  both halves of a skirt meet, there can be a crease; cloth does not swing, and it knows of no chair. Collars are
   lumpy from near. Not there: trousers in boots, heels.
 - **Hair:** long hair has a gap down the middle of the back at some lengths; `curls` are balls; `long` makes dark wings at
   the shoulders; very long hair pokes through the back in `twist`; hair does not swing.
@@ -50,7 +51,7 @@ trial (`version: 0`): the format and the API may still change, and it is not on 
 
 ## Next steps
 
-1. Fixes by worth: the builds, the skirt, the hair gap, the page's first impression (which example opens, what it does).
+1. Fixes by worth: the builds, the hair gap, the page's first impression (which example opens, what it does).
 2. A docs page beside the test page.
 3. `packFigure` / `unpackFigure`, and a coarser mesh for faceted shading and distance.
 4. 0.1.0 on npm.

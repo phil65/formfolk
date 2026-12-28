@@ -101,6 +101,39 @@ function deepOf(body: Body, inside: Uint8Array): Uint8Array {
   })
 }
 
+/** How often an edge is drawn towards its own middle. */
+const STRAIGHTEN = 3
+
+/**
+ * The edges of a sheet made straighter: a cut goes through the skin's triangles one by one and comes out slightly
+ * jagged. Each vertex of the border goes half of the way to the middle of its two neighbours there, a few times.
+ * Answers how far each one was moved, for what is made from it afterwards.
+ */
+function straighten(sheet: Sheet, border: readonly (readonly [number, number, number])[]): Map<number, number[]> {
+  const beside = new Map<number, number[]>()
+  for (const [a, b] of border) {
+    beside.set(a, [...(beside.get(a) ?? []), b])
+    beside.set(b, [...(beside.get(b) ?? []), a])
+  }
+  // Where three edges meet, the border is no line: those stay.
+  const line = [...beside].filter(([, others]) => others.length === 2)
+  const before = new Map(line.map(([v]) => [v, sheet.positions.slice(v * 3, v * 3 + 3)]))
+  for (let pass = 0; pass < STRAIGHTEN; pass++) {
+    const next = line.map(([v, [a, b]]) =>
+      [0, 1, 2].map(
+        (axis) =>
+          sheet.positions[v * 3 + axis]! / 2 + (sheet.positions[a! * 3 + axis]! + sheet.positions[b! * 3 + axis]!) / 4,
+      ),
+    )
+    line.forEach(([v], i) => {
+      for (let axis = 0; axis < 3; axis++) sheet.positions[v * 3 + axis] = next[i]![axis]!
+    })
+  }
+  return new Map(
+    line.map(([v]) => [v, [0, 1, 2].map((axis) => sheet.positions[v * 3 + axis]! - before.get(v)![axis]!)]),
+  )
+}
+
 /**
  * A cut piece as a mesh: the skin inside its bounds, pushed out by `out` (and over what lies `under` it at each skin
  * vertex, in metres) and smoothed, its edges turned in, and free cloth below its hem.
@@ -133,12 +166,20 @@ export function cutSheet(body: Body, piece: Cut, under: Float32Array): Built {
   const hem = piece.hang?.length && fields.hem >= 0 ? fields.bounds[fields.hem]! : undefined
   const onHem = (v: number) => hem !== undefined && Math.abs(valueAt(cloth, hem, v)) < 1e-5
   const border = borderOf(cloth.index)
+  const moved = straighten(sheet, border)
   const free = border.filter(([a, b]) => onHem(a) && onHem(b))
   const turned = border.filter(([a, b]) => !(onHem(a) && onHem(b)))
   if (piece.rim) {
     const inner = new Map<number, number>()
     const innerOf = (v: number) => {
-      if (!inner.has(v)) inner.set(v, addPoint(sheet, pointOf(v, piece.rim), piece.color))
+      if (!inner.has(v)) {
+        // Turned in from where its edge now is.
+        const point = pointOf(v, piece.rim)
+        moved.get(v)?.forEach((by, axis) => {
+          point.position[axis]! += by
+        })
+        inner.set(v, addPoint(sheet, point, piece.color))
+      }
       return inner.get(v)!
     }
     // An edge's rim goes where its triangle goes: under another garment both are left out.
@@ -147,7 +188,8 @@ export function cutSheet(body: Body, piece: Cut, under: Float32Array): Built {
       sheet.source.push(cloth.source[triangle]!, cloth.source[triangle]!)
     }
   }
-  if (piece.hang?.length && free.length) hangFrom(body, sheet, chainsOf(free), piece.hang, under, piece.color)
+  if (piece.hang?.length && free.length)
+    hangFrom(body, sheet, chainsOf(free), piece.hang, under, piece.color, piece.tail)
 
   const covered =
     piece.covers === 'all'

@@ -357,8 +357,9 @@ front to the person's left, so the same piece fits every body.
 4. **What a closed, tight layer hides is removed**, skin and lower garments. **Nothing is removed** under skirts, open
    jackets and wide hems: one looks in.
 5. **Free cloth is made separately** (a reviewer's point: it can't come from offsets). A skirt is rings around both
-   legs from the hip down, with their own weights by angle: front and back between both thighs, the sides with the
-   nearer one. Averaging both thighs lets the knee through.
+   legs from the hip down. Following the nearer thigh tears it in a stride, and averaging both lets the knee through,
+   so it has skinning joints of its own: one for each direction around the hips, turned in every pose as the leg that
+   is furthest out that way. That is the tent over both legs, a function of the pose alone, and still no simulation.
 6. Shoes are a last around the foot vertices with a sole. **All rest positions, vertices and joints, go up by
    `soleHeight`.**
 
