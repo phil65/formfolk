@@ -134,6 +134,22 @@ look. Steps, in this order:
 3. Then a style as a program, by the contract above: `figure(person, dice)` yields a `Figure`, checked. Not before
    two builders exist: one cannot tell from one what is general.
 
+A style with other dials brings them as data: a schema of its own fields (numbers with ranges, choices, colours,
+switches, each with a default and a sentence; a small subset of JSON Schema, so that a slider and a message that says
+what to write instead can always be made from it). The person's text then has fields every style understands (name,
+seed, colours, hair, clothes by kind, manner), so one person can be shown in another style, and the style's own fields
+in a block of their own. The test page's sliders are made from `PERSON_SCHEMA` already; they would be made from the
+common schema plus the style's.
+
+Because the same text gives the same figure, the package can do for any style what a person would otherwise write:
+a sheet for each field (lowest, usual, highest), and a check that builds the style at the ends of every field, runs
+every order and looks for broken numbers, weights and limits of size and time. That is what an agent that writes a
+style gets back.
+
+Open: whether a program should yield vertices at all. Garments and haircuts yield `Piece[]` and `Lock[]` and one part
+of the code makes meshes; a style may likewise yield shapes (a turned profile, a flat outline, an ellipsoid, each
+bound to joints), which is less to get wrong and little work for a sandboxed runtime. To be measured.
+
 ### How they meet in a film
 
 formfolk knows none of the others; the host joins them.
