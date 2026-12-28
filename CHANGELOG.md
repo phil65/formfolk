@@ -6,6 +6,10 @@
   hips, or a flat chest and broad shoulders) from where the measures move the body, no longer a wish on girths. People
   with a build come out differently than in 0.1.0; `{}` is the same. A tall woman or a short man keeps the legs and
   arms of that height, and the model's warnings count from the build.
+- `formfolk/body-coarse.bin`: the body with 8,000 instead of 20,000 vertices, for faceted shading and people far
+  away. `readModel` reads it like `body.bin`; a dressed person has about half the vertices.
+- `packFigure(figure)` and `unpackFigure(bytes)`: a figure as bytes, for a server that builds and a stage that draws.
+  `packShapes` delivers the face shapes once for many people, `{ face: false }` leaves them out; `gzip` and `gunzip`.
 
 ## [0.1.0] - 2026-12-28
 

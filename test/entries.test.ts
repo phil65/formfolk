@@ -23,8 +23,10 @@ const foreign = (entry: (typeof ENTRIES)[number]) => [...loadedBy(sourceOf(entry
 
 test('every entry has its source, and the body is in the package', () => {
   for (const entry of ENTRIES) expect(existsSync(sourceOf(entry)), entry).toBe(true)
-  expect(existsSync(resolve(root, pkg.exports['./body.bin']))).toBe(true)
-  expect(pkg.files).toContain('data/body.bin')
+  for (const body of ['body.bin', 'body-coarse.bin'] as const) {
+    expect(existsSync(resolve(root, pkg.exports[`./${body}`]))).toBe(true)
+    expect(pkg.files).toContain(`data/${body}`)
+  }
 })
 
 // A server, a worker or a command line grows and checks people with these: no three.js, nothing else either.

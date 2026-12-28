@@ -25,6 +25,12 @@ trial (`version: 0`): the format and the API may still change, and it is not on 
   examples and "Another one" (a new seed), the check's messages, sliders made from the schema that write into the text
   and keep comments, views, poses, moods, faceted shading, and a chat (acp-web's `mountAcpChat`, loaded on first use)
   with the page tools `get_person`, `set_person`, `look` and `act`. `window.desk` drives the page from a console.
+- **Pack** (`src/figure/pack.ts`): `packFigure` / `unpackFigure`, a figure as bytes for the way from a server to a stage:
+  1.9 MB for a dressed person (1.0 MB gzipped), 1.1 MB with the face shapes delivered once (`packShapes`) or left out;
+  the same bytes in Bun and Node; an actor on the read figure gives the same poses to the last bit.
+- **Coarse body** (`formfolk/body-coarse.bin`, 8,001 vertices instead of 19,983): for faceted shading and people far
+  away; a dressed person has half the vertices and bytes (about 1.0 MB packed, 0.5 MB gzipped). The test page's
+  `faceted` switch uses it.
 - **Build time:** about 0.2 s for a dressed person on a free machine (clothes are most of it), 40 to 100 ms bare.
 - **Reviewed once** by a model of another vendor over the whole source: ten findings, all fixed with tests. The chat
   was tried end to end with a local agent: it rewrote a person, took pictures front and back and described them.
@@ -45,16 +51,16 @@ trial (`version: 0`): the format and the API may still change, and it is not on 
   the shoulders; very long hair pokes through the back in `twist`; hair does not swing.
 - **Acting:** the run is a jog with the arms too far forward; a turn of 180° crosses the legs for a moment; no steps
   backwards or sideways; no clips.
-- **Not there:** `packFigure` / `unpackFigure`; a coarser mesh, so faceted shading barely shows; children (GNM knows
-  adults only).
+- **Coarse body:** `chest` and `underbust` are cut 2 cm lower than on the fine body (each mesh searches its own widest
+  chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
+- **Not there:** children (GNM knows adults only).
 
 ## Next steps
 
 1. Fixes by worth: the builds, the skirt, the hair gap, the page's first impression (which example opens, what it does).
 2. A docs page beside the test page.
-3. `packFigure` / `unpackFigure`, and a coarser mesh for faceted shading and distance.
-4. 0.1.0 on npm.
-5. The first host: people on a film stage (design §11).
+3. 0.1.0 on npm.
+4. The first host: people on a film stage (design §11).
 
 ## Open questions
 
@@ -68,8 +74,9 @@ trial (`version: 0`): the format and the API may still change, and it is not on 
 - **Look:** a bald, bare figure looks like a shop dummy; the verdict hangs on hair and clothes. `style.head` and
   `style.eyes` are the dial towards simple bodies with large eyes. A faceted realistic face probably looks worse, not
   more stylised; it stays a switch.
-- **Almost half of a packed figure would be the 68 face shapes** (about 0.6 of 1.4 MB), the same for everybody: deliver
-  them once per stage, like the motion.
+- **Almost half of a packed figure is the 68 face shapes** (0.8 of 1.9 MB for a dressed person), the same for everybody
+  without a styled head: `packShapes` delivers them once per stage. A styled head (`style.head`, `style.eyes`) still
+  carries its own: its shapes are the shared ones times a scale a vertex, which could be packed instead.
 - **Film timing:** a film is drawn by a browser with a graphics card; one CPU core counts only where a host renders
   without one. Measure both.
 - **Bit-equal bytes in Bun and Node** forbid `Math.sin` in all garment and hair code; needed only if two engines build.

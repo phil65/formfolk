@@ -14,7 +14,7 @@ bun run lint                  # warnings fail
 bun run fmt                   # single quotes, no semicolons, 120 columns
 bun run build                 # dist/ with types (bun build --dts)
 bun run site                  # the test page into site/ (GitHub Pages); bun run dev serves it
-uv run scripts/data.py        # data/body.bin again from Google's GNM files (see the script's head)
+uv run scripts/data.py        # data/body.bin again from Google's GNM files (see the script's head); --coarse: body-coarse.bin
 ```
 
 ## Layout

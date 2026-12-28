@@ -12,6 +12,7 @@
  *   --mood   calm, smile, laugh, angry, sad, surprised, asleep, disgusted
  *   --shape  face shapes by their name: jaw_drop=0.6,lip_corner_puller_l=1
  *   --shading smooth (default) or flat: every triangle shows, as on low-poly models
+ *   --body   fine (default) or coarse: grown from data/body-coarse.bin, with fewer vertices
  *   --order  what they are told from second 0 on, as YAML: 'go: {to: [0, 0, 3]}'; several times for several orders
  *            (docs/internals.md, "Acting"). With `--at 0,0.25,0.5` each person has a row for each of these seconds:
  *            a walk as stills. Then `--pose` is not used.
@@ -41,6 +42,7 @@ const { values, positionals } = parseArgs({
     mood: { type: 'string', multiple: true, default: [] },
     shape: { type: 'string', multiple: true, default: [''] },
     shading: { type: 'string', multiple: true, default: ['smooth'] },
+    body: { type: 'string', default: 'fine' },
     order: { type: 'string', multiple: true, default: [] },
     at: { type: 'string', default: '0' },
     width: { type: 'string', default: '400' },
@@ -160,11 +162,16 @@ if (!built.success) {
   process.exit(1)
 }
 const script = await built.outputs[0]!.text()
+const body = { fine: 'data/body.bin', coarse: 'data/body-coarse.bin' }[values.body]
+if (!body) {
+  console.error(`--body is fine or coarse, not "${values.body}"`)
+  process.exit(2)
+}
 const server = Bun.serve({
   port: 0,
   fetch(request) {
     const { pathname } = new URL(request.url)
-    if (pathname === '/body.bin') return new Response(Bun.file(join(root, 'data/body.bin')))
+    if (pathname === '/body.bin') return new Response(Bun.file(join(root, body)))
     if (pathname === '/page.js') return new Response(script, { headers: { 'content-type': 'text/javascript' } })
     return new Response('<!doctype html><body style="margin:0"><script type="module" src="/page.js"></script>', {
       headers: { 'content-type': 'text/html' },

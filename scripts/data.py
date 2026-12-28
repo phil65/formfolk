@@ -8,7 +8,8 @@
 
 The folder has gnm_body.npz and gnm_openxr_head.npz of GNM 4.0 (huggingface.co/google/gnm-v4, v4_0/, Apache 2.0); their
 checksums are pinned below. `bun` has to be on the path: the mesh is reduced by meshoptimizer (scripts/simplify.ts).
-Writes data/body.bin (docs/internals.md says what is in it) and src/model/names.ts.
+Writes data/body.bin (docs/internals.md says what is in it) and src/model/names.ts. With --coarse it writes
+data/body-coarse.bin instead and nothing else: the same body with about 8,000 vertices.
 
     uv run --with "etils[enp,epath,epy]" --with jaxtyping --with absl-py --with huggingface_hub \
       --with importlib_resources --with typing_extensions --with typeguard --with immutabledict \
@@ -44,6 +45,9 @@ SHA = {
 STEP = 5e-5  # metres: positions, modes and face shapes are whole numbers of this
 CENTRE = np.array([0.0, 0.85, 0.0])
 VERTICES = 20_000
+# --coarse: about this many vertices, and only what a face shape moves by more than COARSE_MOVED metres stays whole.
+COARSE_VERTICES = 8_000
+COARSE_MOVED = 8e-3
 SOLE = 0.012  # metres: the skin this far over the lowest point of the template is what stands on the floor
 GUMS_DEEP = 0.009  # metres: the gums are no nearer than this to the skin of the face
 BONE_MODES, BODY_MODES, FACE_MODES = 20, 40, 40
@@ -418,8 +422,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--gnm", type=Path, required=True)
     ap.add_argument("--reference", type=Path, help="a clone of github.com/google/GNM: also write the test fixture")
-    ap.add_argument("--vertices", type=int, default=VERTICES)
+    ap.add_argument("--vertices", type=int)
+    ap.add_argument("--coarse", action="store_true", help="write data/body-coarse.bin instead: fewer vertices")
     args = ap.parse_args()
+    args.vertices = args.vertices or (COARSE_VERTICES if args.coarse else VERTICES)
     for name, want in SHA.items():
         if sha256(args.gnm / name) != want:
             sys.exit(f"{name} is not the file of GNM 4.0 that this script was written for")
@@ -456,7 +462,7 @@ def main() -> None:
     full = Mesh(V, T, W64, J, joints)
     skin = G["skin"]
     limb_full, _, _ = limbs_of(full, skin)
-    lock = (moved > 1e-3) | G["upper_lip"] | G["lower_lip"] | G["eye_sockets"] | G["feet_bases"]
+    lock = (moved > (COARSE_MOVED if args.coarse else 1e-3)) | G["upper_lip"] | G["lower_lip"] | G["eye_sockets"] | G["feet_bases"]
     lock[lm_vertices.ravel()] = True
     lock[crotch_of(full, skin)] = True
     # The face's landmarks by place have to stay too.
@@ -469,13 +475,18 @@ def main() -> None:
     eyes = (G["left_eye"] | G["right_eye"]) & G["eye_interiors"]
     teeth = G["upper_teeth_and_gums"] | G["lower_teeth_and_gums"]
     none = np.zeros(len(V), bool)
+    # The teeth themselves stay whole: with fewer triangles a smile shows gaps. The gums behind them need few.
+    # The coarse body is seen from further away: a third of the teeth, a fifth of the tongue.
+    teeth_kept = int(teeth.sum() * 0.3) if args.coarse else int(G["teeth"].sum() + G["gums"].sum() * 0.25)
+    tongue_kept = int(G["tongue"].sum() * (0.2 if args.coarse else 0.4))
     fixed = int(eyes.sum() + G["teeth"].sum() + G["gums"].sum() * 0.25 + G["tongue"].sum() * 0.4)
+    if args.coarse:
+        fixed = int(eyes.sum()) + teeth_kept + tongue_kept
     pieces = [
         ("skin", piece(V, T, skin, lock, attributes, args.vertices - fixed)),
         ("eyes", piece(V, T, eyes, none, attributes, None)),
-        # The teeth themselves stay whole: with fewer triangles a smile shows gaps. The gums behind them need few.
-        ("teeth", piece(V, T, teeth, G["teeth"], attributes, int(G["teeth"].sum() + G["gums"].sum() * 0.25))),
-        ("tongue", piece(V, T, G["tongue"], none, attributes, int(G["tongue"].sum() * 0.4))),
+        ("teeth", piece(V, T, teeth, none if args.coarse else G["teeth"], attributes, teeth_kept)),
+        ("tongue", piece(V, T, G["tongue"], none, attributes, tongue_kept)),
     ]
     order: list[int] = []
     parts = []
@@ -617,8 +628,11 @@ def main() -> None:
     raw = b"FFBD" + struct.pack("<II", 1, len(text)) + text + bytes(payload)
     packed = gzip.compress(raw, 9, mtime=0)
     (ROOT / "data").mkdir(exist_ok=True)
-    (ROOT / "data/body.bin").write_bytes(packed)
-    print(f"data/body.bin: {len(packed) / 1e6:.2f} MB ({len(raw) / 1e6:.1f} MB unpacked), id {header['id']}")
+    out = "data/body-coarse.bin" if args.coarse else "data/body.bin"
+    (ROOT / out).write_bytes(packed)
+    print(f"{out}: {len(packed) / 1e6:.2f} MB ({len(raw) / 1e6:.1f} MB unpacked), id {header['id']}")
+    if args.coarse:
+        return  # the names and the test fixture are those of body.bin
 
     lines = ["// Written by scripts/data.py with data/body.bin: the names in their order.", ""]
     for const, values in (

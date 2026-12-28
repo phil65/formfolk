@@ -3,6 +3,7 @@ export { buildFigure, growBody, type GrownBody, type Made, type Maker } from './
 export { describeFigure } from './describe.js'
 export { normalsOf } from './mesh.js'
 export { express, type MoodName, MOODS } from './moods.js'
+export { gunzip, gzip, packFigure, type PackOptions, packShapes, unpackFigure } from './pack.js'
 export {
   aim,
   bend,

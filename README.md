@@ -45,7 +45,8 @@ const problems = checkPerson(given)
 const anna = readPerson(given) // throws when there are errors
 
 // The body all people grow from (2.5 MB), read once: the package has it as `formfolk/body.bin`
-// (node_modules/formfolk/data/body.bin), serve it with your page.
+// (node_modules/formfolk/data/body.bin), serve it with your page. `formfolk/body-coarse.bin` (1.1 MB) is the same
+// with fewer vertices: for faceted shading and people far away.
 const model = await readModel(new Uint8Array(await (await fetch('/body.bin')).arrayBuffer()))
 
 const figure = buildFigure(anna, model) // about 0.2 s: skin, eyes, clothes, hair, joints, face shapes
@@ -64,7 +65,8 @@ renderer.setAnimationLoop((ms) => {
 })
 ```
 
-`formfolk` and `formfolk/act` need no three.js and no browser: a server can build and check people.
+`formfolk` and `formfolk/act` need no three.js and no browser: a server can build and check people, and hand a
+stage the finished figure as bytes (`packFigure`, `unpackFigure`: about 1 MB a person).
 
 ## What is there
 
