@@ -30,9 +30,8 @@ export function setLeg(frame: Frame, leg: Leg, foot: FootNow, heading: number): 
   const thigh = times(between(turned(base, leg.thighRest), sub(knee, hip)), base)
   frame.stand(leg.hip, thigh)
   frame.stand(leg.knee, times(between(turned(thigh, leg.shinRest), sub(end, knee)), thigh))
-  frame.stand(leg.foot, times(yaw(foot.yaw), pitch(foot.pitch)))
-  // On the floor the toes stay flat while the heel comes up; in the air they go with the foot.
-  frame.stand(leg.toe, times(yaw(foot.yaw), pitch(foot.pitch > 0 ? foot.pitch * foot.air : foot.pitch)))
+  frame.stand(leg.foot, times(foot.on, pitch(foot.pitch)))
+  frame.stand(leg.toe, times(foot.on, pitch(foot.toes)))
 }
 
 /** How upper arm and forearm stand in the world when the wrist is at `to`, the elbow towards `pole`. */

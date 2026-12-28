@@ -1,14 +1,26 @@
-import { add, sub, times, turned } from '../figure/math.js'
-import type { Vec3 } from '../figure/types.js'
-import { flies, type Gait, type GaitShape, type MannerShape } from './gaits.js'
-import { clamp, forward, leftward, lerp, near, pitch, smooth, span, yaw } from './math.js'
+import { add, between, dot, scaled, sub, times, turned, unit } from '../figure/math.js'
+import type { Quat, Vec3 } from '../figure/types.js'
+import { flies, type Gait, GAITS, type GaitShape, type MannerShape } from './gaits.js'
+import { clamp, forward, leftward, lerp, mix, near, pitch, RAD, slerp, smooth, span, yaw } from './math.js'
 import type { Leg, Rig, Side } from './rig.js'
-import { alongPath, type Path, pathThrough, type Place, shareOf, speedShare, whenShare } from './way.js'
+import {
+  alongPath,
+  doneIn,
+  type Pace,
+  paceOver,
+  type Path,
+  pathThrough,
+  type Place,
+  shareOf,
+  speedIn,
+  whenDone,
+} from './way.js'
 
-/** Where a foot stands: its ankle, and where its toes point in degrees. */
+/** Where a foot stands: its ankle, where its toes point in degrees, and how the ground under it has it stand. */
 export interface Print {
   ankle: Vec3
   yaw: number
+  on: Quat
 }
 
 /** One step of one foot: the seconds its heel leaves the floor, its toes leave it, its heel lands, it stands again. */
@@ -21,16 +33,22 @@ export interface Swing {
   strike: number
   /** Metres the ankle is lifted on the way. */
   lift: number
+  /** How the heel comes up (`heelUp`): 2 is slow at first and fastest when the toes leave. */
+  push: number
   /** Set down without a thud, as in a step on the spot. */
   soft?: boolean
+  /** The second from which the weight goes over to the other foot, when that is before the heel leaves. */
+  lead?: number
 }
 
 /** A foot at one second. */
 export interface FootNow {
   ankle: Vec3
   yaw: number
-  /** Degrees, positive: heel up. */
+  /** How it would stand on the ground, and degrees it is tipped from that: heel up is positive. The toes have their own. */
+  on: Quat
   pitch: number
+  toes: number
   /** How much weight is on it, 0 to 1, and how far it is off the floor, 0 to 1. */
   load: number
   air: number
@@ -45,13 +63,15 @@ export interface WayMove {
   start: Place
   end: Place
   path: Path
-  ramp: number
-  /** Metres a second on the way, between getting going and stopping. */
-  pace: number
+  pace: Pace
   gait: GaitShape
   gaitName: Gait
-  /** Metres of one step. */
+  /** Metres at which the feet land one after the other, from 0 on, and metres of the longest step between them. */
+  marks: readonly number[]
   step: number
+  /** How high the ground is at each of the marks, and how it rises in each of the steps, metres a metre. */
+  heights: readonly number[]
+  climbs: readonly number[]
 }
 
 export interface TurnMove {
@@ -64,35 +84,82 @@ export interface TurnMove {
 
 export type Move = WayMove | TurnMove
 
-/** Where a move has somebody at a second, how fast, and how many metres of it are done. */
-export function placeIn(move: Move, t: number): Place & { speed: number; done: number } {
-  const x = span(t, move.from, move.to)
+/** How many steps are done after some metres of a way, and how many metres after some steps. */
+export const stepsAt = (marks: readonly number[], metres: number): number => {
+  let k = 1
+  while (k < marks.length - 1 && marks[k]! < metres) k++
+  return k - 1 + (metres - marks[k - 1]!) / (marks[k]! - marks[k - 1]!)
+}
+/** How the ground rises after some steps, evenly from one step to the next. */
+const climbAt = (climbs: readonly number[], steps: number): number => {
+  const at = clamp(steps - 0.5, 0, climbs.length - 1)
+  const k = Math.floor(at)
+  return lerp(climbs[k]!, climbs[Math.min(k + 1, climbs.length - 1)]!, at - k)
+}
+const metresAt = (marks: readonly number[], steps: number): number => {
+  const k = clamp(Math.floor(steps), 0, marks.length - 2)
+  return marks[k]! + (steps - k) * (marks[k + 1]! - marks[k]!)
+}
+
+/** Where a move has somebody at a second, and how they move there. */
+export interface PlaceIn extends Place {
+  speed: number
+  /** How fast the speed changes, in metres a second each second. */
+  push: number
+  /** Metres of the way done. */
+  done: number
+  /** How the ground rises where they head, metres a metre, and how high it is under them: evenly, also on stairs. */
+  rise: number
+  floor?: number
+}
+
+export function placeIn(move: Move, t: number): PlaceIn {
   if (move.kind === 'turn') {
     // Even in the middle: the feet come round in even steps, and the body stays between them.
+    const x = span(t, move.from, move.to)
     const heading = lerp(move.start.heading, move.end.heading, shareOf(x, 0.25))
-    return { x: move.start.x, z: move.start.z, heading, speed: 0, done: 0 }
+    return { x: move.start.x, z: move.start.z, heading, speed: 0, push: 0, rise: 0, done: 0 }
   }
-  const { path, ramp, start } = move
-  const done = path.total * shareOf(x, ramp)
+  const { path, pace, start, from, marks, heights, climbs } = move
+  const done = doneIn(pace, t - from)
   const at = alongPath(path, done)
   // The body comes round from where it faced over the first half metre.
   const heading = lerp(start.heading, at.heading, smooth(done / Math.min(0.5, path.total)))
-  return { x: at.x, z: at.z, heading, speed: move.pace * speedShare(x, ramp), done }
+  const steps = stepsAt(marks, done)
+  const k = clamp(Math.floor(steps), 0, heights.length - 2)
+  const floor = lerp(heights[k]!, heights[k + 1]!, steps - k)
+  return { x: at.x, z: at.z, heading, ...speedIn(pace, t - from), done, rise: climbAt(climbs, steps), floor }
 }
 
-/** The ankle of a foot that stands `out` metres to the left of a place: as far behind it as at rest. */
-function ankleAt(rig: Rig, leg: Leg, place: Place, out: number, ground: Ground): Vec3 {
-  const [lx, , lz] = leftward(place.heading)
-  const [fx, , fz] = forward(place.heading)
+/** The steepest a sole follows the ground, as a rise a metre. */
+const STEEPEST = 0.6
+
+/** The rise under a foot along a direction: over an edge, as on stairs, it is level. */
+function riseAt(ground: Ground, x: number, z: number, [dx, , dz]: Vec3, far: number): number {
+  const here = ground(x, z)
+  const ahead = (ground(x + dx * far, z + dz * far) - here) / far
+  const behind = (here - ground(x - dx * far, z - dz * far)) / far
+  if (ahead * behind <= 0) return 0
+  return clamp(Math.abs(ahead) < Math.abs(behind) ? ahead : behind, -STEEPEST, STEEPEST)
+}
+
+/** A foot that stands `out` metres to the left of a place, as far behind it as at rest and flat on the ground there. */
+function printOn(rig: Rig, leg: Leg, place: Place, out: number, ground: Ground): Print {
+  const left = leftward(place.heading)
+  const ahead = forward(place.heading)
   const back = rig.rest[leg.foot]![2]
-  const x = place.x + lx * out + fx * back
-  const z = place.z + lz * out + fz * back
-  return [x, ground(x, z) + leg.ankle, z]
+  const x = place.x + left[0] * out + ahead[0] * back
+  const z = place.z + left[2] * out + ahead[2] * back
+  const [up, aside] = [riseAt(ground, x, z, ahead, 0.1), riseAt(ground, x, z, left, 0.05)]
+  const normal = sub([0, 1, 0], add(scaled(ahead, up), scaled(left, aside)))
+  const slope = between([0, 1, 0], normal)
+  const ankle = add([x, ground(x, z), z], turned(slope, [0, leg.ankle, 0]))
+  return { ankle, yaw: place.heading, on: times(slope, yaw(place.heading)) }
 }
 
 /** Both feet side by side at a place. */
 export function standing(rig: Rig, place: Place, ground: Ground, width: number): Record<Side, Print> {
-  const print = (leg: Leg, out: number): Print => ({ ankle: ankleAt(rig, leg, place, out, ground), yaw: place.heading })
+  const print = (leg: Leg, out: number) => printOn(rig, leg, place, out, ground)
   return { left: print(rig.legs.left, width), right: print(rig.legs.right, -width) }
 }
 
@@ -115,6 +182,8 @@ export interface WayOrder {
   shape: GaitShape
   manner: MannerShape
   speed?: number
+  /** The foot that came down last in a turn just before: the weight is on its way to it, and the other one goes first. */
+  stays?: Side
   ground: Ground
 }
 
@@ -130,6 +199,30 @@ function phasesFor(shape: GaitShape, length: number): GaitShape['phases'] {
   return [(heelOff + 2) * share - 2, (toesOff + 2) * share - 2, strike * share, flat * share]
 }
 
+/**
+ * Metres at which the feet land one after the other: shorter steps where somebody is slower, the last one at the end.
+ * `near` is the longest step without a flight: both feet are down then, and the hips are between them.
+ */
+function marksOver(pace: Pace, stride: number, near: number, flight: (metres: number) => number): number[] {
+  const { total, speed } = pace
+  const marks = [0]
+  while (marks.at(-1)! < total) {
+    const from = marks.at(-1)!
+    // As fast as they are in the middle of the step.
+    const middle = Math.min(from + 0.4 * stride, (from + total) / 2)
+    const share = speedIn(pace, whenDone(pace, middle)).speed / speed
+    marks.push(from + Math.min(stride * lerp(0.35, 1, share), lerp(near, Math.max(near, stride), flight(middle))))
+  }
+  // One step less when the last one would be a small part of a step, and all of them a little longer or shorter.
+  const last = marks.at(-1)! - marks.at(-2)!
+  if (marks.length > 2 && total - marks.at(-2)! < 0.2 * last) marks.pop()
+  const share = total / marks.at(-1)!
+  return marks.map((metres, k) => (k === marks.length - 1 ? total : metres * share))
+}
+
+/** Seconds somebody of usual size who walks takes to put the weight on one foot, before the other one steps out. */
+const LEAD = 0.5
+
 /** A way and the steps along it. */
 export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, order: WayOrder): Planned<WayMove> {
   const { shape, manner, ground, from } = order
@@ -137,18 +230,31 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
   const total = path.total
   const inseam = rig.figure.measures.inseam
   const usual = 1.25 * Math.sqrt(inseam / 0.8)
-  const wanted = order.speed ?? usual * shape.speed * manner.speed
+  const steep = steepness(path, ground)
+  const wanted = order.speed ?? (usual * shape.speed * manner.speed) / (1 + 1.2 * steep)
+  const quick = wanted / usual
+  const size = Math.sqrt(rig.scale)
+  // Nobody is at full speed at once, nor stands at once: it takes one or two steps, more when they run.
+  const up = size * Math.min(2.6, 0.85 + 0.4 * quick)
+  const down = size * Math.min(3.2, 1.45 + 0.35 * quick)
+  const pace = paceOver(total, wanted, up, down, size * (0.9 + 0.4 * Math.min(1, total / inseam)))
   // Faster is longer steps only as far as legs reach, then quicker ones.
   const longest = (flies(shape) ? 2.1 : 1.02) * rig.legLength
-  const stride = Math.min(longest, inseam * (0.55 + 0.33 * (wanted / usual)) * manner.step)
-  // Rather one step more than one that is a lunge.
-  const count = Math.max(1, Math.round(total / stride), Math.ceil(total / (1.15 * stride)))
-  const step = total / count
-  const ramp = Math.min(0.45, (0.1 + 0.35 * rig.scale * (wanted / usual) ** 1.6) / total)
-  // Even a short way takes the time its steps take.
-  const seconds = Math.max(total / wanted / (1 - ramp), (count + 1) * 0.36)
-  const pace = total / seconds / (1 - ramp)
-  const when = (metres: number) => from + seconds * whenShare(clamp(metres / total), ramp)
+  const stride = Math.min(longest, inseam * (0.55 + 0.33 * (pace.speed / usual)) * manner.step) / (1 + 0.8 * steep)
+  /** How much of its flight a run has some metres on its way: slow steps are walked. */
+  const flight = (metres: number) =>
+    smooth(span(speedIn(pace, whenDone(pace, metres)).speed / Math.min(wanted, usual * shape.speed), 0.4, 0.95))
+  const marks = marksOver(pace, stride, 0.75 * rig.legLength, flight)
+  const count = marks.length - 1
+  const heights = marks.map((metres) => {
+    const { x, z } = alongPath(path, metres)
+    return ground(x, z)
+  })
+  const climbs = heights
+    .slice(1)
+    .map((high, k) => clamp((high - heights[k]!) / (marks[k + 1]! - marks[k]!), -STEEPEST, STEEPEST))
+  const step = Math.max(...marks.slice(1).map((metres, k) => metres - marks[k]!))
+  const when = (metres: number) => from + whenDone(pace, metres)
   const phases = phasesFor(shape, step / rig.legLength)
   const end: Place = { ...alongPath(path, total), heading: path.headings.at(-1)! }
   const wide = standWidth(rig)
@@ -158,51 +264,87 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
     const at = alongPath(path, metres)
     const heading = last ? end.heading : lerp(start.heading, at.heading, smooth(metres / Math.min(0.5, total)))
     const out = (side === 'left' ? 1 : -1) * (last ? wide : narrow)
-    return { ankle: ankleAt(rig, rig.legs[side], { x: at.x, z: at.z, heading }, out, ground), yaw: heading }
+    return printOn(rig, rig.legs[side], { x: at.x, z: at.z, heading }, out, ground)
   }
 
   // The foot that is behind goes first; of two side by side, the one on the side the way bends to.
-  const ahead = alongPath(path, Math.min(step, total))
+  const ahead = alongPath(path, marks[1]!)
   const along = (print: Print) =>
     (print.ankle[0] - start.x) * (ahead.x - start.x) + (print.ankle[2] - start.z) * (ahead.z - start.z)
   const lead = along(prints.left) - along(prints.right)
   const bend = near(0, ahead.heading - start.heading)
-  let side: Side = Math.abs(lead) > 0.02 * step ? (lead < 0 ? 'left' : 'right') : bend > 4 ? 'left' : 'right'
+  let side: Side = order.stays
+    ? other(order.stays)
+    : Math.abs(lead) > 0.02 * step
+      ? lead < 0
+        ? 'left'
+        : 'right'
+      : bend > 4
+        ? 'left'
+        : 'right'
 
   const swings: Record<Side, Swing[]> = { left: [], right: [] }
   const now = { ...prints }
-  const [heelOff, toesOff, strike, flat] = phases
+  const shift = Math.min((order.stays ? 0.65 : 1) * LEAD * size * quick ** -0.4, 0.4 * pace.seconds)
   for (let k = 1; k <= count + 1; k++) {
     const closing = k > count
-    const metres = Math.min(k, count) * step
+    const metres = marks[Math.min(k, count)]!
     const to = printAt(side, metres, k >= count)
-    const base = closing ? metres + step : metres
-    const s0 = Math.max(0, base + heelOff * step)
-    const s1 = Math.max(s0 + 0.08 * step, base + toesOff * step)
-    const s2 = closing ? total - 0.05 * step : Math.max(s1 + 0.1 * step, metres + strike * step)
-    const s3 = closing ? total : metres + flat * step
-    const t = [when(s0), when(s1), when(s2), when(s3)] as [number, number, number, number]
-    for (let i = 1; i < 4; i++) t[i] = Math.max(t[i]!, t[i - 1]! + 0.02)
-    const far = clamp(Math.hypot(to.ankle[0] - now[side].ankle[0], to.ankle[2] - now[side].ankle[2]) / (1.2 * stride))
+    // A foot leaves and lands as fast as they are then.
+    const fast = flight(metresAt(marks, k - 0.5))
+    const leaving = flight(metresAt(marks, k - 1.5))
+    const [heelOff, toesOff, strike, flat] = phases.map((phase, i) =>
+      lerp(GAITS.walk.phases[i]!, phase, i < 2 ? leaving : fast),
+    )
+    const at = (steps: number) => when(metresAt(marks, steps))
+    const t: [number, number, number, number] = closing
+      ? [at(k + heelOff!), at(k + toesOff!), when(total - 0.07 * step), when(total - 0.015 * step)]
+      : [at(k + heelOff!), at(k + toesOff!), at(k + strike!), at(k + flat!)]
+    // Uphill the leg behind is the long one: its heel comes up early. Downhill the foot in front lands close.
+    const far = Math.hypot(to.ankle[0] - now[side].ankle[0], to.ankle[2] - now[side].ankle[2])
+    const climb = clamp((to.ankle[1] - now[side].ankle[1]) / (far || 1), -0.4, 0.4)
+    if (k === 1) [t[0], t[1]] = [from + 0.5 * shift, from + shift]
+    // The heel of the foot that carries first stays down until the body is before it.
+    if (k === 2) t[0] = Math.max(t[0], Math.min(at(0.25), t[1] - 0.15))
+    const long = clamp(far / (1.2 * stride))
+    // Whatever the speed, a foot leaves, swings and comes down in time, and in a walk not before the other one is down.
+    t[0] = Math.max(t[0], swings[side].at(-1)?.times[3] ?? 0)
+    if (leaving === 0) t[1] = Math.max(t[1], (swings[other(side)].at(-1)?.times[2] ?? 0) + 0.03)
+    t[1] = Math.max(t[1], t[0] + 0.05)
+    t[2] = Math.max(t[2], t[1] + 0.12)
+    t[3] = Math.max(t[3], t[2] + 0.04)
     swings[side].push({
       ...{ times: t, from: now[side], to },
-      off: shape.off * Math.max(0.3, far),
-      strike: shape.strike * Math.max(0.3, far),
-      lift: shape.lift * rig.scale * manner.lift * (0.6 + 0.4 * far),
+      off: shape.off * Math.max(0.3, closing ? Math.min(1, 1.35 * long) : long) * (1 - Math.max(0, -climb)),
+      strike: shape.strike * Math.max(0.3, long) * (closing ? 0.4 : 1) * (1 - 1.5 * Math.abs(climb)),
+      lift: lerp(GAITS.walk.lift, shape.lift, fast) * rig.scale * manner.lift * (0.6 + 0.4 * long),
+      push: 2.2 - 2.4 * Math.max(0, climb),
+      ...(k === 1 && { lead: from }),
     })
     now[side] = to
     side = other(side)
   }
-  const to = Math.max(from + seconds, swings.left.at(-1)?.times[3] ?? 0, swings.right.at(-1)?.times[3] ?? 0)
+  const to = Math.max(from + pace.seconds, swings.left.at(-1)?.times[3] ?? 0, swings.right.at(-1)?.times[3] ?? 0)
   const move: WayMove = {
-    ...{ kind: 'way', from, to, start, end, path, ramp, pace, step },
+    ...{ kind: 'way', from, to, start, end, path, pace, marks, step, heights, climbs },
     ...{ gait: { ...shape, phases }, gaitName: order.gait },
   }
   return { move, swings, prints: now }
 }
 
+/** How steep a way is, up or down, as a rise a metre. */
+function steepness(path: Path, ground: Ground): number {
+  const parts = 12
+  const heights = Array.from({ length: parts + 1 }, (_, i) => {
+    const { x, z } = alongPath(path, (path.total * i) / parts)
+    return ground(x, z)
+  })
+  const climbed = heights.slice(1).reduce((sum, height, i) => sum + Math.abs(height - heights[i]!), 0)
+  return Math.min(1, climbed / path.total)
+}
+
 /** Heel and tip of the toes of a foot, on the ground. */
-function sole(leg: Leg, print: Print): [Vec3, Vec3] {
+function sole(leg: Leg, print: Pick<Print, 'ankle' | 'yaw'>): [Vec3, Vec3] {
   const reach = Math.hypot(leg.toeFrom[0], leg.toeFrom[2])
   const end = (z: number): Vec3 => {
     const at = add(print.ankle, turned(yaw(print.yaw), [(leg.toeFrom[0] * z) / reach, 0, z]))
@@ -227,7 +369,7 @@ function apart([a, b]: readonly [Vec3, Vec3], [c, d]: readonly [Vec3, Vec3]): nu
 export const footRoom = (rig: Rig): number => 0.68 * Math.hypot(rig.legs.left.toeFrom[0], rig.legs.left.toeFrom[2])
 
 /** How far apart the middle lines of two feet are that stand or swing at these places. */
-export const footGap = (rig: Rig, left: Print, right: Print): number =>
+export const footGap = (rig: Rig, left: Pick<Print, 'ankle' | 'yaw'>, right: Pick<Print, 'ankle' | 'yaw'>): number =>
   apart(sole(rig.legs.left, left), sole(rig.legs.right, right))
 
 /** Shares of the way of a foot in the air at which it needs room. */
@@ -263,7 +405,7 @@ export function planTurn(
       const stepTo = (out: number): Swing => ({
         times: [t0, t0 + 0.3 * slot, t0 + 0.8 * slot, t0 + 1.2 * slot],
         ...{ from, to: standing(rig, { ...start, heading }, order.ground, out)[side] },
-        ...{ off: 28, strike: 0, lift: 0.06 * rig.scale, soft: true },
+        ...{ off: 28, strike: 0, push: 2, lift: 0.06 * rig.scale, soft: true },
       })
       const room = (swing: Swing) => {
         const gaps = ON_THE_WAY.map((share) => {
@@ -291,57 +433,111 @@ export function planTurn(
   return { move: { kind: 'turn', from: order.from, to: order.from + seconds, start, end }, swings, prints: now }
 }
 
-const tipped = (heading: number, degrees: number, v: Vec3): Vec3 => turned(times(yaw(heading), pitch(degrees)), v)
-
 /** The ankle of a foot that is tipped by `degrees` about a point of its sole that stays where the print has it. */
 function pivoted(print: Print, from: Vec3, degrees: number): Vec3 {
-  const fixed = add(print.ankle, tipped(print.yaw, 0, from))
-  return sub(fixed, tipped(print.yaw, degrees, from))
+  const fixed = add(print.ankle, turned(print.on, from))
+  return sub(fixed, turned(times(print.on, pitch(degrees)), from))
 }
+
+/** Where a foot is while it is tipped about its toes or its heel, and metres a second its ankle moves with that. */
+function rolling(print: Print, from: Vec3, degrees: number, rate: number): { at: Vec3; speed: Vec3 } {
+  const at = pivoted(print, from, degrees)
+  return { at, speed: scaled(sub(pivoted(print, from, degrees + 1), at), rate) }
+}
+
+/**
+ * How the heel comes up over the toes and the sole comes down over the heel, as shares of the time that takes. The heel is
+ * fastest when the toes leave, the sole falls fast and settles.
+ */
+const heelUp = (u: number, push: number): number => clamp(u) ** push
+const soleUp = (u: number): number => (1 - clamp(u)) ** 2
+/** Degrees a second a foot turns at most when it leaves or lands. */
+const FASTEST = 450
+
+/** Between two values, from one speed to another (for the whole of the way). */
+function eased(a: number, b: number, from: number, to: number, w: number): number {
+  const [ww, www] = [w * w, w * w * w]
+  return (2 * www - 3 * ww + 1) * a + (www - 2 * ww + w) * from + (3 * ww - 2 * www) * b + (www - ww) * to
+}
+
+/** Degrees the toes are tipped when the joint they hang on is `high` metres over where it stands: their tip leaves last. */
+function toesAt(leg: Leg, high: number, degrees: number): number {
+  if (degrees <= 0) return degrees
+  const long = 0.45 * Math.hypot(leg.toeFrom[0], leg.toeFrom[2])
+  return Math.min(degrees, Math.asin(clamp(high / long)) / RAD)
+}
+
+const flatOn = (print: Print): FootNow => ({ ...print, pitch: 0, toes: 0, load: 1, air: 0 })
 
 /** Where a foot is at a second: standing on its last print, or on its way to the next. */
 export function footAt(leg: Leg, swings: readonly Swing[], first: Print, t: number): FootNow {
   let swing: Swing | undefined
   for (let i = swings.length - 1; i >= 0; i--) {
-    if (swings[i]!.times[0] <= t) {
+    if ((swings[i]!.lead ?? swings[i]!.times[0]) <= t) {
       swing = swings[i]
       break
     }
   }
-  if (!swing) return { ankle: first.ankle, yaw: first.yaw, pitch: 0, load: 1, air: 0 }
+  if (!swing) return flatOn(first)
   const [t0, t1, t2, t3] = swing.times
   const { from, to } = swing
-  if (t >= t3) return { ankle: to.ankle, yaw: to.yaw, pitch: 0, load: 1, air: 0 }
+  if (t >= t3) return flatOn(to)
   if (t < t1) {
     // The heel comes up over the toes, which stay.
-    const u = smooth((t - t0) / (t1 - t0))
-    return {
-      ankle: pivoted(from, leg.toeFrom, swing.off * u),
-      yaw: from.yaw,
-      pitch: swing.off * u,
-      load: 1 - 0.7 * u,
-      air: 0,
-    }
+    const u = (t - t0) / (t1 - t0)
+    const degrees = swing.off * (swing.soft ? smooth(u) : heelUp(u, swing.push))
+    const load =
+      swing.lead === undefined ? 1 - 0.7 * smooth(u) : 1 - smooth((t - swing.lead) / (0.85 * (t1 - swing.lead)))
+    return { ...from, ankle: pivoted(from, leg.toeFrom, degrees), pitch: degrees, toes: 0, load, air: 0 }
   }
   if (t >= t2) {
     // The heel is down, the sole follows.
-    const u = smooth((t - t2) / (t3 - t2))
-    const degrees = -swing.strike * (1 - u)
-    return { ankle: pivoted(to, leg.heelFrom, degrees), yaw: to.yaw, pitch: degrees, load: 0.3 + 0.7 * u, air: 0 }
+    const u = (t - t2) / (t3 - t2)
+    const degrees = -swing.strike * (swing.soft ? 1 - smooth(u) : soleUp(u))
+    const ankle = pivoted(to, leg.heelFrom, degrees)
+    return { ...to, ankle, pitch: degrees, toes: degrees, load: 0.3 + 0.7 * smooth(u), air: 0 }
   }
   const w = (t - t1) / (t2 - t1)
-  const a = pivoted(from, leg.toeFrom, swing.off)
-  const b = pivoted(to, leg.heelFrom, -swing.strike)
-  // Fast in the middle of the way, and highest early: the knee folds first.
-  // A soft step is off the floor before it goes sideways, and over its place before it is down.
-  const away = swing.soft ? smooth((w - 0.12) / 0.8) : smooth(w)
-  const e = swing.soft ? away : 0.35 * w + 0.65 * away
-  const up = swing.lift * (swing.soft ? Math.sin(Math.PI * w ** 0.7) ** 2 : Math.sin(Math.PI * w ** 0.8))
+  const foot = swing.soft ? stepped(leg, swing, w) : swung(leg, swing, w)
+  // What is left of the weight at the push, and what the landing begins with: none after a start, which gave it away before.
+  const load = swing.lead !== undefined && w < 0.5 ? 0 : 0.3 * Math.cos(Math.PI * w) ** 2
+  return { ...foot, load, air: Math.sin(Math.PI * w) }
+}
+
+/** A foot in the middle of a step on the spot: off the floor before it goes sideways, over its place before it is down. */
+function stepped(leg: Leg, { from, to, off, strike, lift }: Swing, w: number): Omit<FootNow, 'load' | 'air'> {
+  const away = smooth((w - 0.12) / 0.8)
+  const way = mix(pivoted(from, leg.toeFrom, off), pivoted(to, leg.heelFrom, -strike), away)
+  const tip = lerp(off, -strike, smooth(w * 1.15))
   return {
-    ankle: [lerp(a[0], b[0], e), lerp(a[1], b[1], e) + up, lerp(a[2], b[2], e)],
+    ankle: [way[0], way[1] + lift * Math.sin(Math.PI * w ** 0.7) ** 2, way[2]],
     yaw: lerp(from.yaw, near(from.yaw, to.yaw), away),
-    pitch: lerp(swing.off, -swing.strike, smooth(w * 1.15)),
-    load: 0.3 * Math.cos(Math.PI * w) ** 2,
-    air: Math.sin(Math.PI * w),
+    on: slerp(from.on, to.on, away),
+    pitch: tip,
+    toes: tip > 0 ? tip * Math.sin(Math.PI * w) : tip,
   }
+}
+
+/** A foot that swings through: it leaves as fast as the push of the toes has it, and lands as the heel takes it up. */
+function swung(leg: Leg, { times: [t0, t1, t2, t3], from, to, off, strike, lift, push }: Swing, w: number) {
+  const seconds = t2 - t1
+  const leaving = Math.min(FASTEST, (push * off) / (t1 - t0))
+  const landing = Math.min(FASTEST, (2 * strike) / (t3 - t2))
+  const a = rolling(from, leg.toeFrom, off, leaving)
+  // The push takes the toes off the floor at once: they do not slide away on it.
+  const kick = 3 * lift * seconds
+  const b = rolling(to, leg.heelFrom, -strike, landing)
+  const along = (axis: 0 | 1 | 2) => eased(a.at[axis], b.at[axis], a.speed[axis] * seconds, b.speed[axis] * seconds, w)
+  const away = smooth(w)
+  const on = slerp(from.on, to.on, away)
+  const tip = eased(off, -strike, Math.min(leaving * seconds, 0.9 * off), 0, Math.min(1, w * 1.1))
+  const lifted = lift * Math.sin(Math.PI * w ** 0.8) ** 2
+  const ankle: Vec3 = [along(0), along(1) + lifted + eased(0, 0, kick, 0, w), along(2)]
+  // The joint of the toes is this high over the line from one print to the next.
+  const ball = sub(turned(times(on, pitch(tip)), leg.toeFrom), turned(on, leg.toeFrom))
+  const way = unit(sub(to.ankle, from.ankle))
+  const up = turned(on, [0, 1, 0])
+  const over = unit(sub(up, scaled(way, dot(up, way))))
+  const high = dot(add(sub(ankle, from.ankle), ball), over)
+  return { ankle, yaw: lerp(from.yaw, near(from.yaw, to.yaw), away), on, pitch: tip, toes: toesAt(leg, high, tip) }
 }

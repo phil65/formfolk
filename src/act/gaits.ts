@@ -39,20 +39,20 @@ export interface GaitShape {
 
 export const GAITS: Record<Gait, GaitShape> = {
   stroll: {
-    ...{ speed: 0.7, phases: [-1.91, -1.36, -0.55, -0.37], off: 48, strike: 14, lift: 0.03, width: 0.075 },
+    ...{ speed: 0.7, phases: [-1.91, -1.36, -0.55, -0.32], off: 48, strike: 14, lift: 0.03, width: 0.075 },
     ...{ lean: 1, swing: 1.5, back: 0, elbow: 0, inward: 0, crouch: 0, bounce: 0, reach: 0.996, fist: 0 },
   },
   walk: {
-    ...{ speed: 1, phases: [-1.92, -1.37, -0.55, -0.35], off: 58, strike: 20, lift: 0.04, width: 0.065 },
+    ...{ speed: 1, phases: [-1.92, -1.37, -0.55, -0.3], off: 58, strike: 20, lift: 0.04, width: 0.065 },
     ...{ lean: 3, swing: 1.4, back: 0, elbow: 4, inward: 0, crouch: 0, bounce: 0, reach: 0.996, fist: 0 },
   },
   hurry: {
-    ...{ speed: 1.35, phases: [-1.92, -1.39, -0.53, -0.35], off: 62, strike: 23, lift: 0.05, width: 0.055 },
+    ...{ speed: 1.35, phases: [-1.92, -1.39, -0.53, -0.3], off: 62, strike: 23, lift: 0.05, width: 0.055 },
     ...{ lean: 6, swing: 1.55, back: 8, elbow: 28, inward: 0, crouch: 0.01, bounce: 0, reach: 0.996, fist: 0.2 },
   },
   run: {
-    ...{ speed: 2.2, phases: [-1.92, -1.6, -0.27, -0.15], off: 62, strike: 6, lift: 0.2, width: 0.03 },
-    ...{ lean: 20, swing: 2.05, back: 20, elbow: 78, inward: 22, crouch: 0.036, bounce: 0.03, reach: 0.985, fist: 0.6 },
+    ...{ speed: 2.2, phases: [-1.92, -1.6, -0.27, -0.15], off: 60, strike: 6, lift: 0.125, width: 0.03 },
+    ...{ lean: 20, swing: 1.9, back: 20, elbow: 78, inward: 22, crouch: 0.036, bounce: 0.03, reach: 0.985, fist: 0.6 },
   },
 }
 

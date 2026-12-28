@@ -30,7 +30,7 @@ export function headBy(told: Told, t: number): Vec3 {
   const at = legs.at(t)
   const sitting = legs.sitting(t)
   const eyes = rig.figure.measures.eyeHeight
-  let [x, y, z] = [at.x, legs.ground(at.x, at.z) + eyes, at.z]
+  let [x, y, z] = [at.x, (at.floor ?? legs.ground(at.x, at.z)) + eyes, at.z]
   if (sitting.on) {
     const hips = rig.rest[0]![1]
     x = lerp(x, sitting.on.x, sitting.weight)

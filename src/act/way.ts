@@ -100,21 +100,60 @@ export function shareOf(x: number, ramp: number): number {
   return (x - ramp / 2) / whole
 }
 
-/** The share of the time at which a share of the way is done: `shareOf` the other way round. */
-export function whenShare(y: number, ramp: number): number {
-  const whole = 1 - ramp
-  if (ramp <= 0) return clamp(y)
-  if (y <= 0) return 0
-  if (y >= 1) return 1
-  const edge = ramp / (2 * whole)
-  if (y < edge) return Math.sqrt(2 * ramp * whole * y)
-  if (y > 1 - edge) return 1 - Math.sqrt(2 * ramp * whole * (1 - y))
-  return y * whole + ramp / 2
+/** How somebody gets going and stops on a way: seconds to full speed, seconds down from it, and all of them. */
+export interface Pace {
+  total: number
+  /** Metres a second between the two. */
+  speed: number
+  up: number
+  down: number
+  seconds: number
 }
 
-/** How speed changes with the share of the time: 0 at both ends, 1 on the way. */
-export const speedShare = (x: number, ramp: number): number =>
-  ramp <= 0 ? 1 : x <= 0 || x >= 1 ? 0 : Math.min(1, x / ramp, (1 - x) / ramp)
+/** Metres done after a share of the time of getting going, for one second of it at 1 m/s: the speed comes up without a kick. */
+const gone = (u: number): number => u * u * u * (1 - u / 2)
+
+/** The pace over `total` metres: a way too short for full speed gets as fast as it can, one of a step still takes `least` seconds. */
+export function paceOver(total: number, speed: number, up: number, down: number, least: number): Pace {
+  const both = (up + down) / 2
+  const share = Math.min(1, Math.sqrt(total / (speed * both)))
+  if (share === 1) return { total, speed, up, down, seconds: total / speed + both }
+  const slower = Math.max(1, least / (share * (up + down)))
+  const [rise, fall] = [up * share * slower, down * share * slower]
+  return { total, speed: (2 * total) / (rise + fall), up: rise, down: fall, seconds: rise + fall }
+}
+
+/** Metres done `t` seconds after they set off. */
+export function doneIn({ total, speed, up, down, seconds }: Pace, t: number): number {
+  if (t <= 0) return 0
+  if (t >= seconds) return total
+  if (t < up) return speed * up * gone(t / up)
+  if (t > seconds - down) return total - speed * down * gone((seconds - t) / down)
+  return speed * (t - up / 2)
+}
+
+/** The second at which so many metres are done: `doneIn` the other way round. */
+export function whenDone(pace: Pace, metres: number): number {
+  let [low, high] = [0, pace.seconds]
+  if (metres <= 0) return low
+  if (metres >= pace.total) return high
+  for (let i = 0; i < 40; i++) {
+    const middle = (low + high) / 2
+    if (doneIn(pace, middle) < metres) low = middle
+    else high = middle
+  }
+  return high
+}
+
+/** Metres a second at a second, and how fast that changes. */
+export function speedIn({ speed, up, down, seconds }: Pace, t: number): { speed: number; push: number } {
+  if (t <= 0 || t >= seconds) return { speed: 0, push: 0 }
+  const slope = (u: number) => 6 * u * (1 - u)
+  if (t < up) return { speed: speed * smooth(t / up), push: (speed * slope(t / up)) / up }
+  const left = (seconds - t) / down
+  if (left < 1) return { speed: speed * smooth(left), push: (-speed * slope(left)) / down }
+  return { speed, push: 0 }
+}
 
 /** A heading that comes from `from` and follows a path after `metres`. */
 export const easedHeading = (from: number, path: number, done: number, metres: number): number =>

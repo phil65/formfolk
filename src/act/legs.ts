@@ -7,6 +7,7 @@ import {
   type FootNow,
   type Ground,
   type Move,
+  type PlaceIn,
   placeIn,
   planTurn,
   planWay,
@@ -31,10 +32,7 @@ export interface Sitting {
 }
 
 /** Where somebody is at a second, and what their legs are doing. */
-export interface PlaceNow extends Place {
-  speed: number
-  /** Metres of the way done. */
-  done: number
+export interface PlaceNow extends PlaceIn {
   move?: Move
 }
 
@@ -127,10 +125,14 @@ export class Legs {
     if (!first) return from
     // A way that starts beside or behind them: they turn first.
     const toward = near(here.heading, headingOf(first[0] - here.x, first[1] - here.z))
-    if (Math.abs(toward - here.heading) > 60) from = this.turn(from, toward)
+    let stays: Side | undefined
+    if (Math.abs(toward - here.heading) > 60) {
+      from = this.turn(from, toward)
+      stays = toward > here.heading ? 'right' : 'left'
+    }
     return this.#add(
       planWay(this.rig, this.#place, this.#prints, {
-        ...{ from, through, gait, speed, ground: this.ground },
+        ...{ from, through, gait, speed, stays, ground: this.ground },
         shape: GAITS[gait],
         manner: this.manner,
       }),
@@ -181,10 +183,10 @@ export class Legs {
     for (let i = this.moves.length - 1; i >= 0; i--) {
       const move = this.moves[i]!
       if (move.from > t) continue
-      if (t >= move.to) return { ...move.end, speed: 0, done: 0 }
+      if (t >= move.to) return { ...move.end, speed: 0, push: 0, rise: 0, done: 0 }
       return { ...placeIn(move, t), move }
     }
-    return { ...this.#start, speed: 0, done: 0 }
+    return { ...this.#start, speed: 0, push: 0, rise: 0, done: 0 }
   }
 
   foot(side: Side, t: number): FootNow {

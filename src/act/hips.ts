@@ -5,7 +5,7 @@ import type { PlaceNow, Sitting } from './legs.js'
 import { clamp, forward, leftward, lerp, pitch, roll, yaw } from './math.js'
 import { drift, held } from './noise.js'
 import { type Side, SIDES } from './rig.js'
-import type { FootNow } from './steps.js'
+import { type FootNow, stepsAt } from './steps.js'
 import type { Told } from './told.js'
 
 /** Where the feet are at a second and how the hips hang between them; everything else of the body hangs on that. */
@@ -45,7 +45,7 @@ function lowest(heights: number[]): number {
 /** Metres the hips go up and down with the steps. */
 function bobOf({ at, gait, going }: Pick<Carried, 'at' | 'gait' | 'going'>, scale: number, legLength: number): number {
   if (at.move?.kind !== 'way') return 0
-  const steps = at.done / at.move.step
+  const steps = stepsAt(at.move.marks, at.done)
   if (flies(gait)) {
     // A run is lowest in the middle of the stand, between the landing and where the toes leave (two steps after the
     // phase says): the leg gives under the weight, and pushes the body up into the flight.
@@ -57,16 +57,20 @@ function bobOf({ at, gait, going }: Pick<Carried, 'at' | 'gait' | 'going'>, scal
   return -going * fall * (1 - Math.cos(2 * Math.PI * (steps - 0.03))) * 0.5
 }
 
+/** Degrees somebody leans into what makes them faster or slower, for a metre a second each second. */
+const LEANING = 2.2
+
 export function carriedAt(told: Told, t: number): Carried {
   const { rig, legs, manner, seed } = told
   const at = legs.at(t)
   const way = at.move?.kind === 'way' ? at.move : undefined
   const gait = way?.gait ?? GAITS.walk
-  const going = way && way.pace > 0 ? clamp(at.speed / way.pace) : 0
+  const going = way ? clamp(at.speed / way.pace.speed) : 0
   const sitting = legs.sitting(t)
-  const still = told.idle ? (1 - going) * (1 - sitting.weight) : 0
-
   const feet = { left: legs.foot('left', t), right: legs.foot('right', t) }
+  // Nobody shifts their weight for ease while a foot is about to leave.
+  const both = clamp((Math.min(feet.left.load, feet.right.load) - 0.3) / 0.7)
+  const still = told.idle ? (1 - going) * (1 - sitting.weight) * both : 0
   const ahead = forward(at.heading)
   const aside = leftward(at.heading)
   const seen = (foot: FootNow) => {
@@ -85,15 +89,20 @@ export function carriedAt(told: Told, t: number): Carried {
   const shift = still * held(t, manner.shift, 1.8, seed, 'shift')
   const pelvis = -7 * spread
   const list = -3.5 * (feet.left.air - feet.right.air) * (0.4 + 0.6 * going) + 2.4 * shift
-  const lean = going * gait.lean
+  // Against the push that gets them going, and against the one that stops them.
+  const lean = going * gait.lean + clamp(LEANING * at.push, -5, 9) + (going * at.rise > 0 ? 26 : 4) * going * at.rise
   const bow = sitting.bow * 48
   const hips = times(yaw(at.heading + pelvis), times(roll(list), pitch(0.25 * lean + 0.4 * bow)))
-  const sideways = 0.45 * over + 0.03 * rig.scale * shift
+  const sideways = lerp(0.72, 0.45, going) * over + 0.03 * rig.scale * shift
   const along = rig.rest[0]![2] + still * 0.004 * drift(t, 3.1, seed, 'sway')
   let x = at.x + ahead[0] * along + aside[0] * sideways
   let z = at.z + ahead[2] * along + aside[2] * sideways
   const bob = bobOf({ at, gait, going }, rig.scale, rig.legLength)
-  let free = legs.ground(at.x, at.z) + rig.rest[0]![1] - (manner.sag + going * gait.crouch) * rig.scale + bob
+  let free =
+    (at.floor ?? legs.ground(at.x, at.z)) +
+    rig.rest[0]![1] -
+    (manner.sag + going * (gait.crouch + 0.17 * Math.abs(at.rise))) * rig.scale +
+    bob
   if (sitting.on) {
     const seat = sitting.on
     x = lerp(x, seat.x, sitting.weight)

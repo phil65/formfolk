@@ -3,6 +3,8 @@ import { expect, test } from 'bun:test'
 import { type Actor, createActor, type Gait, rigOf } from '../src/act'
 import { footGap, footRoom } from '../src/act/steps'
 import { buildFigure, type Figure, jointsOf } from '../src/figure'
+import { times, turned } from '../src/figure/math'
+import type { Quat } from '../src/figure/types'
 import { JOINTS } from '../src/model'
 import { model } from './body'
 
@@ -296,6 +298,157 @@ test('a speed or a time that can not be is an error that says what to write, and
   expect(actor.placeAt(9).facing).toBe(0)
 })
 
+type Side = 'left' | 'right'
+const SIDES = ['left', 'right'] as const
+type Ground = (x: number, z: number) => number
+const rigs = new Map<Figure, ReturnType<typeof rigOf>>()
+
+/** Metres that the heel, the ball and the tip of a sole are over the ground, and degrees the foot is tipped (heel up). */
+function soleOf(actor: Actor, t: number, side: Side, ground: Ground = () => 0) {
+  const rig = rigs.get(actor.figure) ?? rigOf(actor.figure)
+  rigs.set(actor.figure, rig)
+  const pose = actor.poseAt(t)
+  const places = jointsOf(actor.figure, pose)
+  const leg = rig.legs[side]
+  const world = (j: number): Quat => {
+    const [x, y, z, w] = pose.turns.slice(j * 4, j * 4 + 4)
+    const own: Quat = [x!, y!, z!, w!]
+    return rig.parent[j]! < 0 ? own : times(world(rig.parent[j]!), own)
+  }
+  const over = (joint: number, from: Place) => {
+    const d = turned(world(joint), from)
+    const [x, y, z] = [0, 1, 2].map((axis) => places[joint * 3 + axis]! + d[axis]!) as [number, number, number]
+    return y - ground(x, z)
+  }
+  const thick = rig.rest[leg.toe]![1]
+  const [, up, ahead] = turned(world(leg.foot), [0, 0, 1])
+  return {
+    heel: over(leg.foot, leg.heelFrom),
+    ball: over(leg.toe, [0, -thick, 0]),
+    tip: over(leg.toe, [0, -thick, 0.45 * Math.hypot(leg.toeFrom[0], leg.toeFrom[2])]),
+    tipped: (-Math.atan2(up, ahead) * 180) / Math.PI,
+  }
+}
+/** Where a foot stands one after the other on a way along +z: the places of its ball, and from when to when. */
+function standsOf(actor: Actor, until: number) {
+  const stands: { side: Side; z: number; from: number; to: number }[] = []
+  for (const side of SIDES) {
+    let now: (typeof stands)[number] | undefined
+    for (let t = 0; t <= until; t += 2 * FRAME) {
+      const flat = Math.max(...Object.values(soleOf(actor, t, side)).slice(0, 3)) < 0.0005
+      if (!flat) now = undefined
+      else if (now) now.to = t
+      else stands.push((now = { side, z: seen(actor, t)(`${side}_toe_base`)[2], from: t, to: t }))
+    }
+  }
+  return stands.sort((a, b) => a.from - b.from)
+}
+
+test('a start: the weight goes over to the foot that stays before the other one leaves, and speed comes in steps', () => {
+  for (const figure of people) {
+    const actor = createActor(figure, { idle: false })
+    const there = actor.go({ at: 0, to: [0, 0, 6] })
+    const first = SIDES.map((side) => {
+      let [heel, toes] = [0, 0]
+      while (soleOf(actor, heel, side).heel < 0.001) heel += FRAME
+      while (soleOf(actor, toes, side).tip < 0.001) toes += FRAME
+      return { side, heel, toes }
+    }).sort((a, b) => a.heel - b.heel)[0]!
+    const stays: Side = first.side === 'left' ? 'right' : 'left'
+    const foot = seen(actor, 0)(`${stays}_foot`)[0]
+    const over = (t: number) => hipsOf(seen(actor, t))[0] / foot
+    expect(first.heel).toBeGreaterThan(0.15)
+    expect(over(first.heel)).toBeGreaterThan(0.3)
+    expect(over(first.toes)).toBeGreaterThan(0.6)
+    let most = 0
+    for (let t = 0; t < 1; t += FRAME) most = Math.max(most, over(t))
+    expect(most).toBeLessThan(0.9)
+    const speed = (t: number) => (hipsOf(seen(actor, t + FRAME))[2] - hipsOf(seen(actor, t))[2]) / FRAME
+    const full = speed(there / 2)
+    expect(speed(first.toes) / full).toBeGreaterThan(0.1)
+    expect(speed(first.toes) / full).toBeLessThan(0.5)
+    const stands = standsOf(actor, there)
+    const steps = stands.slice(2).map(({ z }, i) => z - stands[i + 1]!.z)
+    expect(steps[0]!).toBeLessThan(0.92 * steps[2]!)
+  }
+}, 30_000)
+
+test('a stop: the last steps are shorter and slower, and the body comes to rest over the feet', () => {
+  for (const figure of people) {
+    for (const gait of ['walk', 'run'] as const) {
+      const actor = createActor(figure, { idle: false })
+      const there = actor.go({ at: 0, to: [0, 0, 8], gait })
+      const speed = (t: number) => (hipsOf(seen(actor, t + FRAME))[2] - hipsOf(seen(actor, t))[2]) / FRAME
+      const full = speed(there / 2)
+      // In front of the last one: where feet stand flat, the feet side by side at the end left out.
+      const stands = standsOf(actor, there + 0.2)
+      const places = [...new Set(stands.map(({ z }) => Math.round(z * 1000) / 1000))]
+      const steps = places.slice(1).map((z, i) => z - places[i]!)
+      const usual = steps[Math.floor(steps.length / 2)]!
+      expect(steps.at(-1)!).toBeLessThan(0.75 * usual)
+      const landed = stands.at(-2)!.from
+      expect(speed(landed) / full).toBeLessThan(0.65)
+      expect(speed(landed) / full).toBeGreaterThan(0.15)
+      expect(there - landed).toBeGreaterThan(0.4)
+      let brakes = 0
+      for (let t = there / 2; t < there + 0.1; t += 0.05) brakes = Math.max(brakes, (speed(t) - speed(t + 0.05)) / 0.05)
+      expect(brakes).toBeLessThan(gait === 'walk' ? 2 : 3.4)
+      expect(speed(there)).toBeLessThan(0.02)
+    }
+  }
+}, 30_000)
+
+test('a walk: heel, sole and toes come down one after the other and leave so, and nothing goes through the floor', () => {
+  for (const figure of people) {
+    for (const gait of ['stroll', 'walk', 'hurry'] as const) {
+      const actor = createActor(figure, { idle: false })
+      const there = actor.go({ at: 0, to: [0, 0, 7], gait })
+      const at = Array.from({ length: Math.round((there * 0.5) / FRAME) }, (_, i) => there * 0.25 + i * FRAME)
+      const sole = (side: Side) => at.map((t) => soleOf(actor, t, side))
+      const both = { left: sole('left'), right: sole('right') }
+      const touching = 0.0008
+      const edges = (list: readonly number[], lands: boolean) =>
+        list.flatMap((now, i) => (i > 0 && now < touching === lands && list[i - 1]! < touching !== lands ? [i] : []))
+      for (const side of SIDES) {
+        const [heel, ball, tip] = (['heel', 'ball', 'tip'] as const).map((part) => both[side].map((one) => one[part]))
+        expect(Math.min(...heel!, ...ball!, ...tip!)).toBeGreaterThan(-0.001)
+        const lands = edges(heel!, true)
+        expect(lands.length).toBeGreaterThan(1)
+        for (const i of lands.slice(0, -1)) {
+          const next = (list: number[], down: boolean, after: number) => edges(list, down).find((k) => k >= after)!
+          const flat = next(ball!, true, i)
+          const rises = next(heel!, false, flat)
+          const leaves = next(ball!, false, rises)
+          const last = next(tip!, false, rises)
+          expect(flat - i).toBeGreaterThan(3)
+          expect(rises).toBeGreaterThan(flat)
+          expect(leaves).toBeGreaterThan(rises)
+          expect(last).toBeGreaterThanOrEqual(leaves)
+          // The heel is up a little when the other foot lands, and far when the toes leave.
+          const other = edges(
+            both[side === 'left' ? 'right' : 'left'].map((one) => one.heel),
+            true,
+          ).find((k) => k > i)!
+          expect(both[side][i]!.tipped).toBeLessThan(-8)
+          expect(both[side][other]!.tipped).toBeGreaterThan(8)
+          expect(both[side][other]!.tipped).toBeLessThan(35)
+          expect(both[side][leaves]!.tipped).toBeGreaterThan(40)
+          // The ankle gets faster all the way from the rising heel into the swing: it does not stop at the toes.
+          const ankle = (k: number) => seen(actor, at[k]!)(`${side}_foot`)[2]
+          const speeds = [-9, -6, -3, 0, 3, 6].map((k) => ankle(leaves + k + 3) - ankle(leaves + k))
+          for (let k = 1; k < speeds.length; k++) expect(speeds[k]!).toBeGreaterThan(0.95 * speeds[k - 1]!)
+          // Halfway to the next landing the toes are off the floor by one to a few centimetres.
+          const under = lands.find((k) => k > i)!
+          const halfway = Math.round(lerped(leaves, under, 0.5))
+          expect(tip![halfway]!).toBeGreaterThan(0.01)
+          expect(tip![halfway]!).toBeLessThan(0.1)
+        }
+      }
+    }
+  }
+}, 30_000)
+const lerped = (a: number, b: number, share: number) => a + (b - a) * share
+
 test('sitting down and getting up: the trunk never turns faster than people do', () => {
   for (const figure of people) {
     for (const until of [0, 3]) {
@@ -314,5 +467,102 @@ test('sitting down and getting up: the trunk never turns faster than people do',
       expect(hipsOf(seen(actor, contact))[1] - down).toBeLessThan(0.01)
       expect(leaning(seen(actor, contact)) - leaning(seen(actor, seated))).toBeGreaterThan(15)
     }
+  }
+}, 30_000)
+
+test('on a slope soles lie on the ground, in standing and in every step, and the hips climb evenly', () => {
+  const slopes: Ground[] = [(_x, z) => 0.4 * z, (_x, z) => -0.4 * z, (x) => 0.3 * x, (x, z) => 0.15 * z - 0.2 * x]
+  for (const figure of people) {
+    for (const ground of slopes) {
+      const actor = createActor(figure, { idle: false, ground })
+      for (const side of SIDES) {
+        const { heel, ball, tip } = soleOf(actor, 0, side, ground)
+        for (const part of [heel, ball, tip]) expect(Math.abs(part)).toBeLessThan(0.002)
+      }
+      const there = actor.go({ at: 0, to: [0, 0, 3] })
+      let stood = 0
+      for (let t = 0; t < there + 0.2; t += 4 * FRAME) {
+        for (const side of SIDES) {
+          const { heel, ball, tip } = soleOf(actor, t, side, ground)
+          expect(Math.min(heel, ball, tip)).toBeGreaterThan(-0.003)
+          if (Math.max(heel, ball, tip) < 0.002) stood++
+        }
+        const climb = (hipsOf(seen(actor, t + 2 * FRAME))[1] - hipsOf(seen(actor, t))[1]) / (2 * FRAME)
+        expect(Math.abs(climb)).toBeLessThan(1)
+      }
+      expect(stood).toBeGreaterThan(50)
+    }
+  }
+}, 30_000)
+
+test('on stairs a foot stands level, also over an edge, and the body goes up without jumping', () => {
+  const stairs: Ground = (_x, z) => 0.17 * Math.floor(z / 0.3)
+  for (const z of [0.05, 0.15, 0.28, 0.33]) {
+    const actor = createActor(people[0]!, { idle: false, at: [0, 0, z], ground: stairs })
+    expect(Math.abs(soleOf(actor, 0, 'left').tipped)).toBeLessThan(0.1)
+  }
+  const climber = createActor(people[0]!, { idle: false, ground: stairs })
+  const there = climber.go({ at: 0, to: [0, 0, 3] })
+  for (let t = 0; t < there + 0.2; t += 2 * FRAME) {
+    const [now, next] = [climber.poseAt(t).root[1], climber.poseAt(t + 2 * FRAME).root[1]]
+    expect(Math.abs(next - now) / (2 * FRAME)).toBeLessThan(3)
+  }
+}, 30_000)
+
+test('an easy run: the heel of the leg that swings through stays below the knee, bent to about a right angle', () => {
+  for (const figure of people) {
+    const frames = going(figure, 'run', 12)
+    const bends = frames.map((at) => bent(at, 'left_leg', 'left_knee', 'left_foot'))
+    expect(Math.max(...bends)).toBeGreaterThan(75)
+    expect(Math.max(...bends)).toBeLessThan(102)
+    for (const at of frames) expect(at('left_foot')[1]).toBeLessThan(0.8 * at('left_knee')[1])
+  }
+}, 30_000)
+
+test('whatever the way is, a walker has a foot on the floor at any time, and no foot jumps', () => {
+  const figure = people[0]!
+  for (const [metres, speed] of [
+    [0.05, undefined],
+    [0.2, undefined],
+    [0.5, 3],
+    [0.9, undefined],
+    [1.4, 0.3],
+    [2.5, undefined],
+    [4, 2.5],
+    [3, 0.05],
+  ] as const) {
+    const actor = createActor(figure, { idle: false })
+    const there = actor.go({ at: 0, to: [0, 0, metres], speed })
+    const every = Math.max(2 * FRAME, there / 400)
+    let before = seen(actor, 0)
+    for (let t = every; t < there + 0.2; t += every) {
+      const parts = SIDES.map((side) => soleOf(actor, t, side))
+      expect(Math.min(...parts.flatMap(({ heel, ball, tip }) => [heel, ball, tip]))).toBeLessThan(0.0005)
+      const at = seen(actor, t)
+      for (const side of SIDES) {
+        const moved = long(minus(at(`${side}_foot`), before(`${side}_foot`)))
+        expect(moved / every).toBeLessThan(speed && speed > 2 ? 9 : 5)
+      }
+      before = at
+    }
+    expect(at2(seen(actor, there), 'left_foot')).toBeCloseTo(metres + rest(figure, 'left_foot')[2], 2)
+  }
+}, 30_000)
+const at2 = (at: (name: Joint) => Place, name: Joint) => at(name)[2]
+
+test('who turns round to go back steps out with the foot that turned first, and does not stop to think', () => {
+  for (const figure of people) {
+    const actor = createActor(figure, { idle: false })
+    const there = actor.go({ at: 0, to: [0, 0, -3] })
+    let turned180 = 0
+    while (Math.abs(actor.placeAt(turned180).facing) < 179.9) turned180 += FRAME
+    const heels = (t: number) => SIDES.filter((side) => soleOf(actor, t, side).heel > 0.002)
+    let first = turned180
+    while (!heels(first).length) first += FRAME
+    expect(first - turned180).toBeLessThan(0.3)
+    let landed = turned180
+    while (!heels(landed).length) landed -= FRAME
+    expect(heels(first)).not.toEqual(heels(landed))
+    expect(there).toBeLessThan(6.5)
   }
 }, 30_000)
