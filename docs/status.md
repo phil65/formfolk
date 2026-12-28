@@ -1,8 +1,8 @@
 # Status and next steps
 
 As of 2026-12-28. The design is `design.md`; this file says what works, what is weak and what comes next. formfolk is a
-trial (`version: 0`): the format and the API may still change. 0.1.0 is on npm; builds that differ, cloth that falls,
-the pack and the coarse body came after it.
+trial (`version: 0`): the format and the API may still change. 0.2.0 is on npm (builds that differ, cloth that falls,
+the pack, the coarse body); `formfolk/package.json` as an import came after it and waits for the next release.
 
 ## What works
 
@@ -66,10 +66,21 @@ the pack and the coarse body came after it.
 
 ## Next steps
 
-1. The first host: people on a film stage (design §11); the pack is there for it.
-2. Fixes by what that film shows: hair (the gap, curls), the run, a shirt's fit on a man, the skirt's hem.
+1. The first host: people on a film stage (design §11). Built on 0.2.0 and in review there: the server builds and
+   packs, the stage unpacks and plays, the coarse body by default, the face shapes once per film.
+2. Fixes by what that film shows (below), then hair (the gap, curls), the run, a shirt's fit on a man, the skirt's hem.
 3. A docs page beside the test page.
 4. A second style of people, far from the first (design §2b, "Other styles of people").
+
+## What the first host showed
+
+- The coarse body halves bytes and time and shows no difference in a close shot, except some facets on the forehead.
+  Three people with it cost about as much as one with the fine body.
+- In a close shot under a low sun a shirt shows a fine pattern of dots: shadows between skin and cloth that lie
+  close together. Not looked into yet.
+- A host that caches built figures needs the version: `formfolk/package.json` can be imported now.
+- With a model's `judge`, the plain range warnings are left out on purpose: the model knows better what is far.
+- Asked for and not there: children, beards, glasses, hats, patterns on cloth, taking and putting things.
 
 ## Open questions
 
