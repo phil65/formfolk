@@ -66,7 +66,7 @@ the pack, the coarse body); `formfolk/package.json` as an import came after it a
 
 ## Next steps
 
-1. The first host: people on a film stage (design §11). Built on 0.2.0 and in review there: the server builds and
+1. The first host: people on a film stage (design §11). Built on 0.2.0 and in its main since 2026-12-28: the server builds and
    packs, the stage unpacks and plays, the coarse body by default, the face shapes once per film.
 2. Fixes by what that film shows (below), then hair (the gap, curls), the run, a shirt's fit on a man, the skirt's hem.
 3. A docs page beside the test page.
