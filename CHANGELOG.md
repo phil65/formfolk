@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- People run: both feet leave the ground, the arms swing at the sides, the body leans and goes up and down with the
+  steps. A turn on the spot no longer crosses the feet, hands no longer go through the thighs of somebody who sits
+  down, walkers swing their arms more and land on the heel of a straighter leg, and the hips never jerk. Turns and
+  runs take a little longer than before (180 degrees 2.0 s instead of 1.7). In `GAITS`, `bounce` replaces `dip` and
+  `hop`; `back`, `inward` and `reach` are new.
+- A speed or a turn's `seconds` of 0, less or no number is an error that says what to write; it gave a broken pose.
+
 ## [0.2.1] - 2026-12-28
 
 - `formfolk/package.json` can be imported: a host that caches built figures takes the version from it.

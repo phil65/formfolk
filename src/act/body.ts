@@ -94,8 +94,11 @@ export function poseOf(told: Told, t: number): Pose {
     const swung = clamp(side === 'left' ? -swing : swing, -55, 55)
     const forth = swung - going * gait.back
     const elbow = going * gait.elbow + Math.max(0, swung) * 0.35
-    const inward = going * (side === 'left' ? -gait.inward : gait.inward)
-    if (forth !== 0) frame.turnIn(arm.arm, chest, pitch(-forth))
+    // In front of the belly the forearms point inward; behind, a hand passes beside the hip.
+    const out = side === 'left' ? 1 : -1
+    const inward = -out * going * gait.inward * smooth((swung + 25) / 50)
+    const lifted = out * going * (gait.inward / 3)
+    if (forth !== 0) frame.turnIn(arm.arm, chest, times(roll(lifted), pitch(-forth)))
     if (elbow !== 0) frame.turnIn(arm.elbow, chest, times(yaw(inward), pitch(-elbow)))
     const fist = going * gait.fist
     if (fist > 0) for (const [j, turn] of rig.hands[side].fist) frame.set(j, slerp(frame.get(j), turn, fist))

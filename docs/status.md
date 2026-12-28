@@ -21,7 +21,8 @@ that falls, the pack, the coarse body; 0.2.1 adds `formfolk/package.json` as an 
   lashes that follow the face shapes; blush, lips, iris with rim and pupil. Sheets: `hair-*.png`, `looks-*.png`.
 - **Acting** (`src/act/`, entry `formfolk/act`): `createActor(figure)` with orders as calls or as data (`tell`), a pure
   function of orders and seconds: idle by manner and seed, `look`, `feel`, a walk made by code (four gaits, feet that
-  stay put), turn, sit and stand, gestures, `say`. `scripts/shot.ts --order … --at …` makes stills. Sheets: `act-*.png`.
+  stay put, a run with a flight), turn, sit and stand, gestures, `say`. `scripts/shot.ts --order … --at …` makes
+  stills, formshot's `--clip` videos. Sheets: `act-*.png`.
 - **Test page** (`demo/`, https://phil65.github.io/formfolk/, every push to `main` deploys it): text on the left with the
   examples and "Another one" (a new seed), the check's messages, sliders made from the schema that write into the text
   and keep comments, views, poses, moods, faceted shading, and a chat (acp-web's `mountAcpChat`, loaded on first use)
@@ -56,8 +57,11 @@ that falls, the pack, the coarse body; 0.2.1 adds `formfolk/package.json` as an 
   too. A leg turned half around (no pose does it) leaves its cloth without a direction.
 - **Hair:** long hair has a gap down the middle of the back at some lengths; `curls` are balls; `long` makes dark wings at
   the shoulders; very long hair pokes through the back in `twist`; hair does not swing.
-- **Acting:** the run is a jog with the arms too far forward; a turn of 180° crosses the legs for a moment; no steps
-  backwards or sideways; no clips.
+- **Acting:** no steps backwards or sideways; no clips. A way begins and ends within two or three steps without a
+  shift of weight before it or braking steps after it; a runner's fists leave the thumb out. A standing foot stays level
+  on a slope, so its toes go into the ground uphill (1.2 cm at a rise of 0.4). Long steps end where legs do (a walk of
+  more than about 2 m/s and a run of more than 6 only get quicker), and a swinging foot may cut its way short by 4 cm
+  at such speeds.
 - **Coarse body:** `chest` and `underbust` are cut 2 cm lower than on the fine body (each mesh searches its own widest
   chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
   Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the
@@ -68,7 +72,7 @@ that falls, the pack, the coarse body; 0.2.1 adds `formfolk/package.json` as an 
 
 1. The first host: people on a film stage (design §11). Built on 0.2.0 and in its main since 2026-12-28: the server builds and
    packs, the stage unpacks and plays, the coarse body by default, the face shapes once per film.
-2. Fixes by what that film shows (below), then hair (the gap, curls), the run, a shirt's fit on a man, the skirt's hem.
+2. Fixes by what that film shows (below), then hair (the gap, curls), a shirt's fit on a man, the skirt's hem.
 3. A docs page beside the test page.
 4. A second style of people, far from the first (design §2b, "Other styles of people").
 

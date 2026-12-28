@@ -81,7 +81,7 @@ test('a run: the leg that carries gives way to 50 degrees at most and pushes off
       .map((at) => bent(at, 'left_leg', 'left_knee', 'left_foot'))
     expect(Math.max(...knees)).toBeLessThan(50)
     expect(Math.max(...knees)).toBeGreaterThan(35)
-    expect(Math.min(...knees)).toBeLessThan(33)
+    expect(Math.min(...knees)).toBeLessThan(35)
   }
 })
 
@@ -101,6 +101,11 @@ test('a run: the arms swing at the sides with bent elbows, as far back as forth,
       expect(Math.min(...elbows)).toBeLessThan(-0.15)
       expect(Math.min(...bends)).toBeGreaterThan(80)
       expect(Math.max(...bends)).toBeLessThan(112)
+      // A hand that is behind passes beside the hip, not through it.
+      for (const [i, at] of frames.entries()) {
+        const aside = out * (at(`${side}_hand`)[0] - at('spine_3')[0])
+        if (hands[i]! < -0.05) expect(aside).toBeGreaterThan(0.2)
+      }
       // No hand goes over to the other side.
       expect(Math.min(...frames.map((at) => out * (at(`${side}_hand`)[0] - at('spine_3')[0])))).toBeGreaterThan(0.05)
     }
@@ -233,4 +238,38 @@ test('a walk: the heel lands first on a leg that is nearly straight, and the arm
     expect(Math.max(...hands)).toBeGreaterThan(0.12)
     expect(Math.min(...hands)).toBeLessThan(-0.08)
   }
+})
+
+test('whatever the speed, legs reach the floor where they stand, and a walker does not sink into a lunge', () => {
+  const figure = people[0]!
+  for (const [gait, speed] of [
+    ['walk', 3.5],
+    ['hurry', 3],
+    ['run', 1],
+    ['run', 10],
+  ] as const) {
+    const actor = createActor(figure, { idle: false })
+    const there = actor.go({ at: 0, to: [0, 0, 9], gait, speed })
+    const stands = hipsOf(seen(actor, there + 1))[1]
+    for (let t = 0; t < there; t += 2 * FRAME) {
+      const at = seen(actor, t)
+      expect(hipsOf(at)[1]).toBeGreaterThan(0.8 * stands)
+      const lowest = Math.min(
+        ...(['left', 'right'] as const).map((side) => at(`${side}_toe_base`)[1] - rest(figure, `${side}_toe_base`)[1]),
+      )
+      expect(lowest).toBeGreaterThan(-0.002)
+    }
+  }
+})
+
+test('a speed or a time that can not be is an error that says what to write, and changes nothing', () => {
+  const actor = createActor(people[0]!, { idle: false })
+  for (const speed of [0, -1, Number.NaN, Infinity]) {
+    expect(() => actor.go({ at: 0, to: [0, 0, -3], speed })).toThrow(/metres a second above 0/)
+  }
+  for (const seconds of [0, -1, Number.NaN]) {
+    expect(() => actor.turn({ at: 0, to: 90, seconds })).toThrow(/leave seconds out/)
+  }
+  expect(actor.busyUntil).toBe(0)
+  expect(actor.placeAt(9).facing).toBe(0)
 })

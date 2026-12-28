@@ -294,11 +294,13 @@ second, in this order:
 
 1. the feet, from the footprints: a planted foot does not move, a rising heel turns about the toe joint, a landing
    foot about the heel;
-2. the hips: between the feet, as high as both legs reach (a soft minimum), with the fall and rise of a step;
+2. the hips (`hips.ts`): between the feet, with the fall and rise of a step (a walk is highest over the standing foot,
+   a run lowest), and as low as both legs need. What a foot needs that lands or leaves is spread over a tenth of a
+   second around it, so the hips never jerk;
 3. spine and shoulders: lean of the gait, counter-turn against the hips, the manner's carriage, breath;
 4. the arms swing against the legs, by how far apart the feet are, so they stop when the feet do;
 5. the legs by two-bone IK from hips to ankles;
-6. hands on the thighs when seated, then gestures, reaching and pointing;
+6. hands on the thighs from early on when they sit down, then gestures, reaching and pointing;
 7. the head: held steady in the world and turned to what they look at, the neck taking half; then the eyes;
 8. a named pose blended over all of it;
 9. the face: feelings, lids that follow the eyes, speech, blinks, shapes set by hand.
@@ -308,17 +310,26 @@ they cannot reach, the chest for what is far to the side or behind. Each layer h
 0.55 s, chest 0.9 s).
 
 **Gaits and manners** are tables (`GAITS`, `MANNERS` in `gaits.ts`). A gait sets speed, the four times of a step,
-how the foot leaves and lands, lean, arm swing and whether both feet leave the ground. The person's `manner`
-(`calm`, `lively`, `tired`, `proud`) scales step length, swing, carriage, breath, blinks and restlessness, in
-standing as in walking. The usual speed follows the legs (`1.25 · √(inseam / 0.8)` m/s), and a way is cut into a
-whole number of steps that end with the feet together.
+how the foot leaves and lands, lean, how the arms are held and swing, and how straight a leg gets. A gait whose toes
+leave before the other heel lands is a run (`flies`): longer steps are longer flights then, as a leg can only carry so
+far. The person's `manner` (`calm`, `lively`, `tired`, `proud`) scales step length, swing, carriage, breath, blinks and
+restlessness, in standing as in walking. The usual speed follows the legs (`1.25 · √(inseam / 0.8)` m/s), and a way is
+cut into a whole number of steps that end with the feet together.
+
+**Turns** go in pairs of steps of up to about 70 degrees: one foot opens towards where they turn, the other follows. A
+foot steps out as far as a shoe needs to pass the other (`footGap`, `footRoom` in `steps.ts`), and the body turns evenly
+between them.
+
+`test/motion.test.ts` has what a run, a turn, a walk and sitting down must hold, in numbers. To look at it:
+`formshot anna.person.yaml --lib <this checkout, built> --view side --order 'go: {to: [0, 0, 8], gait: run}' --clip 0..4
+-o run.mp4`.
 
 **Names.** Orders that a host's animals have too are named as they are there, so a film reads the same for a person
 and an animal: `gait`, `feel(name, value, span)`, `sit({ at, until })`. `poseAt` and `placeAt`
 are named for what they answer; `stand` is its own order.
 
 **Not there yet:** steps backwards or sideways, a clip player, fingers beyond open, relaxed, fist and pointing, eyes
-that converge on near things. The run is a jog.
+that converge on near things.
 
 Stills of motion: `bun scripts/shot.ts '{…}' --order 'go: {to: [0, 0, 4]}' --at 0,0.4,0.8 --view side --across`
 shows the orders (YAML, from second 0) at these seconds; `docs/pictures/README.md` has the `act-*.png` sheets. The

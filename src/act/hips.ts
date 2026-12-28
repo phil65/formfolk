@@ -120,7 +120,7 @@ export function carriedAt(told: Told, t: number): Carried {
 /** Seconds between two looks at how far the legs reach, how many of them each way count, and how many are averaged. */
 const LOOK = 0.02
 const AROUND = 2
-const MEAN = 3
+const MEAN = 2
 
 /**
  * The height of the hips: as low as both legs need. A foot that lands or leaves changes that at once, so the hips are

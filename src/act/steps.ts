@@ -1,7 +1,7 @@
 import { add, sub, times, turned } from '../figure/math.js'
 import type { Vec3 } from '../figure/types.js'
 import { flies, type Gait, type GaitShape, type MannerShape } from './gaits.js'
-import { clamp, forward, leftward, lerp, near, pitch, smooth, span, yaw } from './math.js'
+import { clamp, forward, leftward, lerp, mix, near, pitch, smooth, span, yaw } from './math.js'
 import type { Leg, Rig, Side } from './rig.js'
 import { alongPath, type Path, pathThrough, type Place, shareOf, speedShare, whenShare } from './way.js'
 
@@ -138,7 +138,9 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
   const inseam = rig.figure.measures.inseam
   const usual = 1.25 * Math.sqrt(inseam / 0.8)
   const wanted = order.speed ?? usual * shape.speed * manner.speed
-  const stride = inseam * (0.55 + 0.33 * (wanted / usual)) * manner.step
+  // Faster is longer steps only as far as legs reach, then quicker ones.
+  const longest = (flies(shape) ? 2.1 : 1.02) * rig.legLength
+  const stride = Math.min(longest, inseam * (0.55 + 0.33 * (wanted / usual)) * manner.step)
   // Rather one step more than one that is a lunge.
   const count = Math.max(1, Math.round(total / stride), Math.ceil(total / (1.15 * stride)))
   const step = total / count
@@ -222,7 +224,7 @@ function apart([a, b]: readonly [Vec3, Vec3], [c, d]: readonly [Vec3, Vec3]): nu
 }
 
 /** Metres the middle lines of two feet keep apart in a turn: the width of a shoe. */
-export const footRoom = (rig: Rig): number => 0.7 * Math.hypot(rig.legs.left.toeFrom[0], rig.legs.left.toeFrom[2])
+export const footRoom = (rig: Rig): number => 0.68 * Math.hypot(rig.legs.left.toeFrom[0], rig.legs.left.toeFrom[2])
 
 /** How far apart the middle lines of two feet are that stand or swing at these places. */
 export const footGap = (rig: Rig, left: Print, right: Print): number =>
@@ -251,17 +253,23 @@ export function planTurn(
       // The last pair turns less, so that they end with their feet as close as always.
       const pair = (i >> 1) + 1
       const heading = pair === pairs ? order.heading : start.heading + (by * pair) / (pairs - 0.3)
-      // Side by side the heels of an opened foot and the other would meet: it steps out as far as there is room.
-      let to = now[side]
+      // Side by side the heels of an opened foot and the other would meet: it steps out until there is room, at its
+      // place and on the way there.
+      const from = now[side]
+      let to = from
       for (let out = width; out < 3 * width; out += 0.05 * width) {
         to = standing(rig, { ...start, heading }, order.ground, out)[side]
-        const both = { ...now, [side]: to }
-        if (footGap(rig, both.left, both.right) >= footRoom(rig)) break
+        const clear = [0.6, 0.8, 1].every((share) => {
+          const on = { ankle: mix(from.ankle, to.ankle, share), yaw: lerp(from.yaw, to.yaw, share) }
+          const both = { ...now, [side]: on }
+          return footGap(rig, both.left, both.right) >= 1.05 * footRoom(rig)
+        })
+        if (clear) break
       }
       const t0 = order.from + i * slot
       swings[side].push({
         times: [t0, t0 + 0.3 * slot, t0 + 0.8 * slot, t0 + 1.2 * slot],
-        ...{ from: now[side], to, off: 28, strike: 0, lift: 0.06 * rig.scale, soft: true },
+        ...{ from, to, off: 28, strike: 0, lift: 0.06 * rig.scale, soft: true },
       })
       now[side] = to
       side = other(side)

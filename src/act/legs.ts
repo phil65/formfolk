@@ -98,6 +98,9 @@ export class Legs {
 
   turn(at: number, heading: number, seconds?: number): number {
     this.#seated(at, 'turn')
+    if (seconds !== undefined && !(seconds > 0 && Number.isFinite(seconds))) {
+      throw new Error(`A turn can not take ${seconds} seconds: write more than 0, or leave seconds out`)
+    }
     const from = Math.max(at, this.free)
     const to = near(this.#place.heading, heading)
     if (Math.abs(to - this.#place.heading) < 0.5) return from
@@ -107,6 +110,11 @@ export class Legs {
   go(at: number, through: readonly (readonly [number, number])[], gait: Gait, speed?: number): number {
     this.#seated(at, 'go')
     if (!(gait in GAITS)) throw new Error(`There is no gait "${gait}". There are: ${Object.keys(GAITS).join(', ')}`)
+    if (speed !== undefined && !(speed > 0 && Number.isFinite(speed))) {
+      throw new Error(
+        `Nobody goes at a speed of ${speed}: write metres a second above 0 (a walk is about 1.2, a run 2.7), or leave speed out for the gait's own`,
+      )
+    }
     let from = Math.max(at, this.free)
     const here = this.#place
     const first = through.find(([x, z]) => Math.hypot(x - here.x, z - here.z) > 0.02)
