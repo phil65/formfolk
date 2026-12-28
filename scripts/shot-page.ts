@@ -19,10 +19,10 @@ import {
   WebGLRenderer,
 } from 'three'
 import {
-  buildPuppet,
   buildFigure,
   PUPPET,
   type Figure,
+  needsModel,
   type Part,
   type Person,
   type Pose,
@@ -58,8 +58,6 @@ export interface Job {
   across: boolean
   /** With `across`: so many people in a row, the next ones below; without, all in one row. */
   wrap?: number
-  /** Puppets instead of those grown from the body model. */
-  puppet?: boolean
   /** Height of a block where they sit down from the place they start at. */
   seat?: number
 }
@@ -121,7 +119,9 @@ function seatFor({ skeleton: { joints } }: Figure, height: number): Mesh<BoxGeom
 }
 
 async function draw(job: Job): Promise<string> {
-  const model = job.puppet ? undefined : await readModel(new Uint8Array(await (await fetch('/body.bin')).arrayBuffer()))
+  const model = job.takes.some(({ person }) => needsModel(person))
+    ? await readModel(new Uint8Array(await (await fetch('/body.bin')).arrayBuffer()))
+    : undefined
   const renderer = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true })
   renderer.setPixelRatio(2)
   renderer.setSize(job.width, job.height)
@@ -187,7 +187,7 @@ async function draw(job: Job): Promise<string> {
   const said: string[] = []
   const cast = job.takes.map(({ person, pose: poseName, shapes, flat, orders, at }) => {
     const started = performance.now()
-    const figure = model ? buildFigure(person, model) : buildPuppet(person)
+    const figure = buildFigure(person, model)
     const built = performance.now() - started
     const make = POSES[poseName as PoseName]
     if (!make) throw new Error(`There is no pose "${poseName}". There are: ${Object.keys(POSES).join(', ')}`)

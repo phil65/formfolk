@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { parse } from 'yaml'
-import { type BodyFacts, buildFigure, type Figure, jointsOf, posed, POSES } from '../src/figure'
+import { type BodyFacts, buildFigure, type Figure, jointsOf, needsModel, posed, POSES } from '../src/figure'
 import { growBody } from '../src/figure/build'
 import { JOINTS, LIMBS } from '../src/model'
 import { EXAMPLES, type Garment, type Person, readPerson, wearOf } from '../src/person'
@@ -134,10 +134,11 @@ test('a full trouser cuff has a lower edge to cover the shoe opening', () => {
 })
 
 test(
-  'every example is dressed: parts that move with the skin, on their soles, the same every time',
+  'every natural example is dressed: parts that move with the skin, on their soles, the same every time',
   () => {
     for (const example of EXAMPLES) {
       const person = readPerson(parse(example.text))
+      if (!needsModel(person)) continue
       const figure = buildFigure(person, model)
       const kinds = layersOf(wearOf(person)).map(({ garment }) => garment.kind)
       expect(figure.parts.map((part) => part.name).slice(0, 4 + kinds.length)).toEqual([

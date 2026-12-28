@@ -97,6 +97,29 @@ manner: proud
 `,
   },
   {
+    name: 'lotte',
+    file: 'lotte.person.yaml',
+    about:
+      'Lotte: a puppet, not a natural body: a small, round gardener with a ponytail, in a green jacket and red boots.',
+    text: `# Lotte: a puppet, not a natural body: a small, round gardener with a ponytail, in a green jacket and red boots.
+name: Lotte
+look: puppet
+body: { build: woman, height: 1.58, waist: 0.86 }
+face:
+  cheeks: { full: 1 }
+  nose: { length: -0.6 }
+  eyes: { size: 0.4, color: "#4a6b3c" }
+skin: { color: "#c68a5e", blush: 0.6 }
+hair: { style: ponytail, length: 0.6, volume: 0.6, color: "#6a2f1c" }
+wear:
+  - { kind: shirt, sleeves: 1, color: "#f0d9a8" }
+  - { kind: jacket, open: true, length: 0.5, color: "#4d7a52" }
+  - { kind: trousers, length: 0.9, color: "#41506b" }
+  - { kind: boots, shaft: 0.4, color: "#b8352f" }
+manner: lively
+`,
+  },
+  {
     name: 'mei',
     file: 'mei.person.yaml',
     about: 'Mei: a small, slim woman with long black hair, in a yellow shirt, a skirt and sandals; she walks lively.',

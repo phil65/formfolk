@@ -25,7 +25,7 @@ crop, brows and lashes. Each line is the command that made the picture, after `b
 | `hair-styles.png` | the nine styles from five sides | `'{name: bald, body: {build: woman}, hair: {style: bald, color: "#6b4226"}}'` and the same with `buzz`, `crop`, `side`, `bob`, `long`, `bun`, `ponytail`, `curls`, `--view face,face-three-quarter,face-side,face-back,face-above --width 250 --height 250 --across --label` |
 | `hair-lengths.png` | every style at `length` 0 (thin, dark, parted right) and 1 (full, fair, parted in the middle) on a man | for each style `'{name: buzz 0, seed: 4, body: {build: man}, hair: {style: buzz, length: 0, volume: 0.2, color: "#2a2018", part: right}}'` and `'{name: buzz 1, seed: 4, body: {build: man}, hair: {style: buzz, length: 1, volume: 1, color: "#c9a25a", part: middle}}'`, `--view face-three-quarter,face-side,face-back --width 200 --height 200 --across --label` |
 | `hair-heads.png` | `buzz`, `side`, `long`, `curls` on a head of 1.5, a wide face and a long one | for each style `'{seed: 7, style: {head: 1.5, eyes: 1.5}, hair: {style: buzz, color: "#a8482a"}}'`, `'{face: {shape: {width: 3}, jaw: {width: 2}}, hair: {style: buzz}}'`, `'{face: {shape: {length: 3, width: -2}}, hair: {style: buzz}}'` with names as in the labels, `--view face,face-side,face-back --width 200 --height 200 --across --label` |
-| `hair-people.png` | the eight people of `examples/` | `examples/*.person.yaml --view face,face-three-quarter,face-side,face-back,bust --width 250 --height 250 --across --label` |
+| `hair-people.png` | the eight natural people of `examples/` | `examples/{anna,bruno,carla,gus,mei,pip,stranger,walter}.person.yaml --view face,face-three-quarter,face-side,face-back,bust --width 250 --height 250 --across --label` |
 | `hair-poses.png` | long hair and a ponytail with the trunk twisted and sitting | `examples/mei.person.yaml '{name: long 1, body: {build: woman}, hair: {style: long, length: 1, volume: 0.8}}' '{name: ponytail 0.8, body: {build: man}, hair: {style: ponytail, length: 0.8}}' --pose twist --pose sit --view front,side,back,three-quarter --width 300 --height 420 --across --label` |
 | `hair-flat.png` | hair, brows and faces in flat shading | `examples/anna.person.yaml examples/carla.person.yaml examples/mei.person.yaml examples/pip.person.yaml examples/walter.person.yaml --shading flat --mood smile --view face,face-side,bust --width 260 --height 260 --across --label` |
 | `looks-moods.png` | brows and lashes in four moods | `examples/anna.person.yaml examples/walter.person.yaml examples/pip.person.yaml --mood calm --mood smile --mood surprised --mood asleep --view face,face-three-quarter --width 260 --height 260 --across --label` |
@@ -66,8 +66,8 @@ The pictures above are older than the clothes: their commands now give people in
 
 | Picture | Shows | Command |
 | --- | --- | --- |
-| `wear-people.png` | the eight people of `examples/` dressed | `examples/*.person.yaml --across --label --view front,three-quarter,back --width 300 --height 480` |
-| `wear-sit.png`, `wear-squat.png`, `wear-stride.png`, `wear-arms-up.png`, `wear-twist.png` | the same people in the hard poses | `examples/*.person.yaml --across --pose sit --view three-quarter,back --width 300 --height 400`, and so for each pose |
+| `wear-people.png` | the eight natural people of `examples/` dressed | `examples/{anna,bruno,carla,gus,mei,pip,stranger,walter}.person.yaml --across --label --view front,three-quarter,back --width 300 --height 480` |
+| `wear-sit.png`, `wear-squat.png`, `wear-stride.png`, `wear-arms-up.png`, `wear-twist.png` | the same people in the hard poses | `examples/{anna,bruno,carla,gus,mei,pip,stranger,walter}.person.yaml --across --pose sit --view three-quarter,back --width 300 --height 400`, and so for each pose |
 | `wear-walk.png` | a long and a short skirt in a walk, as stills from the side and from behind | `examples/carla.person.yaml examples/mei.person.yaml --order 'go: {to: [0, 0, 3]}' --at 0.2,0.5,0.8,1.1,1.4 --view side,back --width 260 --height 420` |
 | `wear-sit-down.png` | a long skirt and an open jacket sitting down and getting up | `examples/carla.person.yaml examples/walter.person.yaml --order 'sit: {at: 0.2}' --order 'stand: {at: 2.5}' --at 0.5,0.8,1.1,1.6,2.7,3.0 --view side,back --width 250 --height 400` |
 | `wear-cuts.png` | fit, sleeves, lengths, flare, shaft; tucked and hanging shirts; jackets open and closed | eight people with `wear` only (below), `--across --view front,side,back --width 300 --height 480` |
@@ -115,11 +115,12 @@ edges show. In `hair-poses.png`, twist, long hair winds from the head to the bac
 
 ## Puppets
 
-The same people in the second style (`src/puppet`, an experiment).
+The same people as puppets (`src/puppet`, an experiment). `--look` draws everybody so, whatever `look` their text has; a person
+whose text says `look: puppet`, as `examples/lotte.person.yaml` does, is drawn as one without it.
 
 | Picture | Shows | Command |
 | --- | --- | --- |
-| `puppet-people.png` | the eight people of `examples/` | `examples/*.person.yaml --style puppet --across --label --view front,three-quarter,side --width 250 --height 370` |
-| `puppet-moods.png` | the moods | `examples/pip.person.yaml --style puppet --mood calm … --mood disgusted --across --label --view face,face-three-quarter --width 240 --height 240` |
-| `puppet-walk.png` | a walk as stills, in short trousers and in a long skirt | `examples/pip.person.yaml examples/carla.person.yaml --style puppet --order 'go: {to: [0, 0, 3]}' --at 0.2,0.5,0.8,1.1,1.4,1.7 --view side,three-quarter --width 250 --height 360` |
-| `puppet-act.png` | sitting down on a chair of 0.45 m, legs hanging, glad, speaking, getting up, waving | `examples/anna.person.yaml --style puppet --across --label --order 'sit: {at: 0, height: 0.45}' --seat 0.45 --order 'feel: {name: happy, value: 0.6, at: 1}' --order 'say: {text: "Good morning, how are you?", at: 2}' --order 'stand: {at: 4}' --order 'gesture: {name: wave, at: 6}' --at 0.7,1.9,2.1,2.3,2.8,4.6,6.9 --view three-quarter,side --width 250 --height 340` |
+| `puppet-people.png` | the eight natural people of `examples/` | `examples/{anna,bruno,carla,gus,mei,pip,stranger,walter}.person.yaml --look puppet --across --label --view front,three-quarter,side --width 250 --height 370` |
+| `puppet-moods.png` | the moods | `examples/pip.person.yaml --look puppet --mood calm … --mood disgusted --across --label --view face,face-three-quarter --width 240 --height 240` |
+| `puppet-walk.png` | a walk as stills, in short trousers and in a long skirt | `examples/pip.person.yaml examples/carla.person.yaml --look puppet --order 'go: {to: [0, 0, 3]}' --at 0.2,0.5,0.8,1.1,1.4,1.7 --view side,three-quarter --width 250 --height 360` |
+| `puppet-act.png` | sitting down on a chair of 0.45 m, legs hanging, glad, speaking, getting up, waving | `examples/anna.person.yaml --look puppet --across --label --order 'sit: {at: 0, height: 0.45}' --seat 0.45 --order 'feel: {name: happy, value: 0.6, at: 1}' --order 'say: {text: "Good morning, how are you?", at: 2}' --order 'stand: {at: 4}' --order 'gesture: {name: wave, at: 6}' --at 0.7,1.9,2.1,2.3,2.8,4.6,6.9 --view three-quarter,side --width 250 --height 340` |

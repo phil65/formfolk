@@ -63,9 +63,9 @@ function lifted(figure: Figure, lift: number): Figure {
 }
 
 /**
- * A person as a puppet, a simple round figure: a large round head on a small body, a face of a few flat pieces, plain colours.
- * The same text as for `buildFigure` goes in, and no body file; what comes out is a `Figure` that acts, packs and draws
- * like any other. `puppetNotes` says which fields of the text do not show.
+ * A person as a puppet, whatever their `look` says: a simple round figure with a large round head on a small body, a
+ * face of a few flat pieces, plain colours. No body file is needed; what comes out is a `Figure` that acts, packs and
+ * draws like any other. `buildFigure` comes here for `look: puppet`, and `checkPerson` says which fields do not show.
  *
  * Experimental: how it looks and what it is called may change in any release.
  */

@@ -1,6 +1,8 @@
 /** `#rrggbb`. */
 export type Color = string
 export type Walk = 'calm' | 'lively' | 'tired' | 'proud'
+/** What kind of figure a person becomes. */
+export type Look = 'natural' | 'puppet'
 
 /** A person as text. Everything is optional: `{}` is the average person in plain clothes. */
 export interface Person {
@@ -12,6 +14,11 @@ export interface Person {
    * Left out: the most likely person. `body.seed` and `face.seed` say otherwise for their part.
    */
   seed?: number
+  /**
+   * `natural`, the default: a body grown from its measures. `puppet` (experimental): a simple round figure with a large
+   * head and a small body, which needs no body file.
+   */
+  look?: Look
   body?: Body
   face?: Face
   /** How far from a real person's proportions. Left out: natural. */

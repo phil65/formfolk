@@ -152,7 +152,7 @@ function faceProblems(model: ModelData, face: Face, build: Body['build']): Probl
 /**
  * What only the body model can say about a person, for `checkPerson(given, { judge: judge(model) })`: measures that
  * no body it knows has together, a face far from the faces it knows. Each warning is about one field that is written
- * and says what to write instead.
+ * and says what to write instead. `checkPerson` does not ask it about a puppet, so it may be handed in for everybody.
  */
 export function judge(model: Model): (person: Person) => Problem[] {
   const data = dataOf(model)

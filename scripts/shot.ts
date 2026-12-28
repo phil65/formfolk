@@ -13,8 +13,8 @@
  *   --shape  face shapes by their name: jaw_drop=0.6,lip_corner_puller_l=1
  *   --shading smooth (default) or flat: every triangle shows, as on low-poly models
  *   --body   fine (default) or coarse: grown from data/body-coarse.bin, with fewer vertices
- *   --style  body (default): people grown from the body model; puppet: simple round people (an experiment). What of a
- *            person this style does not show is printed.
+ *   --look   natural or puppet: draws everybody so, whatever `look` their text has. What of a person does not show on
+ *            a puppet is printed.
  *   --order  what they are told from second 0 on, as YAML: 'go: {to: [0, 0, 3]}'; several times for several orders
  *            (docs/internals.md, "Acting"). With `--at 0,0.25,0.5` each person has a row for each of these seconds:
  *            a walk as stills. Then `--pose` is not used.
@@ -30,9 +30,8 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { parse } from 'yaml'
-import { puppetNotes } from '../src/puppet/index.js'
 import { type MoodName, MOODS } from '../src/figure/moods.js'
-import { checkPerson } from '../src/person/index.js'
+import { checkPerson, LOOKS } from '../src/person/index.js'
 import type { Job, Take } from './shot-page.ts'
 
 const root = resolve(import.meta.dir, '..')
@@ -47,7 +46,7 @@ const { values, positionals } = parseArgs({
     shape: { type: 'string', multiple: true, default: [''] },
     shading: { type: 'string', multiple: true, default: ['smooth'] },
     body: { type: 'string', default: 'fine' },
-    style: { type: 'string', default: 'body' },
+    look: { type: 'string' },
     order: { type: 'string', multiple: true, default: [] },
     at: { type: 'string', default: '0' },
     seat: { type: 'string' },
@@ -65,27 +64,25 @@ if (!values.out || !positionals.length) {
   process.exit(2)
 }
 
-const people = positionals.map(
+if (values.look !== undefined && !LOOKS.includes(values.look as never)) {
+  console.error(`--look is ${LOOKS.join(' or ')}, not "${values.look}"`)
+  process.exit(2)
+}
+const texts = positionals.map(
   (given) => parse(given.trim().startsWith('{') ? given : readFileSync(given, 'utf8')) ?? {},
 )
 // A text with errors would be drawn as somebody else (a field that is not read is the usual one): say so instead.
-people.forEach((person, at) => {
+texts.forEach((person, at) => {
   const errors = checkPerson(person).filter(({ severity }) => severity === 'error')
   if (!errors.length) return
   console.error(`${positionals[at]}:\n${errors.map(({ message }) => `- ${message}`).join('\n')}`)
   process.exit(2)
 })
-if (values.style !== 'body' && values.style !== 'puppet') {
-  console.error(`--style is body or puppet, not "${values.style}"`)
-  process.exit(2)
-}
-const puppet = values.style === 'puppet'
-if (puppet) {
-  people.forEach((person, at) => {
-    const notes = checkPerson(person, { judge: puppetNotes })
-    if (notes.length) console.log(`${positionals[at]}:\n${notes.map(({ message }) => `- ${message}`).join('\n')}`)
-  })
-}
+const people = texts.map((person) => (values.look ? { ...person, look: values.look } : person))
+people.forEach((person, at) => {
+  const notes = person.look === 'puppet' ? checkPerson(person) : []
+  if (notes.length) console.log(`${positionals[at]}:\n${notes.map(({ message }) => `- ${message}`).join('\n')}`)
+})
 const shapesOf = (text: string): Record<string, number> =>
   Object.fromEntries(
     text
@@ -152,7 +149,6 @@ const job: Job = {
   height: Number(values.height),
   background: values.background,
   labels: values.label,
-  ...(puppet && { puppet }),
   ...(values.seat !== undefined && { seat: Number(values.seat) }),
   // Several people who move: a row for each, their seconds side by side.
   across: values.across || (orders.length > 0 && people.length > 1),

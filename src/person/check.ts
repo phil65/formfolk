@@ -1,4 +1,5 @@
 /** What is wrong with a person's text, with the field and what to write instead. */
+import { puppetNotes } from '../puppet/notes.js'
 import { nearest } from './find.js'
 import { nameOf, type Problem, type WarningKind } from './problem.js'
 import {
@@ -11,6 +12,7 @@ import {
   isRecord,
   KIND_WORDS,
   LATER,
+  LOOKS,
   MEASURE_NAMES,
   MEASURES,
   ONLY,
@@ -28,7 +30,8 @@ import type { Garment, GarmentKind, Person } from './types.js'
 export interface CheckOptions {
   /**
    * What only the body model can say: measures that no body has together, a face far from the people it knows. Asked
-   * for a text without errors; its answer replaces the plain ranges of the measures.
+   * for a text without errors; its answer replaces the plain ranges of the measures. Not asked for a puppet
+   * (`look: puppet`), which does not grow from that body: a host may hand it in for everybody.
    */
   judge?: (person: Person) => Problem[]
 }
@@ -122,6 +125,10 @@ function groupErrors(value: unknown, group: Group, path: Path): Problem[] {
   const short = group.short && (group.fields[group.short] as Field)
   if (short && !short.must(value))
     return [error(`${name} has fields of its own: write ${name}: { ${group.short}: ${inFile(value)} }`, path, field)]
+  if (name === 'style' && LOOKS.includes(value as never))
+    return [
+      error(`style has fields of its own like ${group.like}: for a ${value} person write look: ${value}`, path, field),
+    ]
   return [error(`${name} must be fields of its own like ${group.like}, got ${got(value)}`, path, field)]
 }
 
@@ -343,6 +350,8 @@ function hairWarnings({ hair }: Person): Problem[] {
 }
 
 function warningsOf(person: Person, judge: CheckOptions['judge']): Problem[] {
+  // What is far from real people is fine for a puppet; what it has no place for is not.
+  if (person.look === 'puppet') return [...puppetNotes(person), ...wearWarnings(person), ...hairWarnings(person)]
   const model = judge?.(person) ?? []
   const errors = model.filter(({ severity }) => severity === 'error')
   if (errors.length) return errors
@@ -351,7 +360,8 @@ function warningsOf(person: Person, judge: CheckOptions['judge']): Problem[] {
 
 /**
  * What is wrong with a person: its errors, or the warnings of one without any. Takes what a YAML or JSON reader made of
- * the file. `path` leads to the place in the file.
+ * the file. `path` leads to the place in the file. With `look: puppet` the warnings are those for a puppet: the fields
+ * that do not show on one, and nothing about how likely its measures are.
  */
 export function checkPerson(given: unknown, options: CheckOptions = {}): Problem[] {
   const errors = errorsOf(given)

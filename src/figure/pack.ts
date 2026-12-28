@@ -243,7 +243,9 @@ function readShapes(bytes: Uint8Array): (PackedShapes & { name: string; hash: st
 /**
  * The face shapes of a figure, to deliver once for many people: `packFigure(other, { shapes })` leaves out what is in
  * here, `unpackFigure(bytes, shapes)` puts it back. People share the shapes of skin, teeth and tongue as long as their
- * `style` leaves the head and the eyes as they are; brows and lashes are everybody's own.
+ * `style` leaves the head and the eyes as they are; brows and lashes are everybody's own. Only figures with the same
+ * `model` can share: take a natural figure here. A puppet's face is its own and small; packed with `shapes` or without,
+ * it is the same bytes, and `unpackFigure` needs no shapes for it.
  */
 export function packShapes(figure: Figure): Uint8Array {
   const parts: ShapesHeader['parts'] = []

@@ -7,9 +7,11 @@
   sits as before, but with arms so short that they do not come near the thighs (a man of 1.9 m with arms of 0.5 m) the hands
   now rest beside the hips instead of in the air. A figure may say in `measures.seat` how far its
   hip joints are over what it sits on; one without it sits as before.
-- Experimental: `buildPuppet(person)` makes a puppet, a simple round figure (large head, small body, plain colours), from the
-  same text, without a body file. It acts, packs and draws like any figure; `puppetNotes`, as the `judge` of
-  `checkPerson`, warns about fields that do not show in it.
+- Experimental: `look: puppet` in a person's text makes them a puppet, a simple round figure (large head, small body,
+  plain colours), without a body file; left out, `look` is `natural`, as before. `buildFigure(person, model?)` builds both,
+  and `needsModel(person)` says beforehand whether the body file is needed; a natural person without a model is an error
+  that says so. A puppet acts, packs and draws like any figure. `checkPerson` warns about its fields that do not show, and
+  does not ask the `judge` about it. `buildPuppet(person)` makes a puppet of anybody. New example: Lotte.
 
 ## [0.7.0] - 2026-12-28
 

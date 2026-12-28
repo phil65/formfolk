@@ -13,7 +13,7 @@ const USUAL_SHARES = {
 }
 type Shown = keyof typeof USUAL_SHARES
 const SHOWN = Object.keys(USUAL_SHARES) as Shown[]
-/** The measures a puppet's body has a place for; the others are said by `puppetNotes`. */
+/** The measures a puppet's body has a place for; the others are said by the check. */
 export const SHOWN_MEASURES: readonly MeasureName[] = ['height', ...SHOWN]
 const BUILDS: Record<Build, { height: number; shares: Partial<Record<Shown, number>> }> = {
   person: { height: 1.71, shares: {} },

@@ -13,6 +13,11 @@ Person ── solvePerson (src/model/solve.ts) ──► amounts of the model's 
        ── buildFigure ──► Figure
 ```
 
+With `look: puppet` in the text `buildFigure` takes another way: `buildPuppet` (`src/puppet/build.ts`), without a model,
+solver or makers. `needsModel(person)` says which way somebody goes, before 2.5 MB of body file are loaded. The rest of this
+page is about the natural body where it says "body", and about both where it says "figure"; `figure.model` tells them apart
+(`model.id`, or `PUPPET`).
+
 - **Body**: `solveBody` takes the most likely body that has the given measures (`p = q + Jᵀ(J Jᵀ + S)⁻¹ …`, design §8).
   A given measure is met to 0.1 mm, a seed moves the start `q` by 0.6 deviations. Girths are the hull of a cut
   through the skin at a fixed place of the template, lengths are sums over joints.
@@ -443,11 +448,19 @@ Two ways to save them: `packFigure(figure, { face: false })` for somebody whose 
 `packShapes(figure)` once (`FFSH`, 0.8 MB, 0.34 MB gzipped) with `packFigure(other, { shapes })` and
 `unpackFigure(bytes, shapes)`: a part whose shapes are byte for byte in there leaves them out and names their hash.
 That holds for everybody whose `style` leaves head and eyes alone; a styled head moves further and keeps its own.
+
+**Who can share.** Only figures with the same `figure.model`: the fine and the coarse body have different vertices, so a
+host that uses both keeps one `packShapes` for each. Puppets share nothing, hardly ever even with each other, as a face is
+sized with its head; theirs are small (78 kB of about 350). A host with both looks therefore packs the shapes of one natural figure and
+may hand them in for everybody: `packFigure(puppet, { shapes })` gives the same bytes as without, and `unpackFigure` needs no
+shapes for a puppet, so a stage that shows puppets only need not load them.
 Packing takes about 20 ms, reading 10 to 30 ms.
 
 ## The judge
 
-`judge(model)` (`src/model/judge.ts`) is what `checkPerson(given, { judge })` asks. It solves the body without a seed
+`judge(model)` (`src/model/judge.ts`) is what `checkPerson(given, { judge })` asks, for natural people only: a puppet does
+not grow from the model, so `checkPerson` gives the puppet's own notes (`src/puppet/notes.ts`) and never calls the judge. A host can
+hand it in for every text. Asked directly, `judge(model)(person)` answers for the natural body, whatever `look` says. It solves the body without a seed
 and takes its distance from the average person in deviations: for one measure that is how many of its own deviations
 it is off; every further measure counts less (four more double what is allowed); a single mode beyond the limit counts
 too. Over 3.5 it warns about the one measure that, left out, brings the body nearest, and proposes its nearest value

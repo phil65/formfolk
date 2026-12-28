@@ -3,7 +3,7 @@
  * A `Test` says in words what a value must be; `mistake` knows the ways people and models get it wrong.
  */
 import { nearest } from './find.js'
-import type { Build, GarmentKind, HairStyle, MeasureName, Walk } from './types.js'
+import type { Build, GarmentKind, HairStyle, Look, MeasureName, Walk } from './types.js'
 
 export type JsonSchema = Record<string, unknown>
 
@@ -236,6 +236,7 @@ const boolean = test(
 )
 
 export const BUILDS: readonly Build[] = ['person', 'woman', 'man']
+export const LOOKS: readonly Look[] = ['natural', 'puppet']
 export const WALKS: readonly Walk[] = ['calm', 'lively', 'tired', 'proud']
 export const HAIR_STYLES: readonly HairStyle[] = [
   ...(['bald', 'buzz', 'crop', 'side', 'bob'] as const),
@@ -254,6 +255,7 @@ export const MOST_WEAR = 6
 
 /** Every default as data: who grows a figure reads them here, so the guide stays true. */
 export const USUAL = {
+  look: 'natural',
   build: 'person',
   manner: 'calm',
   skin: { color: '#d9a07e', blush: 0.3 },
@@ -488,6 +490,11 @@ export const PERSON: Shape = {
     must: seed,
     text: 'Another person: what body and face leave open follows from it. 0 is a seed like any other.',
     usual: 'the most likely person',
+  },
+  look: {
+    must: oneOf(LOOKS, { real: 'natural', realistic: 'natural', human: 'natural', doll: 'puppet', toy: 'puppet' }),
+    text: '`natural`: a body grown from its measures. `puppet`: a simple round figure, large head, small body.',
+    usual: USUAL.look,
   },
   body: {
     text: 'Measures in metres. Those given are met, the others follow.',

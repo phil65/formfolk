@@ -8,6 +8,7 @@ export {
   GARMENT_KINDS,
   HAIR_STYLES,
   type JsonSchema,
+  LOOKS,
   MEASURE_NAMES,
   type MeasureRange,
   MEASURES,

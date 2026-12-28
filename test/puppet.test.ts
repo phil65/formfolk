@@ -3,7 +3,7 @@ import { Vector3 } from 'three'
 import type { SkinnedMesh } from 'three'
 import { parse } from 'yaml'
 import { createActor, FEELING_NAMES, FEELINGS, GESTURE_NAMES } from '../src/act'
-import { buildPuppet, PUPPET, puppetNotes } from '../src/puppet'
+import { buildPuppet, PUPPET } from '../src/puppet'
 import { type Figure, jointsOf, packFigure, type Pose, posed, restPose, shaped, unpackFigure } from '../src/figure'
 import { JOINTS, SHAPES, type ShapeName } from '../src/model'
 import { checkPerson, EXAMPLES, GARMENT_KINDS, type Garment, HAIR_STYLES, type Person, readPerson } from '../src/person'
@@ -107,7 +107,7 @@ test('clothes at the ends of their fields: sound, and nothing under the floor', 
 test('a field that is there and undefined is one that is not there', () => {
   const [bare, said] = [{ kind: 'shoes' }, { kind: 'shoes', soleHeight: undefined }] as Garment[]
   expect(buildPuppet({ wear: [said!] })).toEqual(buildPuppet({ wear: [bare!] }))
-  expect(puppetNotes({ body: { neck: undefined } } as unknown as Person)).toEqual([])
+  expect(checkPerson({ look: 'puppet', body: { neck: undefined } })).toEqual([])
 })
 
 test('the seed moves the curls, the name does not', () => {
@@ -134,6 +134,7 @@ test('a text says how tall somebody is, what they wear and who they are', () => 
 
 test('fields that do not show are warnings that say so, not errors', () => {
   const person: Person = {
+    look: 'puppet',
     body: { height: 1.7, neck: 0.4 },
     face: { jaw: { chin: 1 } },
     style: { plain: 0.5 },
@@ -143,7 +144,7 @@ test('fields that do not show are warnings that say so, not errors', () => {
       { kind: 'sweater', neck: 'v' },
     ],
   }
-  const found = checkPerson(person, { judge: puppetNotes })
+  const found = checkPerson(person)
   expect(found.map(({ path }) => path.join('.'))).toEqual([
     ...['body.neck', 'face.jaw.chin', 'style.plain', 'hair.length', 'wear.1.neck'],
   ])
@@ -151,7 +152,7 @@ test('fields that do not show are warnings that say so, not errors', () => {
     expect(severity).toBe('warning')
     expect(message).toContain('does not show')
   }
-  expect(checkPerson(people[0], { judge: puppetNotes })).toEqual([])
+  expect(checkPerson({ ...people[0], look: 'puppet' })).toEqual([])
 })
 
 test('its feet stand on the floor while it stands, walks and sits', () => {

@@ -1,13 +1,27 @@
 import { expect, test } from 'bun:test'
 import { parse } from 'yaml'
-import { about, buildFigure, express, type Part, posed, POSES, restPose, shaped, times, turn } from '../src/figure'
+import {
+  about,
+  buildFigure,
+  express,
+  needsModel,
+  type Part,
+  posed,
+  POSES,
+  restPose,
+  shaped,
+  times,
+  turn,
+} from '../src/figure'
 import { growBody } from '../src/figure/build'
 import { brows, hair, headOf, lashes, STYLES } from '../src/hair'
 import { dressed } from '../src/hair/head'
 import { EXAMPLES, type HairStyle, type Person, readPerson } from '../src/person'
 import { model } from './body'
 
-const PEOPLE = EXAMPLES.map(({ name, text }) => ({ name, person: readPerson(parse(text)) }))
+const PEOPLE = EXAMPLES.map(({ name, text }) => ({ name, person: readPerson(parse(text)) })).filter(({ person }) =>
+  needsModel(person),
+)
 const ALL: HairStyle[] = ['bald', ...(Object.keys(STYLES) as HairStyle[])]
 const partOf = (figure: { parts: Part[] }, name: string) => figure.parts.find((part) => part.name === name)!
 

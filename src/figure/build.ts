@@ -4,6 +4,7 @@ import { dataOf, type Model, type ModelData, type ModelPart } from '../model/rea
 import { type BodySolution, type FaceSolution, solvePerson } from '../model/solve.js'
 import { USUAL } from '../person/shapes.js'
 import type { Person, Style } from '../person/types.js'
+import { buildPuppet } from '../puppet/build.js'
 import { wear } from '../wear/wear.js'
 import { colorsOf } from './colors.js'
 import { normalsOf } from './mesh.js'
@@ -340,8 +341,20 @@ function uncovered(skin: Part, hidden: Uint8Array): Part {
   return { ...skin, index }
 }
 
-/** A person as a figure: the same text and model always give the same one. */
-export function buildFigure(person: Person, model: Model): Figure {
+/** Whether somebody grows from the body file: with `look: puppet` it need not be loaded. */
+export const needsModel = (person: Person): boolean => (person.look ?? USUAL.look) !== 'puppet'
+
+/**
+ * A person as a figure, by their `look`: the same text and model always give the same one. A puppet needs no model, and
+ * one that is handed in changes nothing; for everybody else it throws without one. `needsModel(person)` tells before.
+ */
+export function buildFigure(person: Person, model?: Model): Figure {
+  if (!needsModel(person)) return buildPuppet(person)
+  if (!model)
+    throw new Error(
+      `${person.name ?? 'This person'} grows from the body file: hand in a model, buildFigure(person, await ` +
+        `readModel(bytes of formfolk/body.bin)), or write look: puppet, which needs none. needsModel(person) tells before.`,
+    )
   const { parts, facts } = growBody(person, model)
   const figure: Figure = {
     ...(person.name !== undefined && { name: person.name }),

@@ -43,12 +43,13 @@ function broken(value: unknown, schema: JsonSchema, at = 'person'): string[] {
   ]
 }
 
-test('there are eight people, each valid, without a warning, and no two alike', () => {
+test('there are nine people, one of them a puppet, each valid, without a warning, and no two alike', () => {
   expect(EXAMPLES.map(({ name }) => name)).toEqual([
     'anna',
     'bruno',
     'carla',
     'gus',
+    'lotte',
     'mei',
     'pip',
     'stranger',
@@ -78,6 +79,7 @@ test('the examples use the whole format between them', () => {
   ])
   expect(new Set(all.map(({ hair }) => hair?.style)).size).toBeGreaterThanOrEqual(7)
   expect(all.filter(({ style }) => style).length).toBe(2)
+  expect(all.filter(({ look }) => look === 'puppet').length).toBe(1)
   expect(all.filter((person) => JSON.stringify(person) === '{"seed":7}').length).toBe(1)
   expect(new Set(all.map(({ manner }) => manner ?? 'calm'))).toEqual(new Set(['calm', 'lively', 'tired', 'proud']))
 })
@@ -107,6 +109,7 @@ test('the schema refuses what the check refuses, as far as a schema can', () => 
     { age: 70 },
     { face: { nose: { width: 5 } } },
     { style: { head: 3 } },
+    { look: 'cartoon' },
     { seed: 1.5 },
   ]
   for (const one of wrong) {
@@ -121,6 +124,7 @@ test('the schema says what each field means, and nobody changes it', () => {
     'version',
     'name',
     'seed',
+    'look',
     'body',
     'face',
     'style',

@@ -129,8 +129,8 @@ look. Steps, in this order:
    mouth and eyes that are a few shapes), to find what the contract must say: which joints a figure
    must have, which face shapes an actor may count on, what a person's fields mean where there is no waist to measure
    (a field that a style cannot show warns, it is no error).
-2. Then name the choice in the person's text (which field is open) and check a built `Figure` like any other data
-   (joints known, weights that sum, sizes within limits).
+2. Then name the choice in the person's text (**done:** `look`, see "In the text") and check a built `Figure` like any
+   other data (joints known, weights that sum, sizes within limits; not done).
 3. Then a style as a program, by the contract above: `figure(person, dice)` yields a `Figure`, checked. Not before
    two builders exist: one cannot tell from one what is general.
 
@@ -154,7 +154,7 @@ bound to joints), which is less to get wrong and little work for a sandboxed run
 
 `buildPuppet(person)` (`src/puppet/`, experimental) is step 1: a large round head, a small body, a face of a few flat
 pieces, no body file. The idea began as flat cut-out people; they became round ones because a stage's camera looks from
-every side. `createActor`, `figureObject`, the pack and `scripts/shot.ts --style puppet` take its figures, and
+every side. `createActor`, `figureObject`, the pack and `scripts/shot.ts --look puppet` take its figures, and
 nothing in `src/act` or `src/three` was changed for it (sitting was mended afterwards, see the table). Sheets: `pictures/puppet-*.png`. So the plan holds: a style is a
 builder. What it has to keep to is written nowhere but in the code that reads a figure, and part of that is GNM's:
 
@@ -189,9 +189,10 @@ none) and `underbust` say nothing.
 **The person's fields.** Everybody means the same by name, seed, colours, hair by style, clothes by kind, `manner` and
 `height`. Girths and fields of the face are read as *how far from the average* and shown larger than life; `style` is taken
 by half, as the head is large already. No place in this style have `body.neck`, `body.underbust`, `face.jaw.chin`,
-`face.cheeks.width`, `style.plain`, a `neck: v` over another top and some hair fields of some styles. `puppetNotes` says so as warnings, through the door
-there was: `checkPerson(given, { judge: puppetNotes })`. What that lacks: a kind of warning for a field that does not show
-(they go under `measure`, `face`, `hair`, `wear` now), and a judge that is given turns off the plain ranges of the measures.
+`face.cheeks.width`, `style.plain`, a `neck: v` over another top and some hair fields of some styles. `checkPerson` says so as warnings
+for a person with `look: puppet`, and leaves out what holds for natural bodies only: the ranges of the measures and the
+body model's judge. What is missing: a kind of warning for a field that does not show (they go under `measure`, `face`,
+`hair`, `wear` now).
 
 **What is bound to GNM's body,** and what would have to change:
 
@@ -219,9 +220,9 @@ there was: `checkPerson(given, { judge: puppetNotes })`. What that lacks: a kind
 6. Measures of the figure itself: `height`, `eyeHeight`, `soleHeight`, `inseam`, `thigh`, and `seat`; all others optional.
 7. A sheet and a run: every order once, no broken numbers, soles within 3 cm of the floor; limits of size and time.
 
-**In the text** (a proposal, no field yet): not in `style`, whose numbers are dials of the GNM body, but one word at the
-top, `look: puppet`, left out for the usual body, and later a block of the look's own fields under its name. The builder
-goes by it (`growers: { puppet }`), `Figure.model` carries the builder's id, as `puppet-0` does today.
+**In the text:** not in `style`, whose numbers are dials of the GNM body, but one word at the top, `look: puppet`; left out
+it is `natural`. `buildFigure` goes by it, and `Figure.model` carries the builder's id, `puppet-0`. Still a plan: a block
+of the look's own fields under its name, and looks that a host brings (`growers: { puppet }`).
 
 **Size.** Anna as a puppet has about 8,700 vertices and 14,200 triangles in 345 kB packed (138 kB gzipped); from the fine
 body 35,000, 53,400 and 1.86 MB (0.93 MB), from the coarse one 17,400, 26,800 and 0.98 MB (0.50 MB).

@@ -14,12 +14,7 @@ const NOT_IN_A_FACE: Record<string, string> = {
   'cheeks.width': 'cheeks are part of the round head; cheeks.full and shape.width show',
 }
 
-/**
- * Fields that are written and do nothing in this style, as warnings with what does show instead. For
- * `checkPerson(given, { judge: puppetNotes })`: the judge that a style brings, as a body model brings its own.
- *
- * Experimental, as `buildPuppet` is.
- */
+/** Fields that are written and do nothing on a puppet, as warnings with what does show instead: for `checkPerson`. */
 export function puppetNotes(person: Person): Problem[] {
   const { body = {}, face = {}, style = {}, hair = {}, wear = [] } = person
   const measures = Object.entries(body)

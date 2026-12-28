@@ -49,6 +49,8 @@ const anna = readPerson(given) // throws when there are errors
 // with fewer vertices: for faceted shading and people far away.
 const model = await readModel(new Uint8Array(await (await fetch('/body.bin')).arrayBuffer()))
 
+// Somebody with `look: puppet` needs no body file: needsModel(person) is false, and buildFigure(person) builds them.
+
 const figure = buildFigure(anna, model) // about 0.2 s: skin, eyes, clothes, hair, joints, face shapes
 const body = figureObject(figure)
 scene.add(body.object)
@@ -76,8 +78,8 @@ stage the finished figure as bytes (`packFigure`, `unpackFigure`: about 1 MB a p
   bodies with large heads and eyes.
 - **Clothes:** shirt, sweater, jacket, trousers, skirt, shoes, boots, sandals, with cuts, necks and lengths.
 - **Hair and looks:** nine hair styles, brows, lashes, skin, lips, eyes.
-- **Puppets** (experimental): `buildPuppet(person)`, simple people with a large round head from the same text, no
-  body file needed ([picture](docs/pictures/puppet-people.png)).
+- **Puppets** (experimental): `look: puppet` in a person's text makes a simple round figure with a large head
+  ([picture](docs/pictures/puppet-people.png)). The same calls build, pack, draw and move it, without the body file.
 - **Acting:** walk in four gaits, step back and aside, turn, sit, look, feel, gestures, point, reach, speak; idle life by
   manner. `ordersGuide()` lists the orders for an agent, with their fields.
 

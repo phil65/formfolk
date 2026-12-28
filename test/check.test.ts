@@ -75,7 +75,7 @@ test('a misspelt name gets the nearest known one', () => {
   expect(first({ manner: 'relaxed' }).message).toMatch(/did you mean "calm"\?/)
   expect(first({ body: { build: 'female' } }).message).toMatch(/did you mean "woman"\?/)
   expect(first({ zzz: 1 }).message).toBe(
-    'no field is called "zzz"; there are version, name, seed, body, face, style, skin, hair, wear, manner',
+    'no field is called "zzz"; there are version, name, seed, look, body, face, style, skin, hair, wear, manner',
   )
 })
 
