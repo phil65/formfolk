@@ -1,0 +1,339 @@
+# Internals: the body, and how a module adds to it
+
+For whoever works on clothes, hair or acting. The design is in `design.md` (§4 the rig, §8 the solver, §10 three.js);
+this page says what the code does and which names to build on.
+
+## From a text to a figure
+
+```
+Person ── solvePerson (src/model/solve.ts) ──► amounts of the model's 103 modes
+       ── shapeOf, styled, stood (src/figure/build.ts) ──► vertices and joints in the A-pose, soles at y = 0
+       ── growBody ──► the four bare parts (skin, eyes, teeth, tongue) and BodyFacts
+       ── MAKERS (clothes, hair) ──► more parts, hidden skin, soles
+       ── buildFigure ──► Figure
+```
+
+- **Body**: `solveBody` takes the most likely body that has the given measures (`p = q + Jᵀ(J Jᵀ + S)⁻¹ …`, design §8).
+  A given measure is met to 0.1 mm, a `build` is a wish of 2.5 %, a seed moves the start `q` by 0.6 deviations. Girths
+  are the hull of a cut through the skin at a fixed place of the template, lengths are sums over joints.
+- **Face**: `solveFace`, one linear step. Each field is a sum of landmark coordinates, scaled so that 1 is one
+  deviation among the model's faces. `style.plain` scales the result towards the average face.
+- **Style**: space warps on the grown body (`styled`): the head about its joint, hands about the wrists, feet about
+  the ankles, eyes as a band around both eyes plus each eye alone (at most 1.25). GNM's own `skel_*` modes are not
+  used for this: they only lengthen bones. `BodyFacts.scale` says how much larger each skin vertex became, and the
+  face shapes are scaled with it, so lids still close on large eyes.
+- **Measures** stay those of the body: `style` and soles do not change `figure.measures.height`, only `eyeHeight`.
+
+## Adding parts: a maker
+
+A maker is a function `(facts: BodyFacts, person: Person) => Made` in its own folder (`src/wear/`, `src/hair/`), listed
+in `MAKERS` in `src/figure/build.ts` in the order the parts are drawn. The package has `sideEffects: false`, so there
+is no registry that fills itself: add the import and the name to that array.
+
+```ts
+import { LIMBS } from '../model/names.js'
+import { type Made, partOn } from '../figure/index.js'
+
+export const scarf: Maker = (facts, person) => {
+  // … positions and triangles of your own, in the A-pose, metres, feet at y = 0
+  const part = partOn(facts, { name: 'scarf', material: { kind: 'cloth', roughness: 0.8 }, positions, index, color: [200, 60, 50] })
+  return { parts: [part], hidden, lift: 0 }
+}
+```
+
+`Made`:
+
+- `parts`: each a `Part` (`src/figure/types.ts`). `partOn` makes one that moves with the skin: every vertex takes the
+  four joints and weights of a skin vertex (`follows`, or the nearest) and what the face shapes do to it, so a beard
+  follows the jaw. Normals come from the triangles. For weights of your own (a skirt that hangs between the legs)
+  fill `joints` (into `skeleton.skinning`, 88 entries) and `weights` (sum 255) yourself.
+- `hidden`: one byte for each skin triangle in the order of `facts.index`, 1 where the part covers it. `buildFigure`
+  leaves those triangles out of the skin, so no skin shows through cloth in a deep bend.
+- `lift`: metres the person stands higher (soles). Everything is moved up at the end; makers work with bare feet at 0.
+
+`BodyFacts` (all arrays are of the skin and in its vertex order):
+
+| Field | What |
+| --- | --- |
+| `positions`, `normals`, `index` | the bare skin in the A-pose |
+| `joints`, `weights` | four skinning joints a vertex and their weights |
+| `limb` | index into `LIMBS`: torso, neck, head, arm_left, arm_right, hand_left, …, foot_right (left is the person's own, +x) |
+| `along` | 0 to 1 down the limb. Torso: base of the neck to the crotch. Arm: shoulder 0, elbow 0.5, wrist 1. Leg: hip joint 0, knee 0.5, ankle 1 |
+| `around` | 0 to 1 around the limb: 0 front, 0.25 the person's left, 0.5 back |
+| `groups` | 1 per vertex of a region: `scalp`, `ears`, `upper_lip`, `chin_region`, `left_cheek_region`, … (`GROUPS`) |
+| `landmarks` | points on the skin: `crown`, `hairline`, `occiput`, `ear_left_top`, `chin_front`, `f0`…`f67` (the 68 of the face) |
+| `moving`, `shapes` | the first `moving` vertices are those a face shape moves; `shapes` are their deltas in metres |
+| `skeleton`, `measures` | joints at rest, and the measures as the body came out |
+| `scale` | how much larger than natural the style made the body at each vertex: use it for thicknesses on the head |
+
+A sleeve to the elbow is `limb === arm_left && along < 0.5`; a hem at mid-thigh is a leg's `along === 0.25`; for the
+head and its hairline see "Hair" below (`groups.scalp` is too coarse for it). `nearestSkin(facts, points, among?)` finds the skin vertex for points
+of your own.
+
+Rules for a `Part`: at most 65,535 vertices (face shapes index them with 16 bits); the vertices that face shapes
+move come first and `moving` counts them; `colors` are sRGB bytes; `index` is 32 bit. Nothing in a part may come from
+`Math.random` or the clock: the same text gives the same figure.
+
+`test/makers.test.ts` has a collar and a beard made this way.
+
+## Clothes
+
+`src/wear` is the maker of clothes (`wear` in `MAKERS`). A kind of garment is a function from its fields to pieces,
+plain data in the coordinates of the limbs (`piecesOf(garment, facts)`); one builder turns pieces into meshes. The
+same pieces fit every body, because they name places on it, never positions.
+
+```ts
+import { layersOf, piecesOf } from 'formfolk'
+
+piecesOf({ kind: 'trousers', length: 0.6 }, facts)
+// [{ type: 'cut', from: [{ limb: 'torso', level: [0.6, 9] }, { limb: 'leg', along: [0, 0.586] }], out: 0.0052, … }, …]
+```
+
+There are three pieces (`src/wear/piece.ts`):
+
+| Piece | What the builder does with it |
+| --- | --- |
+| `cut` | The skin inside its regions, cut at the exact value of every bound, pushed out and smoothed. |
+| `sole` | The underside of a foot pressed flat, with a wall around it. The person stands `height` higher. |
+| `solid` | A small disc or box on a point of a limb: a button. |
+
+**A cut.** Each bound of a `Region` (`along` a limb, `level` by height on the torso's scale, `around`, `height` over
+the sole) is a number on every skin vertex. The skin's triangles are clipped where that number is 0, so a hem is a
+line at one value and not the nearest row of vertices. A cloth vertex is a mix of up to three skin vertices and has
+their weights and their face shapes. It lies `out` metres over the skin along a smoothed normal, more where an `ease`
+says so. Smoothing moves a vertex outwards only, and by 6 cm at most: cloth spans the hollow of the back and never
+goes into the body. Edges are turned in by `rim`, so cloth has a thickness to look at. The parts are double-sided.
+
+**The neck.** A `Neckline` is a round hole (a ball about a point in the neck, `wide` and `forward` in neck radii), a
+line between `back` and `front` above which there is nothing, and a notch `v` down the chest. `band` keeps only what
+is near the hole and the notch: that is a collar or a lapel.
+
+**Free cloth.** Above the hips a top follows the body. Below (`HIPS`, 0.86 on the torso's scale) cloth with a `hang`
+goes on as rings: each ring is the outline of trunk and legs with what they wear at its height, never narrower than
+the ring above. A ring follows the joints of the hem, and within 10 cm below it the legs: left and right by its side,
+thigh and shin by its height. A skirt is a short cut at the waist and rings down to its hem.
+
+**One over another.** `layersOf(wear)` is the order of building: shoes first (trousers hang over shoes and boots),
+then the list's order, but a sweater or jacket listed before trousers or a skirt goes over them, and a shirt listed
+before them is tucked in. The builder keeps how far over each skin vertex the clothes so far lie; the next cut lies
+3 mm over that. So nothing has a layer number, and a jacket over a sweater is wider than one over a shirt.
+
+**What is hidden.** A cut with `covers` hides the skin triangles that lie a ring of vertices inside its border, and
+the same triangles of the garments under it. Skirts, the free part of tops, the front of an open jacket and sandals
+hide nothing. A closed shoe hides the foot down to the floor.
+
+To add a kind: a function to `Piece[]` beside `topPieces`, `bottomPieces` and `shoePieces`, and its fields in
+`src/person`. `test/wear.test.ts` holds what must stay true; the sheets `docs/pictures/wear-*.png` show it.
+
+Not there yet: trousers tucked into boots, heels, pockets and seams, and cloth that falls by its weight. Free cloth
+follows the legs, so the long skirt of a wide stride spreads between them, and the back of a jacket does not fall
+when its wearer sits.
+
+## Hair
+
+`src/hair/` makes three parts: `hair`, `brows` and `lashes`, each a maker in `MAKERS`. A bald person has no `hair` part.
+
+**The head** (`headOf(facts)`, measured once a body, about 30 ms). Directions from the middle between the ears are two
+angles in degrees: `az` around (0 the face, 90 the person's left, 180 the back) and `el` up (90 the crown).
+
+| What | Is |
+| --- | --- |
+| `skull(az, el)` | metres to the skin that way: a line cast at the triangles of head and neck, ears left out unless asked for |
+| `hairline(az)` | the `el` where hair ends: forehead, temple, sideburn, the notch around the ear, then a height that falls to the nape. Never below -60: lower lines run along the neck |
+| `wall(az, y)` | how far head, neck and trunk reach at a height, from the upright line through the head: what hanging hair lies on |
+| `levels`, `ears`, `size` | heights (crown, brow, ears, chin, neck, chest), where the ears are, and how much larger than natural the head is |
+
+All sizes in a style are multiples of `size`, so a head of 1.5 has the same hair, larger.
+
+**A style** is a function `(head, given) => Hairdo`; `given` is `length`, `volume`, `part`, the colour and the words for
+the dice. `STYLES` has the eight that grow hair. A `Hairdo` is data:
+
+- `lift(az, down)`: how far the closed layer stands over the skull. That layer (`cap.ts`) is one surface from the crown
+  to the hairline, in the hair's colour: whatever the locks do, no scalp shows. `fade` blends its last rows into the
+  skin (stubble), `scalp` lets skin colour through (`buzz`), `hollow` darkens it between curls.
+- `locks`: each a `Lock`, a middle line with, at every point, the way outward, a width and a thickness. `sweep` makes
+  a lock a ridge of three points across: the edges sink under the neighbours and are darker, so strands show without a
+  lamp, in smooth and in flat shading.
+- `balls`: a bun, the tie of a ponytail, every curl.
+
+Three ways to lay locks, in `styles.ts` and `flow.ts`:
+
+- `tiles`: short locks from roots all over the scalp (`rootsOf`), running away from a whorl or a parting like the
+  tiles of a roof, or towards a knot (`inwards`). `crop`, `side`, `bun`, `ponytail`.
+- `curtain`: long locks from a parting down the sides and the back. They leave the head below the ears and hang
+  (`hang` in `fall.ts`): straight down, and where `wall` is in the way they lie on it, with a limit on how fast they
+  go out and come back in, so nothing kinks over an ear or a shoulder. `bob` ends over the shoulders; `long` sends
+  all hair behind them. Nothing is pushed out of the body point by point: every lock comes to rest the same way.
+- the tail of a ponytail: one hung line, eight strands wound around it.
+
+Hair has no face shapes (`moving` is 0). Its weights go by height: the head down to the jaw, then the neck, then
+`spine_3` below the shoulders, so long hair stays on the back when the head turns. It does not swing, and it does not
+follow the hips: the ends of very long hair stay with the chest in `twist`.
+
+**Brows and lashes** (`face.ts`) are parts that move with the face: every vertex follows a skin vertex with its face
+shapes (`partOn`). A brow is one lock through the landmarks `f17`…`f21` and `f22`…`f26`, so `face.brows.height` and
+every mood move it; `thick` is its width. Lashes stand on the upper lid's own edge, the skin vertices that border
+`eye_sockets`, so they close with the lid.
+
+**Colours of skin and eyes** are in `src/figure/colors.ts` (`colorsOf`): blush on cheeks, ears, nose and hands (less red
+on dark skin), darker skin around the eyes, lips, and for the eye a white that reddens to the corners, an iris with a
+dark rim, a pupil, the lid's shade and a painted light in the eye.
+
+Triangles (average woman, usual length): `buzz` 3,200, `crop` 9,100, `side` 10,600, `bob` 6,600, `long` 9,900, `bun`
+10,800, `ponytail` 11,200, `curls` 16,300; brows 120, lashes 168. A style builds in 10 to 50 ms.
+
+Hair uses `Math.sin` and its kin, which engines need not round alike: the same text gives the same bytes in one
+engine (the tests hold that for Bun), not promised across engines.
+
+To add a style: write a `Styler` in `styles.ts`, add it to `STYLES` and to `Hair['style']` in `src/person/types.ts`
+(then `bun scripts/format.ts`), draw it (`docs/pictures/README.md` has the commands), and `test/hair.test.ts` builds
+it on every example.
+
+## Poses
+
+`Pose` is the place of the hips, 64 quaternions (each joint against its parent, in model axes, relative to the A-pose)
+and 68 amounts of face shapes. `placed(skeleton, pose)` works out design §4:
+
+```
+W_j   = W_parent · R_j                       pos_j = pos_parent + W_parent · (rest_j − rest_parent)
+D_d   = W_c · rot(axis_c, s · twist)         for skinning joint d that follows control joint c
+vertex = Σ w_d · (D_d · (v − rest_c) + pos_c)
+```
+
+`twist` is how far the driver's quaternion turns about the bone of `c`; `s` is `fraction − 1` if the driver is `c`
+itself, else `fraction`. That is GNM's rig: `test/figure.test.ts` compares 400 vertices of six people in random poses
+with GNM's own numpy code (`data/posed.json`): 0.2 mm on average, 3 mm at most (what four joints a vertex and
+weights in 255ths cost).
+
+`turn`, `aim` and `bend` set joints, `grounded` puts the lower foot back on the floor, `POSES` are the poses to look at
+a figure in (`stand`, `arms-up`, `squat`, `sit`, `stride`, `twist`), `MOODS` and `express` are faces as shape amounts.
+`posed(figure, part, pose)` gives the vertices on the CPU, `jointsOf` the joints. Acting builds on `Pose`, `turn`,
+`aim`, `jointsOf` and the names in `JOINTS` and `SHAPES`.
+
+## Acting
+
+`formfolk/act` (`src/act/`) turns orders with times into a `Pose` at any second. There are no motion clips: every
+motion is worked out by code from the person's own bones, so legs of any length walk with steps of their own.
+
+```ts
+import { createActor, tell } from 'formfolk/act'
+
+const anna = createActor(figure) // at the origin, facing +z; options: at, facing, ground, seed, idle, manner
+const there = anna.go({ at: 1, to: [0, 0, 4] }) // answers the second she is there
+anna.look([2, 1.6, 4], { at: there })
+anna.feel('happy', 0.8, { at: there })
+thing.applyPose(anna.poseAt(seconds)) // any second, in any order
+anna.placeAt(seconds) // { at: [x, y, z], facing: degrees }
+
+tell(anna, { gesture: 'wave' }, seconds) // the same as data: { text: 'Anna does "wave" from 4.7 s until 7.1 s.', ends: 7.1 }
+```
+
+An actor is nothing but its orders: `poseAt` is a pure function of them and the second, with no clock and no state
+between calls. Chance (blinks, glances, shifts of weight) comes from `chance(seed, …)`, so the same orders give the
+same pose at the same second, and orders may still be added after poses were asked. One `poseAt` takes 0.1 to 0.5
+milliseconds.
+
+**Orders.** As methods on the actor, or as data through `tell(actor, order, now)`, which answers in a sentence what
+they will do and when it ends; a wrong name or field throws with what to write instead. `ordersGuide()` is the list
+for an agent's prompt.
+
+| Order | Does |
+| --- | --- |
+| `go` | walks to a place, also `via` places on a curve, with a `gait` (`stroll`, `walk`, `hurry`, `run`), `speed`, `gap` and what to face there; turns on the spot first if the way starts more than 60° off |
+| `turn` | turns on the spot in steps, to degrees or to a place |
+| `look` | at a place, at a direction, or at where something is at a second (a function); `null` lets go |
+| `sit`, `stand` | sits down on a seat behind them (`height`) or `on` one they stand before; gets up |
+| `feel`, `calm` | feelings from `FEELINGS` with a value, several at once; each is a face and a posture |
+| `face` | one of the 68 shapes by hand, over everything else |
+| `gesture` | `wave`, `nod`, `no`, `shrug`, `clap` from `GESTURES`, or one made as data with `makeGesture` |
+| `point`, `reach` | a straight arm at a place; a hand to a place as far as the arm goes (the hand on that side) |
+| `pose` | one of `POSES` by name, blended in and out |
+| `say` | the mouth moves a syllable at a time for a text; no sound |
+
+**Two passes.** The first (`legs.ts`, `steps.ts`, `way.ts`) knows only ways, turns and seats: where the person is,
+where they face, and every footprint with four times (heel off, toes off, heel lands, flat). `placeAt` and `headAt`
+answer from it alone, so one actor can look at another without a loop. The second (`body.ts`) makes the pose for a
+second, in this order:
+
+1. the feet, from the footprints: a planted foot does not move, a rising heel turns about the toe joint, a landing
+   foot about the heel;
+2. the hips: between the feet, as high as both legs reach (a soft minimum), with the fall and rise of a step;
+3. spine and shoulders: lean of the gait, counter-turn against the hips, the manner's carriage, breath;
+4. the arms swing against the legs, by how far apart the feet are, so they stop when the feet do;
+5. the legs by two-bone IK from hips to ankles;
+6. hands on the thighs when seated, then gestures, reaching and pointing;
+7. the head: held steady in the world and turned to what they look at, the neck taking half; then the eyes;
+8. a named pose blended over all of it;
+9. the face: feelings, lids that follow the eyes, speech, blinks, shapes set by hand.
+
+**Looking** has limits and an order: the eyes go first (28° around, 18° up, 24° down), the head follows for what
+they cannot reach, the chest for what is far to the side or behind. Each layer has its own time (eyes 0.13 s, head
+0.55 s, chest 0.9 s).
+
+**Gaits and manners** are tables (`GAITS`, `MANNERS` in `gaits.ts`). A gait sets speed, the four times of a step,
+how the foot leaves and lands, lean, arm swing and whether both feet leave the ground. The person's `manner`
+(`calm`, `lively`, `tired`, `proud`) scales step length, swing, carriage, breath, blinks and restlessness, in
+standing as in walking. The usual speed follows the legs (`1.25 · √(inseam / 0.8)` m/s), and a way is cut into a
+whole number of steps that end with the feet together.
+
+**Names.** Orders that a host's animals have too are named as they are there, so a film reads the same for a person
+and an animal: `gait`, `feel(name, value, span)`, `sit({ at, until })`. `poseAt` and `placeAt`
+are named for what they answer; `stand` is its own order.
+
+**Not there yet:** steps backwards or sideways, a clip player, fingers beyond open, relaxed, fist and pointing, eyes
+that converge on near things. The run is a jog.
+
+Stills of motion: `bun scripts/shot.ts '{…}' --order 'go: {to: [0, 0, 4]}' --at 0,0.4,0.8 --view side --across`
+shows the orders (YAML, from second 0) at these seconds; `docs/pictures/README.md` has the `act-*.png` sheets. The
+test page (`demo/view.ts`) plays an actor on its own clock and keeps every order it gave, so a person who is changed
+goes on with what the one before was doing.
+
+## three.js
+
+`figureObject(figure)` (`src/three/figure-object.ts`): one `SkinnedMesh` a part on one `Skeleton` of 88 bones that all
+hang on the group (flat). `applyPose` writes each bone's matrix as `T(pos_c) · D_d` with the inverse `T(−rest_c)`;
+a nested bone tree would apply a twist twice. Face shapes are added on the CPU for the vertices that move, with new
+normals for the triangles around them; three.js morph targets would need 68 targets a part. `joint(name)` is an
+`Object3D` that moves with a joint. A test compares three.js's own skinning with `posed`.
+
+## The judge
+
+`judge(model)` (`src/model/judge.ts`) is what `checkPerson(given, { judge })` asks. It solves the body without a seed
+and takes its distance from the average person in deviations: for one measure that is how many of its own deviations
+it is off; every further measure counts less (four more double what is allowed); a single mode beyond the limit counts
+too. Over 3.5 it warns about the one measure that, left out, brings the body nearest, and proposes its nearest value
+that the model knows. Faces the same with 4.5. `docs/pictures/far-from-the-model.png` shows bodies at that limit.
+
+## The file
+
+`data/body.bin` is gzip of: `FFBD`, a version (1), the length of a JSON header, the header, then blocks the header
+names. In the header: `id`, `step` (0.05 mm), `centre`, the names of joints, modes, shapes, groups and limbs, the parts
+(`start`, `count`, `moving`, `indexStart`, `indexCount`), parents, the skinning table, measures (`girth`: edge points of
+a cut; `span`; `path`), landmark points and the fields of the face as sums over them.
+
+| Block | Type | What |
+| --- | --- | --- |
+| `positions` | int16 | the average person in steps around `centre` |
+| `index` | uint16 | triangles of all parts |
+| `modes` | int16 | 103 modes × vertices × 3: 20 bone, 40 body, 40 face, 3 eyes; one deviation each |
+| `joints`, `jointModes`, `axes` | float32 | 64 joints, what the modes do to them, each bone's axis |
+| `skinJoints`, `skinWeights` | uint8 | four of 88 a vertex, weights sum 255 |
+| `shapeVertices`, `shapeDeltas` | uint16, int16 | the 68 face shapes, only where they move something |
+| `groups`, `limb`, `along`, `around` | uint8, uint16 | regions and where on the body a vertex is |
+
+`uv run scripts/data.py --gnm <folder>` makes it from GNM 4.0 (checksums pinned) and writes `src/model/names.ts`; with
+`--reference <clone of google/GNM>` also `data/posed.json`. Two runs give the same bytes. What it changes against GNM:
+
+- 37,105 → 19,983 vertices with meshoptimizer (`scripts/simplify.ts`). Kept whole: what a face shape moves by more
+  than 1 mm, the lips, eye sockets, teeth, the face's landmarks. The cornea is left out (a second shell over the eye).
+- The 20 bone modes are GNM's skeletal modes made symmetric (0.9992 of the variance); 40 of 127 body and 40 of 189 face
+  modes.
+- The gums are moved to 9 mm under the skin where they were nearer (a smile pressed the chin's skin through them).
+- GNM's feet have no toes. Its group of the soles misses the lowest vertices by 2 mm, so the floor is the lowest skin.
+
+## Pictures without a screen
+
+`bun scripts/shot.ts <person.yaml | "{…}"> … --out sheet.png` grows people in Chromium's headless shell (software
+WebGL, no window) and writes one sheet: people × views, and a row for each `--pose`, `--mood`, `--shape` or `--shading`
+given several times. About 3 s to start and 0.2 s a picture. The head of the script lists views and options;
+`docs/pictures/README.md` has the commands of the pictures there.

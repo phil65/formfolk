@@ -1,0 +1,203 @@
+import { type PoseName, POSES } from '../figure/pose.js'
+import type { Vec3 } from '../figure/types.js'
+import type { ShapeName } from '../model/names.js'
+import type { Actor } from './actor.js'
+import { type Feeling, FEELING_NAMES } from './feelings.js'
+import { type Gait, GAITS } from './gaits.js'
+import { type GestureName, GESTURE_NAMES } from './gestures.js'
+import type { Side } from './rig.js'
+import type { Seat } from './types.js'
+
+interface When {
+  /** The second it begins; without, now. */
+  at?: number
+  until?: number
+}
+
+/**
+ * An order as data, one name with its fields: what an agent writes, a file holds or a button sends. Where only one
+ * field matters it may stand alone: `{ feel: 'happy' }`, `{ say: 'Hello' }`, `{ pose: 'squat' }`.
+ */
+export type Order =
+  | { go: { to: Vec3; via?: Vec3[]; gap?: number; gait?: Gait; speed?: number; facing?: number | Vec3; at?: number } }
+  | { turn: number | Vec3 | { to: number | Vec3; seconds?: number; at?: number } }
+  | { look: Vec3 | null | (When & { to?: Vec3 | null; facing?: number; up?: number }) }
+  | { sit: null | (When & { height?: number; on?: Seat }) }
+  | { stand: null | { at?: number } }
+  | { feel: Feeling | 'calm' | (When & { name: Feeling | 'calm'; value?: number; rise?: number; fall?: number }) }
+  | { face: When & { shape: ShapeName; amount?: number } }
+  | { gesture: GestureName | (When & { name: GestureName; hand?: Side }) }
+  | { point: Vec3 | (When & { to: Vec3; hand?: Side }) }
+  | { reach: Vec3 | (When & { to: Vec3; hand?: Side }) }
+  | { pose: PoseName | 'none' | (When & { name: PoseName | 'none'; blend?: number }) }
+  | { say: string | { text: string; speed?: number; at?: number } }
+
+export const ORDER_NAMES = [
+  ...['go', 'turn', 'look', 'sit', 'stand', 'feel', 'face', 'gesture', 'point', 'reach', 'pose', 'say'],
+] as const
+
+/** What an order will do, in words, and the second it is over (the second it began, if it stays). */
+export interface Answer {
+  text: string
+  ends: number
+}
+
+const s = (n: number) => `${Math.round(n * 10) / 10} s`
+const m = (n: number) => `${Math.round(n * 100) / 100} m`
+const place = (p: Vec3) => `[${p.map((n) => Math.round(n * 100) / 100).join(', ')}]`
+const isPlace = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number')
+const fields = (v: unknown): Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+
+function needPlace(order: string, field: string, v: unknown): Vec3 {
+  if (isPlace(v)) return v
+  throw new Error(`${order} needs ${field}: a place as three numbers in metres, [x, y, z] with y up, like [0, 0, 2]`)
+}
+
+/** What agents are told about orders: the names, their fields and what they answer. */
+export function ordersGuide(): string {
+  return [
+    'Orders are data, one name with its fields. Places are [x, y, z] in metres, y up; they start at the origin and',
+    'face +z. `at` is the second an order begins (left out: now), `until` the second it ends (left out: it stays).',
+    `- { go: { to: [0, 0, 3], gait: "walk" } }  gaits: ${Object.keys(GAITS).join(', ')}; also via: [[x, y, z], …], gap, speed (m/s), facing (degrees or a place)`,
+    '- { turn: 90 }  on the spot, to degrees (0 looks along +z, positive to +x) or to a place',
+    '- { look: [1, 1.6, 2] }  eyes, then head, then chest; { look: { facing: 90, up: 10 } } a direction; { look: null } lets go',
+    '- { sit: { height: 0.45 } }  on a seat right behind them, or on: { at: [x, height, z], facing }; { stand: {} } gets up',
+    `- { feel: "happy" }  or { feel: { name: "sad", value: 0.6 } }; feelings: ${FEELING_NAMES.join(', ')}; { feel: "calm" } ends them`,
+    `- { gesture: "wave" }  gestures: ${GESTURE_NAMES.join(', ')}; hand: "left" for the other hand; until: for longer`,
+    '- { point: [2, 1, 3] }  with a straight arm; { reach: { to: [0.3, 1.1, 0.4], hand: "left" } } puts a hand there',
+    `- { pose: "squat" }  poses: ${Object.keys(POSES).join(', ')}; { pose: "none" } lets go`,
+    '- { say: "Good morning!" }  the mouth moves for the text, without sound',
+    '- { face: { shape: "jaw_drop", amount: 0.5 } }  one shape of the face by hand',
+  ].join('\n')
+}
+
+/** Gives an actor one order that came as data. `now` is the second for orders that do not say `at`. */
+export function tell(actor: Actor, order: Order, now = 0): Answer {
+  const names = Object.keys(fields(order))
+  if (names.length !== 1 || !(ORDER_NAMES as readonly string[]).includes(names[0]!)) {
+    throw new Error(
+      `An order is one name with its fields, like { go: { to: [0, 0, 2] } }. The names are: ${ORDER_NAMES.join(', ')}${names.length ? `; this has: ${names.join(', ')}` : ''}`,
+    )
+  }
+  const name = names[0] as (typeof ORDER_NAMES)[number]
+  const given = (order as Record<string, unknown>)[name]
+  const o = fields(given)
+  const at = typeof o.at === 'number' ? o.at : now
+  const until = typeof o.until === 'number' ? o.until : undefined
+  const who = actor.figure.name ?? 'The person'
+  const lasting = until === undefined ? 'from then on' : `until ${s(until)}`
+  const hand = o.hand === 'left' || o.hand === 'right' ? o.hand : undefined
+  switch (name) {
+    case 'go': {
+      const to = needPlace('go', 'to', o.to)
+      const gait = (o.gait as Gait | undefined) ?? 'walk'
+      const from = actor.placeAt(Math.max(at, actor.busyUntil)).at
+      const ends = actor.go({
+        ...(o as { gait?: Gait; speed?: number; gap?: number; via?: Vec3[] }),
+        at,
+        to,
+        gait,
+        facing: o.facing as number | Vec3 | undefined,
+      })
+      const far = Math.hypot(to[0] - from[0], to[2] - from[2])
+      return { text: `${who} goes to ${place(to)} at a ${gait}, about ${m(far)}; there at ${s(ends)}.`, ends }
+    }
+    case 'turn': {
+      const to = typeof given === 'number' || isPlace(given) ? given : (o.to as number | Vec3)
+      if (typeof to !== 'number' && !isPlace(to))
+        throw new Error('turn needs to: degrees (0 looks along +z, positive turns to +x) or a place [x, y, z]')
+      const ends = actor.turn({ at, to, seconds: o.seconds as number | undefined })
+      return { text: `${who} turns to ${typeof to === 'number' ? `${to}°` : place(to)}; done at ${s(ends)}.`, ends }
+    }
+    case 'look': {
+      const to = isPlace(given) ? given : (o.to as Vec3 | null | undefined)
+      if (isPlace(to)) {
+        actor.look(to, { at, until })
+        return { text: `${who} looks at ${place(to)} from ${s(at)}, ${lasting}.`, ends: until ?? at }
+      }
+      if (typeof o.facing === 'number') {
+        actor.look({ facing: o.facing, up: typeof o.up === 'number' ? o.up : 0 }, { at, until })
+        return { text: `${who} looks towards ${o.facing}° from ${s(at)}, ${lasting}.`, ends: until ?? at }
+      }
+      if (given === null || to === null) {
+        actor.look(null, { at })
+        return { text: `${who} looks at nothing in particular from ${s(at)}.`, ends: at }
+      }
+      throw new Error(
+        'look needs a place [x, y, z], or { facing: degrees, up: degrees } for a direction, or null to let go',
+      )
+    }
+    case 'sit': {
+      const height = typeof o.height === 'number' ? o.height : undefined
+      const on = o.on as Seat | undefined
+      if (on && (!isPlace(on.at) || typeof on.facing !== 'number')) {
+        throw new Error(
+          'sit on a seat needs on: { at: [x, height, z], facing: degrees }: the middle of the seat, and where one looks who sits on it',
+        )
+      }
+      const seated = actor.sit({ at, until, height, on })
+      const up = until === undefined ? 'stays seated until { stand: {} }' : `gets up at ${s(Math.max(until, seated))}`
+      return {
+        text: `${who} sits down, seated at ${s(seated)}; ${up}.`,
+        ends: until === undefined ? seated : actor.busyUntil,
+      }
+    }
+    case 'stand': {
+      const ends = actor.stand({ at })
+      return { text: `${who} stands at ${s(ends)}.`, ends }
+    }
+    case 'feel': {
+      const feeling = typeof given === 'string' ? given : (o.name as string)
+      if (feeling === 'calm') {
+        actor.calm({ at })
+        return { text: `${who} is calm from ${s(at)}: the feelings told before fade.`, ends: at }
+      }
+      const value = typeof o.value === 'number' ? o.value : 1
+      actor.feel(feeling as Feeling, value, {
+        at,
+        until,
+        rise: o.rise as number | undefined,
+        fall: o.fall as number | undefined,
+      })
+      return { text: `${who} feels ${feeling} (${value}) from ${s(at)}, ${lasting}.`, ends: until ?? at }
+    }
+    case 'face': {
+      const amount = typeof o.amount === 'number' ? o.amount : 1
+      actor.face(o.shape as ShapeName, amount, { at, until })
+      return { text: `The shape ${String(o.shape)} is at ${amount} from ${s(at)}, ${lasting}.`, ends: until ?? at }
+    }
+    case 'gesture': {
+      const gesture = (typeof given === 'string' ? given : o.name) as GestureName
+      const ends = actor.gesture(gesture, { at, until, hand })
+      return { text: `${who} does "${gesture}" from ${s(at)} until ${s(ends)}.`, ends }
+    }
+    case 'point':
+    case 'reach': {
+      const to = needPlace(name, 'to', isPlace(given) ? given : o.to)
+      if (name === 'point') actor.point(to, { at, until, hand })
+      else actor.reach(to, { at, until, hand })
+      const ends = name === 'point' ? (until ?? at + 2) : (until ?? at)
+      const what = name === 'point' ? 'points at' : 'puts the hand to'
+      return {
+        text: `${who} ${what} ${place(to)} with the ${hand} hand from ${s(at)}, ${name === 'point' ? `until ${s(ends)}` : lasting}.`,
+        ends,
+      }
+    }
+    case 'pose': {
+      const pose = (typeof given === 'string' ? given : o.name) as PoseName | 'none'
+      if (pose === 'none' || pose === undefined) {
+        actor.pose(null, { at })
+        return { text: `${who} lets go of the pose at ${s(at)}.`, ends: at }
+      }
+      actor.pose(pose, { at, until, blend: o.blend as number | undefined })
+      return { text: `${who} takes the pose "${pose}" from ${s(at)}, ${lasting}.`, ends: until ?? at }
+    }
+    case 'say': {
+      const text = typeof given === 'string' ? given : o.text
+      if (typeof text !== 'string') throw new Error('say needs the text: { say: "Good morning!" }')
+      const ends = actor.say(text, { at, speed: o.speed as number | undefined })
+      return { text: `${who} says it from ${s(at)} until ${s(ends)}.`, ends }
+    }
+  }
+}

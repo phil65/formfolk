@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>formfolk: people as data</title>
+    <meta name="description" content="A small text file becomes a 3D person. A test page." />
+    <link rel="stylesheet" href="style.css" />
+    <!-- The chat (acp-web) is loaded when it is opened; its Markdown renderer is WebAssembly, so it is not bundled. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "acp-web/ui": "https://cdn.jsdelivr.net/npm/acp-web@0.19.0/dist/ui/index.js",
+          "@pierre/words": "https://cdn.jsdelivr.net/npm/@pierre/words@0.3.0/dist/index.js",
+          "@pierre/words/html": "https://cdn.jsdelivr.net/npm/@pierre/words@0.3.0/dist/html.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <aside id="text">
+      <header>
+        <h1>formfolk</h1>
+        <span class="sub">people as data · a trial</span>
+      </header>
+      <div class="row">
+        <select id="examples" aria-label="Examples"></select>
+        <button id="another" title="Another person with the same measures (a new seed)">Another one</button>
+      </div>
+      <textarea
+        id="source"
+        spellcheck="false"
+        autocapitalize="off"
+        autocomplete="off"
+        aria-label="The person as text"
+      ></textarea>
+      <ul id="problems" aria-live="polite"></ul>
+      <details id="facts">
+        <summary>What grew from it</summary>
+        <pre id="describe"></pre>
+      </details>
+    </aside>
+
+    <main>
+      <canvas id="view" aria-label="The person in 3D"></canvas>
+      <div id="loading">Loading the body model…</div>
+      <div class="bar top">
+        <div class="group" id="views" role="group" aria-label="View"></div>
+        <div class="group">
+          <label title="Flat faces like low-poly animals"><input type="checkbox" id="flat" /> faceted</label>
+          <label><input type="checkbox" id="turn" /> turn</label>
+          <button id="chat-toggle" title="An agent that writes the person (your own API key or a local agent)">
+            Agent
+          </button>
+        </div>
+      </div>
+      <div class="bar bottom">
+        <div class="group">
+          <label
+            >pose
+            <select id="poses" aria-label="Pose"></select
+          ></label>
+          <label
+            >feels
+            <select id="feelings" aria-label="Feeling"></select
+          ></label>
+          <label
+            >looks at
+            <select id="looks" aria-label="What they look at"></select
+          ></label>
+        </div>
+        <div class="group" id="acts" role="group" aria-label="What they do"></div>
+        <div class="group">
+          <button id="pause" title="Stops the person's clock">pause</button>
+          <output id="clock" title="Seconds on the person's clock"></output>
+        </div>
+      </div>
+      <section id="sliders" aria-label="Fields as sliders">
+        <nav id="tabs"></nav>
+        <div id="fields"></div>
+      </section>
+    </main>
+
+    <aside id="chat" hidden></aside>
+
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

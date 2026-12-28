@@ -1,0 +1,206 @@
+/**
+ * Pictures of people without a screen, for whoever builds or checks a figure:
+ *
+ *   bun scripts/shot.ts anna.person.yaml --out anna.png
+ *   bun scripts/shot.ts anna.yaml '{body: {build: man}}' --view front,side,face --pose sit --out sheet.png
+ *
+ * Each person (a YAML or JSON file, or the text itself in braces) is a row, each view a column. `--pose`, `--mood`,
+ * `--shape` and `--shading` may be there several times: then every person has a row for each.
+ *   --view   front, side, back, three-quarter, above, face, face-side, face-three-quarter, face-back, face-above,
+ *            bust, hand, feet; several with commas. Default front.
+ *   --pose   a, stand, arms-up, squat, sit, stride, twist. Default stand.
+ *   --mood   calm, smile, laugh, angry, sad, surprised, asleep, disgusted
+ *   --shape  face shapes by their name: jaw_drop=0.6,lip_corner_puller_l=1
+ *   --shading smooth (default) or flat: every triangle shows, as on low-poly models
+ *   --order  what they are told from second 0 on, as YAML: 'go: {to: [0, 0, 3]}'; several times for several orders
+ *            (docs/internals.md, "Acting"). With `--at 0,0.25,0.5` each person has a row for each of these seconds:
+ *            a walk as stills. Then `--pose` is not used.
+ *   --width, --height   of one picture in pixels (400 × 640; face views look best square)
+ *   --label  write each person's name or text under its row
+ *   --across people side by side, their views below each other
+ * The browser is Chromium's headless shell, as playwright installs it (`bunx playwright install chromium`).
+ */
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { chromium } from 'playwright-core'
+import { parse } from 'yaml'
+import { type MoodName, MOODS } from '../src/figure/moods.js'
+import { checkPerson } from '../src/person/index.js'
+import type { Job, Take } from './shot-page.ts'
+
+const root = resolve(import.meta.dir, '..')
+const { values, positionals } = parseArgs({
+  args: Bun.argv.slice(2),
+  allowPositionals: true,
+  options: {
+    out: { type: 'string' },
+    view: { type: 'string', default: 'front' },
+    pose: { type: 'string', multiple: true, default: ['stand'] },
+    mood: { type: 'string', multiple: true, default: [] },
+    shape: { type: 'string', multiple: true, default: [''] },
+    shading: { type: 'string', multiple: true, default: ['smooth'] },
+    order: { type: 'string', multiple: true, default: [] },
+    at: { type: 'string', default: '0' },
+    width: { type: 'string', default: '400' },
+    height: { type: 'string', default: '640' },
+    background: { type: 'string', default: '#e8e6e1' },
+    label: { type: 'boolean', default: false },
+    across: { type: 'boolean', default: false },
+  },
+})
+if (!values.out || !positionals.length) {
+  console.error(
+    'bun scripts/shot.ts <person.yaml | "{…}"> … --out picture.png   (the head of scripts/shot.ts has the rest)',
+  )
+  process.exit(2)
+}
+
+const people = positionals.map(
+  (given) => parse(given.trim().startsWith('{') ? given : readFileSync(given, 'utf8')) ?? {},
+)
+// A text with errors would be drawn as somebody else (a field that is not read is the usual one): say so instead.
+people.forEach((person, at) => {
+  const errors = checkPerson(person).filter(({ severity }) => severity === 'error')
+  if (!errors.length) return
+  console.error(`${positionals[at]}:\n${errors.map(({ message }) => `- ${message}`).join('\n')}`)
+  process.exit(2)
+})
+const shapesOf = (text: string): Record<string, number> =>
+  Object.fromEntries(
+    text
+      .split(',')
+      .filter(Boolean)
+      .map((pair) => {
+        const [name, amount = '1'] = pair.split('=')
+        return [name!.trim(), Number(amount)]
+      }),
+  )
+/** The faces to take: every mood, and every list of shapes. */
+const faces = [
+  ...values.mood.map((mood) => {
+    if (!(mood in MOODS)) throw new Error(`There is no mood "${mood}". There are: ${Object.keys(MOODS).join(', ')}`)
+    return { said: mood, shapes: MOODS[mood as MoodName] as Record<string, number> }
+  }),
+  ...values.shape
+    .filter((shape) => shape || !values.mood.length)
+    .map((shape) => ({ said: shape || 'at rest', shapes: shapesOf(shape) })),
+]
+const several = (list: unknown[]) => list.length > 1
+const orders = values.order.map((text) => parse(text.trim().startsWith('{') ? text : `{${text}}`))
+const seconds = values.at.split(',').map(Number)
+const still: Take[] = people.flatMap((person, i) =>
+  values.pose.flatMap((pose) =>
+    faces.flatMap((face) =>
+      values.shading.map((shading) => {
+        const given = positionals[i]!.trim()
+        const said = [
+          ...(people.length > 1 || !(several(values.pose) || several(faces) || several(values.shading))
+            ? [person.name ?? (given.startsWith('{') ? given : given.split('/').pop())]
+            : []),
+          ...(several(values.pose) ? [pose] : []),
+          ...(several(faces) ? [face.said] : []),
+          ...(several(values.shading) ? [shading] : []),
+        ]
+        return { person, pose, shapes: face.shapes, flat: shading === 'flat', label: said.join(' · ') }
+      }),
+    ),
+  ),
+)
+/** With orders: every person at every second asked for. */
+const moving: Take[] = people.flatMap((person, i) =>
+  seconds.map((at) => {
+    const given = positionals[i]!.trim()
+    const who = people.length > 1 ? `${person.name ?? (given.startsWith('{') ? given : given.split('/').pop())} · ` : ''
+    const face = faces[0]!
+    return {
+      person,
+      pose: 'stand',
+      shapes: face.shapes,
+      flat: values.shading[0] === 'flat',
+      label: `${who}${at} s`,
+      orders,
+      at,
+    }
+  }),
+)
+const takes = orders.length ? moving : still
+const job: Job = {
+  takes,
+  views: values.view.split(',').map((view) => view.trim()),
+  width: Number(values.width),
+  height: Number(values.height),
+  background: values.background,
+  labels: values.label,
+  // Several people who move: a row for each, their seconds side by side.
+  across: values.across || (orders.length > 0 && people.length > 1),
+  ...(orders.length > 0 && { wrap: seconds.length }),
+}
+
+/** The newest headless shell that playwright has put on this computer. */
+function browserPath(): string | undefined {
+  const folder = join(process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(homedir(), '.cache/ms-playwright'))
+  if (!existsSync(folder)) return undefined
+  const shells = readdirSync(folder)
+    .filter((name) => name.startsWith('chromium_headless_shell-'))
+    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))
+  for (const shell of shells) {
+    for (const inner of readdirSync(join(folder, shell))) {
+      const file = join(folder, shell, inner, 'chrome-headless-shell')
+      if (existsSync(file)) return file
+    }
+  }
+  return undefined
+}
+
+const built = await Bun.build({ entrypoints: [join(root, 'scripts/shot-page.ts')], target: 'browser', minify: false })
+if (!built.success) {
+  console.error(built.logs.join('\n'))
+  process.exit(1)
+}
+const script = await built.outputs[0]!.text()
+const server = Bun.serve({
+  port: 0,
+  fetch(request) {
+    const { pathname } = new URL(request.url)
+    if (pathname === '/body.bin') return new Response(Bun.file(join(root, 'data/body.bin')))
+    if (pathname === '/page.js') return new Response(script, { headers: { 'content-type': 'text/javascript' } })
+    return new Response('<!doctype html><body style="margin:0"><script type="module" src="/page.js"></script>', {
+      headers: { 'content-type': 'text/html' },
+    })
+  },
+})
+const clock = performance.now()
+const lap = (what: string) =>
+  process.env.SHOT_TIMES && console.log(what, ((performance.now() - clock) / 1000).toFixed(1), 's')
+const executablePath = browserPath()
+const browser = await chromium.launch({
+  headless: true,
+  ...(executablePath && { executablePath }),
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'],
+})
+try {
+  lap('browser')
+  const page = await browser.newPage()
+  const problems: string[] = []
+  page.on('console', (message) =>
+    message.type() === 'error' ? problems.push(message.text()) : console.log(message.text()),
+  )
+  page.on('pageerror', (error) => problems.push(String(error)))
+  await page.goto(`http://localhost:${server.port}/`)
+  await page.waitForFunction('typeof window.draw === "function"', undefined, { timeout: 30_000 }).catch(() => {
+    throw new Error(`The page did not start: ${problems.join('; ') || 'no message'}`)
+  })
+  lap('page')
+  const picture = (await page.evaluate(
+    (given) => (window as unknown as { draw(job: unknown): Promise<string> }).draw(given),
+    job,
+  )) as string
+  lap('drawn')
+  writeFileSync(values.out, Buffer.from(picture.split(',')[1]!, 'base64'))
+  console.log(resolve(values.out))
+} finally {
+  await browser.close()
+  server.stop(true)
+}

@@ -1,0 +1,157 @@
+import { type Body, limbsOf } from './body.js'
+import { type Cloth, clip, clothOf, valueAt } from './cloth.js'
+import { type Fields, fieldsOf } from './field.js'
+import { hangFrom } from './hang.js'
+import type { Cut } from './piece.js'
+import { addPoint, borderOf, chainsOf, type Sheet, sheetOf, weightsBetween } from './sheet.js'
+
+/** The most that smoothing lifts cloth over where it would lie: what it spans between two hills of the body. */
+const BRIDGE = 0.06
+/** Metres that cloth lies over the garment under it, at least. */
+export const OVER = 0.003
+/** The least that a turned-in edge stays over the skin. */
+const OVER_SKIN = 0.0008
+
+/** A piece as a mesh, and the skin vertices that lie deep under it (1) when it hides what it covers. */
+export interface Built {
+  sheet: Sheet
+  deep?: Uint8Array
+  /** How far over the skin it lies at each skin vertex, in metres: for what sits on it. */
+  reach: Float32Array
+}
+
+const clamp = (x: number) => Math.min(1, Math.max(0, x))
+
+/** How far over the skin the cloth lies at each skin vertex that has a part in it: metres along the smoothed normal. */
+function reachOf(body: Body, piece: Cut, involved: Uint8Array, under: Float32Array): Float32Array {
+  const { facts, count, near, normals } = body
+  const least = new Float32Array(count)
+  for (let v = 0; v < count; v++) if (involved[v]) least[v] = piece.out
+  for (const ease of piece.ease ?? []) {
+    const limbs = limbsOf(ease.in)
+    const span = ease.in.along ?? ease.in.level
+    if (!span) continue
+    const of = ease.in.along ? facts.along : body.level
+    for (let v = 0; v < count; v++) {
+      if (!involved[v] || !limbs.includes(facts.limb[v]!)) continue
+      least[v]! += ease.out * clamp((of[v]! - span[0]) / (span[1] - span[0]))
+    }
+  }
+  const mine: number[] = []
+  for (let v = 0; v < count; v++) {
+    if (!involved[v]) continue
+    mine.push(v)
+    least[v] = Math.max(least[v]!, under[v]! + OVER)
+  }
+  const { positions } = facts
+  let reach = Float32Array.from(least)
+  let next = Float32Array.from(least)
+  const lies = new Float32Array(count * 3)
+  for (let pass = 0; pass < (piece.smooth ?? 0); pass++) {
+    for (const v of mine) {
+      for (let a = 0; a < 3; a++) lies[v * 3 + a] = positions[v * 3 + a]! + reach[v]! * normals[v * 3 + a]!
+    }
+    for (const v of mine) {
+      let x = 0
+      let y = 0
+      let z = 0
+      let many = 0
+      for (let i = near.start[v]!; i < near.start[v + 1]!; i++) {
+        const w = near.list[i]!
+        if (!involved[w]) continue
+        x += lies[w * 3]!
+        y += lies[w * 3 + 1]!
+        z += lies[w * 3 + 2]!
+        many++
+      }
+      if (!many) continue
+      // Half way to the middle of its neighbours, but only as far as that is along its own normal and outwards.
+      const along =
+        (x / many - positions[v * 3]!) * normals[v * 3]! +
+        (y / many - positions[v * 3 + 1]!) * normals[v * 3 + 1]! +
+        (z / many - positions[v * 3 + 2]!) * normals[v * 3 + 2]!
+      next[v] = Math.min(least[v]! + BRIDGE, Math.max(least[v]!, (reach[v]! + along) / 2))
+    }
+    ;[reach, next] = [next, reach]
+  }
+  return reach
+}
+
+/** The skin triangles with a corner inside, cut at every bound. */
+function cutOut(body: Body, fields: Fields): Cloth {
+  const { index } = body.facts
+  const triangles: number[] = []
+  for (let t = 0; t < index.length / 3; t++) {
+    if (fields.inside[index[t * 3]!] || fields.inside[index[t * 3 + 1]!] || fields.inside[index[t * 3 + 2]!]) {
+      triangles.push(t)
+    }
+  }
+  let cloth = clip(clothOf(index, triangles), fields.member)
+  for (const bound of fields.bounds) cloth = clip(cloth, bound)
+  return cloth
+}
+
+/** Vertices that are inside with all their neighbours: what lies a ring of triangles or more from the border. */
+function deepOf(body: Body, inside: Uint8Array): Uint8Array {
+  const { near } = body
+  return Uint8Array.from(inside, (is, v) => {
+    if (!is) return 0
+    for (let i = near.start[v]!; i < near.start[v + 1]!; i++) if (!inside[near.list[i]!]) return 0
+    return 1
+  })
+}
+
+/**
+ * A cut piece as a mesh: the skin inside its bounds, pushed out by `out` (and over what lies `under` it at each skin
+ * vertex, in metres) and smoothed, its edges turned in, and free cloth below its hem.
+ */
+export function cutSheet(body: Body, piece: Cut, under: Float32Array): Built {
+  const { facts, normals } = body
+  const fields = fieldsOf(body, piece.from, piece.neck)
+  const cloth = cutOut(body, fields)
+  const involved = new Uint8Array(body.count)
+  for (const v of cloth.skin) involved[v] = 1
+  const reach = reachOf(body, piece, involved, under)
+
+  const sheet = sheetOf(piece.material)
+  /** A vertex of the cloth as a point `inwards` metres under where the cloth lies. */
+  const pointOf = (vertex: number, inwards = 0) => {
+    const skin = cloth.skin.slice(vertex * 3, vertex * 3 + 3)
+    const share = cloth.share.slice(vertex * 3, vertex * 3 + 3)
+    const position: [number, number, number] = [0, 0, 0]
+    skin.forEach((v, k) => {
+      const over = Math.max(Math.min(reach[v]!, OVER_SKIN), reach[v]! - inwards)
+      for (let a = 0; a < 3; a++) position[a]! += share[k]! * (facts.positions[v * 3 + a]! + over * normals[v * 3 + a]!)
+    })
+    return { position, skin, share, ...weightsBetween(facts, skin, share) }
+  }
+  const count = cloth.skin.length / 3
+  for (let v = 0; v < count; v++) addPoint(sheet, pointOf(v), piece.color)
+  sheet.index.push(...cloth.index)
+  sheet.source.push(...cloth.source)
+
+  const hem = piece.hang?.length && fields.hem >= 0 ? fields.bounds[fields.hem]! : undefined
+  const onHem = (v: number) => hem !== undefined && Math.abs(valueAt(cloth, hem, v)) < 1e-5
+  const border = borderOf(cloth.index)
+  const free = border.filter(([a, b]) => onHem(a) && onHem(b))
+  const turned = border.filter(([a, b]) => !(onHem(a) && onHem(b)))
+  if (piece.rim) {
+    const inner = new Map<number, number>()
+    const innerOf = (v: number) => {
+      if (!inner.has(v)) inner.set(v, addPoint(sheet, pointOf(v, piece.rim), piece.color))
+      return inner.get(v)!
+    }
+    // An edge's rim goes where its triangle goes: under another garment both are left out.
+    for (const [a, b, triangle] of turned) {
+      sheet.index.push(b, a, innerOf(a), b, innerOf(a), innerOf(b))
+      sheet.source.push(cloth.source[triangle]!, cloth.source[triangle]!)
+    }
+  }
+  if (piece.hang?.length && free.length) hangFrom(body, sheet, chainsOf(free), piece.hang, under, piece.color)
+
+  const covered =
+    piece.covers === 'all'
+      ? fields.inside
+      : piece.covers && fieldsOf(body, piece.covers).inside.map((is, v) => is & fields.inside[v]!)
+  return covered ? { sheet, reach, deep: deepOf(body, covered) } : { sheet, reach }
+}

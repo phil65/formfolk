@@ -1,0 +1,16 @@
+# Carla: a tall, dark-skinned woman who walks proudly, hair in a bun, a white shirt in a long skirt, high boots.
+name: Carla
+body: { build: woman, height: 1.8, waist: 0.7, hip: 1.02, inseam: 0.87 }
+face:
+  shape: { length: 0.6 }
+  jaw: { chin: 0.5, width: -0.4 }
+  cheeks: { width: 1 }
+  mouth: { full: 1.4, color: "#7a3b35" }
+  eyes: { color: "#3b2a1e", apart: 0.3 }
+skin: { color: "#7a4f38", blush: 0.2 }
+hair: { style: bun, volume: 0.6, color: "#17120f" }
+wear:
+  - { kind: shirt, sleeves: 0.6, neck: collar, fit: 0.2, color: "#f4f2ec" }
+  - { kind: skirt, length: 0.85, flare: 0.3, color: "#7a2e35" }
+  - { kind: boots, shaft: 0.8, color: "#1c1c1c", soleHeight: 0.04 }
+manner: proud

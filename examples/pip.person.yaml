@@ -1,0 +1,15 @@
+# Pip: a cartoon hero with a big head, very large eyes and red curls, in a blue roll-neck sweater.
+name: Pip
+body: { height: 1.5, waist: 0.66 }
+style: { head: 1.45, eyes: 1.6, hands: 1.2, feet: 1.25, plain: 0.6 }
+face:
+  eyes: { apart: 0.4, color: "#4f8a4b" }
+  nose: { length: -1.2, width: -0.6 }
+  mouth: { width: 0.8 }
+skin: { color: "#f0c4a0", blush: 0.7 }
+hair: { style: curls, volume: 0.9, color: "#b5562a" }
+wear:
+  - { kind: sweater, neck: roll, color: "#3b6ea5" }
+  - { kind: trousers, length: 0.6, color: "#77783c" }
+  - { kind: shoes, color: "#c0392b", soleHeight: 0.04 }
+manner: lively

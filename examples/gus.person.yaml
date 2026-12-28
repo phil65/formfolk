@@ -1,0 +1,17 @@
+# Gus: a stocky cartoon man, bald, with a plain round face, big hands and feet, in an orange jacket.
+name: Gus
+body: { build: man, height: 1.66, waist: 1.08, chest: 1.1, neck: 0.44 }
+style: { head: 1.25, eyes: 1.2, hands: 1.4, feet: 1.4, plain: 0.85 }
+face:
+  shape: { width: 1.5 }
+  cheeks: { full: 1.6 }
+  nose: { width: 1.4, depth: 0.8 }
+  brows: { thick: 1.8, color: "#3a2c25" }
+skin: { color: "#b97a56" }
+hair: { style: bald }
+wear:
+  - { kind: shirt, sleeves: 1, color: "#efe6d0" }
+  - { kind: jacket, color: "#e08a2c", fit: 0.5 }
+  - { kind: trousers, color: "#4a6584", fit: 0.6 }
+  - { kind: boots, color: "#3a2c25", shaft: 0.3, soleHeight: 0.035 }
+manner: proud

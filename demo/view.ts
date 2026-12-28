@@ -1,0 +1,522 @@
+import {
+  Box3,
+  Color,
+  DirectionalLight,
+  GridHelper,
+  HemisphereLight,
+  Mesh,
+  PCFShadowMap,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Scene,
+  ShadowMaterial,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import {
+  type Actor,
+  createActor,
+  FEELING_NAMES,
+  GESTURE_NAMES,
+  type Order,
+  ordersGuide,
+  tell,
+  type Where,
+} from '../src/act/index.js'
+import {
+  buildFigure,
+  describeFigure,
+  type Figure,
+  grownOf,
+  judge,
+  type Person,
+  type Pose,
+  posed,
+  POSES,
+  type Problem,
+  readModel,
+  type Vec3,
+} from '../src/index.js'
+import { type FigureObject, figureObject } from '../src/three/index.js'
+
+/** What the page's controls show of the person: what they do that stays. */
+export interface Doing {
+  pose: string
+  feeling: string
+  looks: string
+  sitting: boolean
+  paused: boolean
+}
+
+/** The person in 3D, as the page uses it. */
+export interface View {
+  views: readonly string[]
+  poses: readonly string[]
+  feelings: readonly string[]
+  /** What they can look at on the page. */
+  looks: readonly string[]
+  /** What the buttons let them do. */
+  acts: readonly string[]
+  /** How orders are written, for an agent. */
+  guide: string
+  /** What the body model says about a text without errors: measures no body has. */
+  judge(person: Person): Problem[]
+  /** Grows the person and shows them; answers what grew, as text. */
+  show(person: Person): string
+  /** What the body ended up with for a field that the text leaves out. */
+  grown(path: readonly (string | number)[]): number | undefined
+  /** Moves the camera. */
+  look(view: string): void
+  /** A PNG data URL of a view, now or at a second of the person's clock, without moving the camera on the page. */
+  picture(view: string, at?: number): Promise<string>
+  /** The second of the person's clock. */
+  now(): number
+  /** Gives orders (docs/internals.md, "Acting") at the clock's second; answers what they will do and until when. */
+  tell(orders: readonly unknown[]): string
+  /** One of `acts`, as a button does it. */
+  act(name: string): string
+  doing(): Doing
+  /** Called when what `doing` answers has changed. */
+  changed?: () => void
+  pause(on: boolean): void
+  flat(on: boolean): void
+  turn(on: boolean): void
+}
+
+type Frame = 'body' | 'bust' | 'face'
+
+/** From where a view looks: degrees around the person (0 the front, 90 their left) and upwards, and what it frames. */
+const VIEWS: Record<string, { turn: number; up: number; frame: Frame }> = {
+  front: { turn: 0, up: 4, frame: 'body' },
+  'three-quarter': { turn: 35, up: 6, frame: 'body' },
+  side: { turn: 90, up: 4, frame: 'body' },
+  back: { turn: 180, up: 4, frame: 'body' },
+  bust: { turn: 15, up: 0, frame: 'bust' },
+  face: { turn: 0, up: 0, frame: 'face' },
+  'face-side': { turn: 90, up: 0, frame: 'face' },
+}
+
+const BUST = ['head', 'neck', 'spine_3', 'left_shoulder', 'right_shoulder']
+const POSE_NAMES = ['stand', ...Object.keys(POSES).filter((name) => name !== 'stand')]
+const FEELINGS = ['calm', ...FEELING_NAMES]
+const LOOKS = ['nothing', 'the camera', 'the pointer']
+const ACTS = ['walk', 'circle', 'run', 'turn', 'sit', ...GESTURE_NAMES, 'point', 'say']
+const GUIDE = `${ordersGuide()}
+On this page also: { look: "camera" } and { look: "pointer" }. Seconds are those of the page's clock, which runs on.`
+const SAID = ['Good morning! How are you today?', 'Hello there, nice to see you.', 'Well, I am not so sure about that.']
+/** Pixels of a picture for the agent, each way. */
+const PICTURE = 768
+
+/** The box around the skin of the whole body, or of what hangs on the head or the shoulders. */
+function boxOf(figure: Figure, pose: Pose, frame: Frame): Box3 {
+  const skin = figure.parts[0]!
+  const { joints, skinning } = figure.skeleton
+  const at = posed(figure, skin, pose)
+  const box = new Box3()
+  const point = new Vector3()
+  for (let v = 0; v < at.length / 3; v++) {
+    const name = joints[skinning[skin.joints[v * 4]!]!.follows]!.name
+    if (frame === 'face' && name !== 'head') continue
+    if (frame === 'bust' && !BUST.includes(name)) continue
+    box.expandByPoint(point.set(at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!))
+  }
+  return box
+}
+
+/** The view on a canvas. Nothing where the page has no body model or the browser no WebGL. */
+export async function createView(canvas: HTMLCanvasElement): Promise<View | undefined> {
+  const answer = await fetch('body.bin')
+  if (!answer.ok) return undefined
+  const model = await readModel(new Uint8Array(await answer.arrayBuffer()))
+  const judged = judge(model)
+
+  let renderer: WebGLRenderer
+  try {
+    renderer = new WebGLRenderer({ canvas, antialias: true })
+  } catch {
+    return undefined
+  }
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = PCFShadowMap
+
+  const scene = new Scene()
+  const host = canvas.parentElement!
+  const paint = () => {
+    scene.background = new Color(getComputedStyle(host).backgroundColor)
+    dirty = true
+  }
+  scene.add(new HemisphereLight(0xffffff, 0xb5aea6, 1.55))
+  const fill = new DirectionalLight(0xe8f0ff, 0.7)
+  const key = new DirectionalLight(0xfff1e2, 1.9)
+  key.castShadow = true
+  key.shadow.mapSize.set(2048, 2048)
+  key.shadow.bias = -0.0012
+  key.shadow.normalBias = 0.03
+  key.shadow.radius = 5
+  Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 2.4, bottom: -0.4, near: 0.5, far: 12 })
+  scene.add(fill, fill.target, key, key.target)
+  const floor = new Mesh(new PlaneGeometry(40, 40), new ShadowMaterial({ opacity: 0.22 }))
+  floor.rotation.x = -Math.PI / 2
+  floor.receiveShadow = true
+  scene.add(floor)
+
+  const camera = new PerspectiveCamera(24, 1, 0.05, 60)
+  const controls = new OrbitControls(camera, canvas)
+  controls.enableDamping = true
+  controls.minDistance = 0.3
+  controls.maxDistance = 20
+  controls.autoRotateSpeed = 3
+
+  const grid = new GridHelper(40, 80, 0x8c8880, 0x8c8880)
+  grid.position.y = 0.002
+  Object.assign(grid.material, { transparent: true, opacity: 0.22 })
+  scene.add(grid)
+
+  let dirty = true
+  let figure: Figure | undefined
+  let thing: FigureObject | undefined
+  let actor: Actor | undefined
+  let pose: Pose | undefined
+  let grew: ReturnType<typeof grownOf> | undefined
+  let faceted = false
+  let viewName = 'front'
+  /** Whether the camera is still where a view put it: then it follows a person who grows. */
+  let framed = true
+  /** The person's clock in seconds, and when the browser last drew. */
+  let clock = 0
+  let drawn = performance.now()
+  /** Where the person stood when the camera last followed them. */
+  let stood: Vec3 = [0, 0, 0]
+  let sayings = 0
+  /** Every order so far with its second: an actor is nothing but its orders, so a new body can take them all again. */
+  const told: [given: unknown, at: number][] = []
+  const doing: Doing = { pose: 'stand', feeling: 'calm', looks: 'nothing', sitting: false, paused: false }
+  const pointer = new Vector3(0, 1.5, 3)
+  const targets: Record<string, Exclude<Where, Vec3>> = {
+    camera: () => [camera.position.x, camera.position.y, camera.position.z],
+    pointer: () => [pointer.x, pointer.y, pointer.z],
+  }
+
+  /** The lamps stand to the upper left of whoever looks, so every side of the person is lit alike. */
+  function lamps(from: Vector3, centre: Vector3): void {
+    const turn = Math.atan2(from.x - centre.x, from.z - centre.z)
+    const side = new Vector3(Math.cos(turn), 0, -Math.sin(turn))
+    key.position
+      .copy(centre)
+      .addScaledVector(side, -2)
+      .add(new Vector3(2.6 * Math.sin(turn), 3.2, 2.6 * Math.cos(turn)))
+    key.target.position.copy(centre)
+    fill.position
+      .copy(centre)
+      .addScaledVector(side, 3)
+      .add(new Vector3(2 * Math.sin(turn), 0.6, 2 * Math.cos(turn)))
+    fill.target.position.copy(centre)
+    key.target.updateMatrixWorld()
+    fill.target.updateMatrixWorld()
+  }
+
+  /**
+   * Where a camera of this shape stands for a view, and what it looks at. Views are the person's own sides:
+   * "front" is before their chest wherever they have turned to. `room` is the share of the height that is free.
+   */
+  function standpoint(
+    name: string,
+    aspect: number,
+    at = clock,
+    room = 1,
+  ): { from: Vector3; centre: Vector3 } | undefined {
+    const view = VIEWS[name]
+    if (!view || !figure || !pose || !actor) return undefined
+    const box = boxOf(figure, pose, view.frame)
+    const centre = box.getCenter(new Vector3())
+    const size = box.getSize(new Vector3())
+    const tall = (Math.max(size.y, Math.max(size.x, size.z) / aspect) * (view.frame === 'body' ? 1.18 : 1.35)) / room
+    const distance = tall / 2 / Math.tan((camera.fov * Math.PI) / 360)
+    const turn = ((view.turn + actor.placeAt(at).facing) * Math.PI) / 180
+    const up = (view.up * Math.PI) / 180
+    const from = new Vector3(
+      centre.x + distance * Math.sin(turn) * Math.cos(up),
+      centre.y + distance * Math.sin(up),
+      centre.z + distance * Math.cos(turn) * Math.cos(up),
+    )
+    return { from, centre }
+  }
+
+  /** The part of the canvas that the sliders leave free, as a share of its width. */
+  const free = () => 1 - (document.getElementById('sliders')?.offsetWidth ?? 0) / Math.max(canvas.clientWidth, 1)
+  /** The part of its height that the bar at the bottom leaves free. */
+  const above = () =>
+    1 - (document.querySelector<HTMLElement>('.bar.bottom')?.offsetHeight ?? 0) / Math.max(canvas.clientHeight, 1)
+
+  function look(name: string): void {
+    const to = standpoint(name, (camera.aspect * free()) / above(), clock, above())
+    if (!to) return
+    viewName = name
+    camera.position.copy(to.from)
+    controls.target.copy(to.centre)
+    controls.update()
+    framed = true
+    dirty = true
+  }
+
+  function fit(): void {
+    const { clientWidth: width, clientHeight: height } = canvas
+    if (!width || !height) return
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    renderer.setSize(width, height, false)
+    camera.aspect = width / height
+    // The person stands in the middle of what the sliders leave free, not behind them.
+    const covered = width * (1 - free())
+    const below = height * (1 - above())
+    if (covered || below) camera.setViewOffset(width, height, covered / 2, below / 2, width, height)
+    else camera.clearViewOffset()
+    camera.updateProjectionMatrix()
+    if (framed) look(viewName)
+    dirty = true
+  }
+
+  /** One order at a second, with what only the page knows: the camera and the pointer as things to look at. */
+  function order(given: unknown, at: number): string {
+    if (!actor) return 'There is nobody yet.'
+    const name = given && typeof given === 'object' ? Object.keys(given)[0] : undefined
+    const fields = name ? (given as Record<string, unknown>)[name] : undefined
+    const inner =
+      fields && typeof fields === 'object' && !Array.isArray(fields) ? (fields as Record<string, unknown>) : {}
+    const said = typeof fields === 'string' ? fields : inner.name
+    if (name === 'look') {
+      const to = typeof fields === 'string' ? fields : inner.to
+      if (typeof to === 'string') {
+        const where = targets[to.replace(/^the /, '')]
+        if (!where)
+          throw new Error(
+            `look: there is no "${to}" to look at here, only "camera" and "pointer"; or write a place [x, y, z]`,
+          )
+        actor.look(where, { at: typeof inner.at === 'number' ? inner.at : at })
+        doing.looks = `the ${to.replace(/^the /, '')}`
+        return `They look at the ${to.replace(/^the /, '')} from now on.`
+      }
+    }
+    // On the page one feeling and one pose at a time: the one before fades when the new one comes. Only for an order
+    // that will be taken: a wrong name must not end what they do now.
+    const from = typeof inner.at === 'number' ? inner.at : at
+    const feels = name === 'feel' && typeof said === 'string' && (FEELING_NAMES as readonly string[]).includes(said)
+    if (feels && said !== 'calm' && inner.until === undefined) actor.calm({ at: from })
+    if (name === 'pose' && typeof said === 'string' && (said === 'stand' || said in POSES)) {
+      actor.pose(null, { at: from })
+    }
+    const answer = tell(actor, (name === 'pose' && said === 'stand' ? { pose: 'none' } : given) as Order, at)
+    if (name === 'look') doing.looks = fields === null || inner.to === null ? 'nothing' : 'a place'
+    if (name === 'feel' && typeof said === 'string' && inner.until === undefined) doing.feeling = said
+    if (name === 'pose' && typeof said === 'string' && inner.until === undefined)
+      doing.pose = said === 'none' ? 'stand' : said
+    if (name === 'sit') doing.sitting = inner.until === undefined
+    if (name === 'stand') doing.sitting = false
+    return answer.text
+  }
+
+  /** Somebody new takes every order again: they go on with what the one before was doing, on their own legs. */
+  function recast(): void {
+    if (!figure) return
+    actor = createActor(figure)
+    Object.assign(doing, { pose: 'stand', feeling: 'calm', looks: 'nothing', sitting: false })
+    for (const [given, at] of told) {
+      try {
+        order(given, at)
+      } catch {
+        // What does not fit the new body is dropped.
+      }
+    }
+  }
+
+  function repose(): void {
+    if (!actor || !thing) return
+    pose = actor.poseAt(clock)
+    thing.applyPose(pose)
+    dirty = true
+  }
+
+  function regrow(): void {
+    if (!figure) return
+    if (thing) {
+      scene.remove(thing.object)
+      thing.dispose()
+    }
+    thing = figureObject(figure, { shading: faceted ? 'flat' : 'smooth' })
+    thing.object.traverse((child) => {
+      child.castShadow = true
+    })
+    scene.add(thing.object)
+    repose()
+  }
+
+  function draw(): void {
+    lamps(camera.position, controls.target)
+    renderer.render(scene, camera)
+    dirty = false
+  }
+
+  controls.addEventListener('change', () => {
+    dirty = true
+  })
+  controls.addEventListener('start', () => {
+    framed = false
+  })
+  new ResizeObserver(fit).observe(canvas)
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paint)
+  paint()
+  fit()
+  canvas.addEventListener('pointermove', (event) => {
+    // The pointer as a place: on the ray from the camera, as far away as the person.
+    const box = canvas.getBoundingClientRect()
+    const ray = new Vector3(
+      ((event.clientX - box.left) / box.width) * 2 - 1,
+      1 - ((event.clientY - box.top) / box.height) * 2,
+      0.5,
+    )
+      .unproject(camera)
+      .sub(camera.position)
+      .normalize()
+    pointer.copy(camera.position).addScaledVector(ray, camera.position.distanceTo(controls.target))
+  })
+  const tick = () => {
+    requestAnimationFrame(tick)
+    const time = performance.now()
+    // A tab that was away does not jump: at most a quarter of a second a frame.
+    if (!doing.paused) clock += Math.min(0.25, (time - drawn) / 1000)
+    drawn = time
+    if (actor && thing && !doing.paused) {
+      repose()
+      // The camera goes with the person, wherever it was turned to.
+      const here = actor.placeAt(clock).at
+      const step = new Vector3(here[0] - stood[0], here[1] - stood[1], here[2] - stood[2])
+      camera.position.add(step)
+      controls.target.add(step)
+      stood = here
+    }
+    controls.update()
+    if (dirty) draw()
+  }
+  tick()
+
+  const view: View = {
+    views: Object.keys(VIEWS),
+    poses: POSE_NAMES,
+    feelings: FEELINGS,
+    looks: LOOKS,
+    acts: ACTS,
+    guide: GUIDE,
+    judge: judged,
+    show(person) {
+      figure = buildFigure(person, model)
+      grew = grownOf(model, person)
+      recast()
+      regrow()
+      if (framed) look(viewName)
+      return describeFigure(figure)
+    },
+    grown(path) {
+      const [group, name] = path
+      if (!grew || typeof name !== 'string') return undefined
+      if (group === 'body') return (grew.body as Record<string, number>)[name]
+      if (group === 'face') return (grew.face as Record<string, number>)[name]
+      return undefined
+    },
+    look,
+    async picture(name, at) {
+      if (!actor || !thing) throw new Error('there is nobody to take a picture of yet')
+      if (!(name in VIEWS)) throw new Error(`there is no view "${name}". There are: ${Object.keys(VIEWS).join(', ')}`)
+      const now = pose
+      const size = renderer.getSize(new Vector2())
+      const ratio = renderer.getPixelRatio()
+      try {
+        // At another second: as they will be then, and back.
+        if (at !== undefined) {
+          pose = actor.poseAt(at)
+          thing.applyPose(pose)
+        }
+        const shot = new PerspectiveCamera(camera.fov, 1, camera.near, camera.far)
+        const to = standpoint(name, 1, at ?? clock)
+        if (!to) throw new Error('there is nobody to take a picture of yet')
+        shot.position.copy(to.from)
+        shot.lookAt(to.centre)
+        renderer.setPixelRatio(1)
+        renderer.setSize(PICTURE, PICTURE, false)
+        lamps(shot.position, to.centre)
+        renderer.render(scene, shot)
+        // Read before the browser shows the canvas again.
+        return canvas.toDataURL('image/png')
+      } finally {
+        // Whatever happened, the page's own picture is drawn back.
+        renderer.setPixelRatio(ratio)
+        renderer.setSize(size.x, size.y, false)
+        if (at !== undefined && now) {
+          pose = now
+          thing.applyPose(pose)
+        }
+        draw()
+      }
+    },
+    now: () => clock,
+    tell(orders) {
+      const answers = orders.map((given) => {
+        try {
+          const answer = order(given, clock)
+          told.push([given, clock])
+          return answer
+        } catch (error) {
+          return `Not done: ${error instanceof Error ? error.message : String(error)}`
+        }
+      })
+      view.changed?.()
+      return [...answers, `It is ${clock.toFixed(1)} s on the page's clock.`].join('\n')
+    },
+    act(name) {
+      if (!actor) return 'There is nobody yet.'
+      const orders: unknown[] = []
+      const legs = ['walk', 'circle', 'run', 'turn'].includes(name)
+      if (doing.sitting && (legs || name === 'sit')) orders.push({ stand: {} })
+      // Where they will be when all they were told is done, and where they will face.
+      const { at: here, facing } = actor.placeAt(Number.MAX_VALUE)
+      const turned = (degrees: number, metres: number): Vec3 => {
+        const angle = ((facing + degrees) * Math.PI) / 180
+        return [here[0] + Math.sin(angle) * metres, 0, here[2] + Math.cos(angle) * metres]
+      }
+      if (name === 'walk' || name === 'run') {
+        orders.push(
+          { go: { to: turned(0, name === 'run' ? 6 : 3), gait: name } },
+          { go: { to: here, gait: name, facing } },
+        )
+      } else if (name === 'circle') {
+        // Round to their left, a circle of 1.2 m.
+        const centre = turned(90, 1.2)
+        const round = (degrees: number): Vec3 => {
+          const angle = ((facing - 90 + degrees) * Math.PI) / 180
+          return [centre[0] + Math.sin(angle) * 1.2, 0, centre[2] + Math.cos(angle) * 1.2]
+        }
+        orders.push({ go: { to: here, via: [round(90), round(180), round(270)], facing } })
+      } else if (name === 'turn') orders.push({ turn: facing + 90 })
+      else if (name === 'sit') {
+        if (!doing.sitting) orders.push({ sit: {} })
+      } else if (name === 'point') orders.push({ point: [camera.position.x, camera.position.y, camera.position.z] })
+      else if (name === 'say') orders.push({ say: SAID[sayings++ % SAID.length] })
+      else orders.push({ gesture: { name, until: name === 'wave' || name === 'clap' ? clock + 3.2 : undefined } })
+      return view.tell(orders)
+    },
+    doing: () => ({ ...doing }),
+    pause(on) {
+      doing.paused = on
+      view.changed?.()
+    },
+    flat(on) {
+      faceted = on
+      regrow()
+    },
+    turn(on) {
+      controls.autoRotate = on
+      if (on) framed = false
+    },
+  }
+  return view
+}

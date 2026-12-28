@@ -1,0 +1,276 @@
+import { SHAPES } from '../model/names.js'
+import { about, between, cross, IDENTITY, inverse, matrixOf, multiply, sub, times, turned, unit } from './math.js'
+import type { Figure, JointName, Part, Pose, Quat, Skeleton, Vec3 } from './types.js'
+
+/** The A-pose the figure was grown in: nothing is turned, the face is at rest. */
+export function restPose(figure: Figure): Pose {
+  const turns = new Float32Array(figure.skeleton.joints.length * 4)
+  for (let j = 0; j < figure.skeleton.joints.length; j++) turns[j * 4 + 3] = 1
+  return { root: figure.skeleton.joints[0]!.rest, turns, shapes: new Float32Array(SHAPES.length) }
+}
+
+const jointIndex = (skeleton: Skeleton, name: JointName): number => {
+  const at = skeleton.joints.findIndex((joint) => joint.name === name)
+  if (at < 0) throw new Error(`The figure has no joint "${name}".`)
+  return at
+}
+
+/** How one joint is turned in a pose. */
+export function turnOf(pose: Pose, joint: number): Quat {
+  return [pose.turns[joint * 4]!, pose.turns[joint * 4 + 1]!, pose.turns[joint * 4 + 2]!, pose.turns[joint * 4 + 3]!]
+}
+
+/** Turns one joint, in model axes under its parent: after what it was turned by before. */
+export function turn(figure: Figure, pose: Pose, name: JointName, by: Quat): void {
+  const joint = jointIndex(figure.skeleton, name)
+  pose.turns.set(times(by, turnOf(pose, joint)), joint * 4)
+}
+
+/** Where each joint is and how it is turned in the world: nine numbers a joint, row by row. */
+export interface Placed {
+  /** x, y, z of the 64 joints. */
+  places: Float32Array
+  /** How each of the 64 joints is turned (W in design §4). */
+  turns: Float32Array
+  /** How each of the 88 skinning joints is turned (D in design §4). */
+  skin: Float32Array
+}
+
+/** A pose worked out: design §4, checked against GNM's own code. */
+export function placed(skeleton: Skeleton, pose: Pose): Placed {
+  const { joints, skinning } = skeleton
+  const places = new Float32Array(joints.length * 3)
+  const turns = new Float32Array(joints.length * 9)
+  const local = new Float32Array(9)
+  joints.forEach(({ parent, rest }, j) => {
+    matrixOf(pose.turns, j * 4, local, 0)
+    if (parent < 0) {
+      turns.set(local, 0)
+      places.set(pose.root, 0)
+      return
+    }
+    multiply(turns, parent * 9, local, 0, turns, j * 9)
+    const from = joints[parent]!.rest
+    const d = sub(rest, from)
+    for (let r = 0; r < 3; r++) {
+      const w = parent * 9 + r * 3
+      places[j * 3 + r] = places[parent * 3 + r]! + turns[w]! * d[0] + turns[w + 1]! * d[1] + turns[w + 2]! * d[2]
+    }
+  })
+  const skin = new Float32Array(skinning.length * 9)
+  const twist = new Float32Array(9)
+  skinning.forEach(({ follows, driver, fraction }, d) => {
+    if (driver < 0) {
+      skin.set(turns.subarray(follows * 9, follows * 9 + 9), d * 9)
+      return
+    }
+    const axis = joints[follows]!.axis
+    let q = turnOf(pose, driver)
+    if (q[3] < 0) q = [-q[0], -q[1], -q[2], -q[3]]
+    const angle = 2 * Math.atan2(q[0] * axis[0] + q[1] * axis[1] + q[2] * axis[2], q[3])
+    const share = driver === follows ? fraction - 1 : fraction
+    matrixOf(about(axis, (share * angle * 180) / Math.PI), 0, twist, 0)
+    multiply(turns, follows * 9, twist, 0, skin, d * 9)
+  })
+  return { places, turns, skin }
+}
+
+/** Places of the 64 joints in a pose, x, y, z each: for props and cameras. */
+export function jointsOf(figure: Figure, pose: Pose): Float32Array {
+  return placed(figure.skeleton, pose).places
+}
+
+/** A part's vertices at rest with the face shapes of a pose on them. */
+export function shaped(part: Part, shapes: ArrayLike<number>): Float32Array {
+  const out = Float32Array.from(part.positions)
+  for (const { shape, vertices, deltas } of part.shapes) {
+    const amount = shapes[shape] ?? 0
+    if (amount === 0) continue
+    for (let i = 0; i < vertices.length; i++) {
+      const v = vertices[i]! * 3
+      out[v]! += amount * deltas[i * 3]!
+      out[v + 1]! += amount * deltas[i * 3 + 1]!
+      out[v + 2]! += amount * deltas[i * 3 + 2]!
+    }
+  }
+  return out
+}
+
+/** A part's vertices in a pose, worked out here instead of on the graphics card: for tests, pictures, exports. */
+export function posed(figure: Figure, part: Part, pose: Pose): Float32Array {
+  const { joints, skinning } = figure.skeleton
+  const { places, skin } = placed(figure.skeleton, pose)
+  const rest = shaped(part, pose.shapes)
+  const out = new Float32Array(rest.length)
+  for (let v = 0; v < rest.length / 3; v++) {
+    let x = 0
+    let y = 0
+    let z = 0
+    for (let k = 0; k < 4; k++) {
+      const weight = part.weights[v * 4 + k]! / 255
+      if (weight === 0) continue
+      const d = part.joints[v * 4 + k]!
+      const c = skinning[d]!.follows
+      const from = joints[c]!.rest
+      const px = rest[v * 3]! - from[0]
+      const py = rest[v * 3 + 1]! - from[1]
+      const pz = rest[v * 3 + 2]! - from[2]
+      const m = d * 9
+      x += weight * (skin[m]! * px + skin[m + 1]! * py + skin[m + 2]! * pz + places[c * 3]!)
+      y += weight * (skin[m + 3]! * px + skin[m + 4]! * py + skin[m + 5]! * pz + places[c * 3 + 1]!)
+      z += weight * (skin[m + 6]! * px + skin[m + 7]! * py + skin[m + 8]! * pz + places[c * 3 + 2]!)
+    }
+    out[v * 3] = x
+    out[v * 3 + 1] = y
+    out[v * 3 + 2] = z
+  }
+  return out
+}
+
+/** How a joint's parent is turned in the world, as a quaternion. */
+function parentTurn(figure: Figure, pose: Pose, joint: number): Quat {
+  let q: Quat = IDENTITY
+  for (let j = figure.skeleton.joints[joint]!.parent; j >= 0; j = figure.skeleton.joints[j]!.parent) {
+    q = times(turnOf(pose, j), q)
+  }
+  return q
+}
+
+/** Turns a joint so that the bone to `child` points along `toward`, a direction in the world. */
+export function aim(figure: Figure, pose: Pose, name: JointName, child: JointName, toward: Vec3): void {
+  const { joints } = figure.skeleton
+  const joint = jointIndex(figure.skeleton, name)
+  const bone = sub(joints[jointIndex(figure.skeleton, child)]!.rest, joints[joint]!.rest)
+  const local = turned(inverse(parentTurn(figure, pose, joint)), toward)
+  pose.turns.set(between(bone, local), joint * 4)
+}
+
+/** Bends a joint by `degrees` so that the bone to `child` swings towards `toward`, a direction at rest. */
+export function bend(
+  figure: Figure,
+  pose: Pose,
+  name: JointName,
+  child: JointName,
+  toward: Vec3,
+  degrees: number,
+): void {
+  const { joints } = figure.skeleton
+  const joint = jointIndex(figure.skeleton, name)
+  const bone = unit(sub(joints[jointIndex(figure.skeleton, child)]!.rest, joints[joint]!.rest))
+  turn(figure, pose, name, about(cross(bone, toward), degrees))
+}
+
+/** Moves the hips up or down until the lower foot stands where both stood at rest. */
+export function grounded(figure: Figure, pose: Pose): Pose {
+  const { joints } = figure.skeleton
+  const feet = (['left_toe_base', 'right_toe_base', 'left_foot', 'right_foot'] as const).map((name) =>
+    jointIndex(figure.skeleton, name),
+  )
+  const now = jointsOf(figure, pose)
+  const lift = Math.max(...feet.map((j) => joints[j]!.rest[1] - now[j * 3 + 1]!))
+  const lowest = Math.min(...feet.map((j) => now[j * 3 + 1]! - joints[j]!.rest[1]))
+  return { ...pose, root: [pose.root[0], pose.root[1] + (lowest < 0 ? lift : -lowest), pose.root[2]] }
+}
+
+const SIDES = ['left', 'right'] as const
+
+/** Standing at ease: the arms hang, a little away from the body, elbows and fingers not quite straight. */
+export function standPose(figure: Figure): Pose {
+  const pose = restPose(figure)
+  for (const side of SIDES) {
+    const out = side === 'left' ? 1 : -1
+    aim(figure, pose, `${side}_arm`, `${side}_elbow`, [0.13 * out, -1, -0.05])
+    aim(figure, pose, `${side}_elbow`, `${side}_hand`, [0.09 * out, -1, 0.16])
+    for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
+      for (const n of [1, 2, 3] as const) {
+        bend(
+          figure,
+          pose,
+          `${side}_hand_${finger}_${n}`,
+          `${side}_hand_${finger}_${(n + 1) as 2 | 3 | 4}`,
+          [0, -1, 0.4],
+          12,
+        )
+      }
+    }
+  }
+  return pose
+}
+
+/** Poses to look at a figure in, and to try clothes on: the hard ones bend what clothes break at. */
+export const POSES = {
+  /** As it was grown: arms 45° down. */
+  a: restPose,
+  stand: standPose,
+  /** Both arms up and out. */
+  'arms-up'(figure: Figure): Pose {
+    const pose = standPose(figure)
+    for (const side of SIDES) {
+      const out = side === 'left' ? 1 : -1
+      pose.turns.set(IDENTITY, jointIndex(figure.skeleton, `${side}_arm`) * 4)
+      aim(figure, pose, `${side}_arm`, `${side}_elbow`, [0.5 * out, 0.87, 0])
+    }
+    return pose
+  },
+  /** A deep knee bend, arms forward. */
+  squat(figure: Figure): Pose {
+    const pose = standPose(figure)
+    turn(figure, pose, 'spine_1', about([1, 0, 0], 25))
+    for (const side of SIDES) {
+      const out = side === 'left' ? 1 : -1
+      turn(figure, pose, `${side}_leg`, about([1, 0, 0], -100))
+      turn(figure, pose, `${side}_knee`, about([1, 0, 0], 125))
+      turn(figure, pose, `${side}_foot`, about([1, 0, 0], -25))
+      pose.turns.set(IDENTITY, jointIndex(figure.skeleton, `${side}_arm`) * 4)
+      aim(figure, pose, `${side}_arm`, `${side}_elbow`, [0.2 * out, -0.2, 1])
+    }
+    return grounded(figure, pose)
+  },
+  /** Sitting on a chair: hips and knees at 90°, hands on the thighs. */
+  sit(figure: Figure): Pose {
+    const pose = standPose(figure)
+    for (const side of SIDES) {
+      const out = side === 'left' ? 1 : -1
+      turn(figure, pose, `${side}_leg`, about([1, 0, 0], -88))
+      turn(figure, pose, `${side}_knee`, about([1, 0, 0], 88))
+      pose.turns.set(IDENTITY, jointIndex(figure.skeleton, `${side}_arm`) * 4)
+      aim(figure, pose, `${side}_arm`, `${side}_elbow`, [0.25 * out, -1, 0.35])
+      pose.turns.set(IDENTITY, jointIndex(figure.skeleton, `${side}_elbow`) * 4)
+      bend(figure, pose, `${side}_elbow`, `${side}_hand`, [-0.3 * out, 0, 1], 60)
+    }
+    return grounded(figure, pose)
+  },
+  /** A long stride: one leg far forward, the other back, arms swinging against them. */
+  stride(figure: Figure): Pose {
+    const pose = standPose(figure)
+    turn(figure, pose, 'left_leg', about([1, 0, 0], -38))
+    turn(figure, pose, 'left_knee', about([1, 0, 0], 8))
+    turn(figure, pose, 'right_leg', about([1, 0, 0], 28))
+    turn(figure, pose, 'right_knee', about([1, 0, 0], 30))
+    turn(figure, pose, 'right_foot', about([1, 0, 0], 20))
+    turn(figure, pose, 'left_arm', about([1, 0, 0], 30))
+    turn(figure, pose, 'right_arm', about([1, 0, 0], -35))
+    turn(figure, pose, 'spine_2', about([0, 1, 0], 12))
+    return grounded(figure, pose)
+  },
+  /** Arms forward, the forearms twisted a quarter turn and the head turned: what twists has to stay round. */
+  twist(figure: Figure): Pose {
+    const pose = standPose(figure)
+    turn(figure, pose, 'neck', about([0, 1, 0], 35))
+    turn(figure, pose, 'head', about([0, 1, 0], 30))
+    turn(figure, pose, 'spine_3', about([0, 1, 0], -25))
+    for (const side of SIDES) {
+      const out = side === 'left' ? 1 : -1
+      pose.turns.set(IDENTITY, jointIndex(figure.skeleton, `${side}_arm`) * 4)
+      aim(figure, pose, `${side}_arm`, `${side}_elbow`, [0.3 * out, -0.1, 1])
+      pose.turns.set(IDENTITY, jointIndex(figure.skeleton, `${side}_elbow`) * 4)
+      const { joints } = figure.skeleton
+      const elbow = jointIndex(figure.skeleton, `${side}_elbow`)
+      const hand = jointIndex(figure.skeleton, `${side}_hand`)
+      turn(figure, pose, `${side}_hand`, about(sub(joints[hand]!.rest, joints[elbow]!.rest), 90 * out))
+    }
+    return pose
+  },
+} as const satisfies Record<string, (figure: Figure) => Pose>
+
+export type PoseName = keyof typeof POSES

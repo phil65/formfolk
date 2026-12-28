@@ -1,0 +1,254 @@
+// The page that scripts/shot.ts opens in a browser without a screen: it draws people and hands back one picture.
+import {
+  Box3,
+  Color,
+  DirectionalLight,
+  GridHelper,
+  DoubleSide,
+  FrontSide,
+  HemisphereLight,
+  Mesh,
+  MeshStandardMaterial,
+  PCFSoftShadowMap,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Scene,
+  ShadowMaterial,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
+import {
+  buildFigure,
+  type Figure,
+  type Part,
+  type Person,
+  type Pose,
+  posed,
+  type PoseName,
+  POSES,
+  readModel,
+  SHAPES,
+} from '../src/index.js'
+import { createActor, type Order, tell } from '../src/act/index.js'
+import { figureObject } from '../src/three/index.js'
+
+/** One person as one row of the sheet. */
+export interface Take {
+  person: Person
+  pose: string
+  shapes: Record<string, number>
+  flat: boolean
+  label: string
+  /** What they were told, from second 0 on, and the second to show them at: instead of the pose. */
+  orders?: Order[]
+  at?: number
+}
+
+export interface Job {
+  takes: Take[]
+  views: string[]
+  width: number
+  height: number
+  background: string
+  labels: boolean
+  /** People side by side and views below each other, instead of a row for each person. */
+  across: boolean
+  /** With `across`: so many people in a row, the next ones below; without, all in one row. */
+  wrap?: number
+}
+
+/** From where a view looks: degrees around the person (0 the front, 90 their left), and what it frames. */
+const VIEWS: Record<string, { turn: number; frame: 'body' | 'face' | 'bust' | 'hand' | 'feet'; up?: number }> = {
+  front: { turn: 0, frame: 'body' },
+  side: { turn: 90, frame: 'body' },
+  back: { turn: 180, frame: 'body' },
+  'three-quarter': { turn: 35, frame: 'body' },
+  above: { turn: 30, frame: 'body', up: 35 },
+  face: { turn: 0, frame: 'face' },
+  'face-side': { turn: 90, frame: 'face' },
+  'face-three-quarter': { turn: 35, frame: 'face' },
+  'face-back': { turn: 180, frame: 'face' },
+  'face-above': { turn: 20, frame: 'face', up: 40 },
+  bust: { turn: 15, frame: 'bust' },
+  hand: { turn: 60, frame: 'hand' },
+  feet: { turn: 30, frame: 'feet', up: 25 },
+}
+
+function boxOf(figure: Figure, pose: Pose, frame: string): Box3 {
+  const box = new Box3()
+  const joints = figure.skeleton.joints
+  const at = posed(figure, figure.parts[0]!, pose)
+  const p = new Vector3()
+  const skinning = figure.skeleton.skinning
+  const hangsOn = (v: number, test: (name: string) => boolean) =>
+    test(joints[skinning[figure.parts[0]!.joints[v * 4]!]!.follows]!.name)
+  for (let v = 0; v < at.length / 3; v++) {
+    if (frame === 'face' && !hangsOn(v, (name) => name === 'head')) continue
+    if (
+      frame === 'bust' &&
+      !hangsOn(v, (name) => ['head', 'neck', 'spine_3', 'left_shoulder', 'right_shoulder'].includes(name))
+    )
+      continue
+    if (frame === 'hand' && !hangsOn(v, (name) => name.startsWith('left_hand'))) continue
+    if (frame === 'feet' && !hangsOn(v, (name) => name.includes('foot') || name.includes('toe'))) continue
+    box.expandByPoint(p.set(at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!))
+  }
+  return box
+}
+
+async function draw(job: Job): Promise<string> {
+  const model = await readModel(new Uint8Array(await (await fetch('/body.bin')).arrayBuffer()))
+  const renderer = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true })
+  renderer.setPixelRatio(2)
+  renderer.setSize(job.width, job.height)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = PCFSoftShadowMap
+  const scene = new Scene()
+  scene.background = new Color(job.background)
+  // Lamps only: mirrored surroundings would take a software renderer seconds to prepare.
+  scene.add(new HemisphereLight(0xffffff, 0xb5aea6, 1.55))
+  const fill = new DirectionalLight(0xe8f0ff, 0.7)
+  scene.add(fill, fill.target)
+  const key = new DirectionalLight(0xfff1e2, 1.9)
+  key.castShadow = true
+  key.shadow.mapSize.set(1024, 1024)
+  key.shadow.bias = -0.0012
+  key.shadow.normalBias = 0.03
+  key.shadow.radius = 5
+  Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 2.4, bottom: -0.4, near: 0.5, far: 12 })
+  scene.add(key, key.target)
+  const floor = new Mesh(new PlaneGeometry(40, 40), new ShadowMaterial({ opacity: 0.22 }))
+  floor.rotation.x = -Math.PI / 2
+  floor.receiveShadow = true
+  scene.add(floor)
+
+  const sheet = document.createElement('canvas')
+  const label = job.labels ? 22 : 0
+  const wrap = Math.min(job.wrap ?? job.takes.length, job.takes.length)
+  const columns = job.across ? wrap : job.views.length
+  const rows = job.across ? job.views.length : job.takes.length
+  // Across, a band is one row of people with their views below each other and their labels under them.
+  const band = job.height * rows + label
+  sheet.width = job.width * columns
+  sheet.height = job.across ? band * Math.ceil(job.takes.length / wrap) : (job.height + label) * rows
+  const corner = (person: number, view: number): [number, number] =>
+    job.across
+      ? [(person % wrap) * job.width, Math.floor(person / wrap) * band + view * job.height]
+      : [view * job.width, person * (job.height + label)]
+  const pen = sheet.getContext('2d')!
+  pen.imageSmoothingQuality = 'high'
+  pen.fillStyle = job.background
+  pen.fillRect(0, 0, sheet.width, sheet.height)
+  const camera = new PerspectiveCamera(24, job.width / job.height, 0.05, 60)
+  const notes: string[] = []
+  // One material for each kind of surface, kept for all people: a new one would be compiled again.
+  const materials = new Map<string, MeshStandardMaterial>()
+  const material = (part: Part, flat: boolean) => {
+    const key = `${part.material.roughness}:${part.material.doubleSided ?? false}:${flat}`
+    if (!materials.has(key)) {
+      materials.set(
+        key,
+        new MeshStandardMaterial({
+          vertexColors: true,
+          roughness: part.material.roughness,
+          flatShading: flat,
+          side: part.material.doubleSided ? DoubleSide : FrontSide,
+        }),
+      )
+    }
+    return materials.get(key)!
+  }
+
+  // All people first: whole bodies are drawn at one scale, so a sheet shows who is taller.
+  const said: string[] = []
+  const cast = job.takes.map(({ person, pose: poseName, shapes, flat, orders, at }) => {
+    const started = performance.now()
+    const figure = buildFigure(person, model)
+    const built = performance.now() - started
+    const make = POSES[poseName as PoseName]
+    if (!make) throw new Error(`There is no pose "${poseName}". There are: ${Object.keys(POSES).join(', ')}`)
+    let pose = make(figure)
+    if (orders) {
+      const actor = createActor(figure)
+      for (const order of orders) said.push(tell(actor, order, 0).text)
+      pose = actor.poseAt(at ?? 0)
+    }
+    for (const [name, amount] of Object.entries(shapes)) {
+      const at = SHAPES.indexOf(name as (typeof SHAPES)[number])
+      if (at < 0) throw new Error(`There is no face shape "${name}". There are: ${SHAPES.join(', ')}`)
+      pose.shapes[at] = amount
+    }
+    return { figure, pose, built, flat, body: boxOf(figure, pose, 'body') }
+  })
+  // People who move stand on a floor with lines half a metre apart: a foot that slides shows against them.
+  if (job.takes.some(({ orders }) => orders)) {
+    const grid = new GridHelper(40, 80, 0x9a968f, 0xc9c5bd)
+    grid.position.y = 0.002
+    scene.add(grid)
+    console.log([...new Set(said)].join('\n'))
+  }
+  const tallest = Math.max(...cast.map(({ body }) => body.max.y))
+  const widest = Math.max(...cast.map(({ body }) => Math.max(body.max.x - body.min.x, body.max.z - body.min.z)))
+
+  cast.forEach(({ figure, pose, built, flat, body }, row) => {
+    const thing = figureObject(figure, { material: (part) => material(part, flat) })
+    thing.applyPose(pose)
+    scene.add(thing.object)
+    job.views.forEach((name, column) => {
+      const view = VIEWS[name]
+      if (!view) throw new Error(`There is no view "${name}". There are: ${Object.keys(VIEWS).join(', ')}`)
+      const box = view.frame === 'body' ? body.clone() : boxOf(figure, pose, view.frame)
+      const centre = box.getCenter(new Vector3())
+      const size = box.getSize(new Vector3())
+      if (view.frame === 'body') {
+        centre.y = tallest / 2
+        size.set(widest, tallest, widest)
+      }
+      const tall =
+        Math.max(size.y, (Math.max(size.x, size.z) * job.height) / job.width) * (view.frame === 'body' ? 1.12 : 1.3)
+      const distance = tall / 2 / Math.tan((camera.fov * Math.PI) / 360)
+      const turn = (view.turn * Math.PI) / 180
+      const up = ((view.up ?? (view.frame === 'body' ? 4 : 0)) * Math.PI) / 180
+      camera.position.set(
+        centre.x + distance * Math.sin(turn) * Math.cos(up),
+        centre.y + distance * Math.sin(up),
+        centre.z + distance * Math.cos(turn) * Math.cos(up),
+      )
+      camera.lookAt(centre)
+      // The lamp stands to the upper left of the camera, so every view is lit alike.
+      const side = new Vector3(Math.cos(turn), 0, -Math.sin(turn))
+      key.position
+        .copy(centre)
+        .addScaledVector(side, -2)
+        .add(new Vector3(2.6 * Math.sin(turn), 3.2, 2.6 * Math.cos(turn)))
+      key.target.position.copy(centre)
+      key.target.updateMatrixWorld()
+      fill.position
+        .copy(centre)
+        .addScaledVector(side, 3)
+        .add(new Vector3(2 * Math.sin(turn), 0.6, 2 * Math.cos(turn)))
+      fill.target.position.copy(centre)
+      fill.target.updateMatrixWorld()
+      renderer.render(scene, camera)
+      pen.drawImage(renderer.domElement, ...corner(row, column), job.width, job.height)
+    })
+    if (label) {
+      pen.fillStyle = '#333'
+      pen.font = '14px sans-serif'
+      const [x, y] = corner(row, job.across ? rows : 0)
+      pen.fillText(
+        job.takes[row]!.label,
+        x + 8,
+        y + (job.across ? 0 : job.height) + 16,
+        job.across ? job.width - 12 : undefined,
+      )
+    }
+    notes.push(`${row}: built in ${built.toFixed(0)} ms`)
+    scene.remove(thing.object)
+    thing.dispose()
+  })
+  console.log(notes.join('; '))
+  return sheet.toDataURL('image/png')
+}
+
+Object.assign(window, { draw })

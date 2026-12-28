@@ -1,0 +1,224 @@
+import { type PoseName, POSES } from '../figure/pose.js'
+import type { Figure, Pose, Vec3 } from '../figure/types.js'
+import { type ShapeName, SHAPES } from '../model/names.js'
+import { poseOf, headBy } from './body.js'
+import { type Feeling, FEELING_NAMES } from './feelings.js'
+import { type Gait, MANNERS } from './gaits.js'
+import { type GestureName, GESTURE_NAMES, GESTURES, type Made, makeGesture } from './gestures.js'
+import { Legs } from './legs.js'
+import { headingOf, leftward, near } from './math.js'
+import { rigOf, type Side } from './rig.js'
+import { speechOf } from './say.js'
+import type { Told } from './told.js'
+import type { ActorOptions, Direction, Seat, Span, Where } from './types.js'
+
+export interface GoOptions {
+  at: number
+  /** A place on the ground, or where something is at the second they set off. */
+  to: Where
+  /** More places on the way there. */
+  via?: readonly Vec3[]
+  /** Metres they stop before `to`. */
+  gap?: number
+  gait?: Gait
+  /** Metres a second; the gait's own without. */
+  speed?: number
+  /** What they face when they are there: degrees, or a place. */
+  facing?: number | Where
+}
+
+/** Somebody who is told what to do, in seconds: `anna.go({ at: 2, to: [0, 0, 3] }); anna.look(lamp, { at: 4 })`. */
+export interface Actor {
+  readonly figure: Figure
+  /** Goes somewhere. Answers the second they are there. */
+  go(o: GoOptions): number
+  /** Turns on the spot, in steps, to degrees or to a place. Answers the second it is done. */
+  turn(o: { at: number; to: number | Where; seconds?: number }): number
+  /** Eyes first, then the head, then the chest if it is far to the side. `null` lets go. */
+  look(where: Where | Direction | null, o: Span): this
+  /**
+   * Sits down: on a seat of `height` right behind them, or `on` a seat they stand in front of. With `until` they get
+   * up then. Answers the second they sit.
+   */
+  sit(o: Span & { height?: number; on?: Seat }): number
+  /** Gets up from sitting. Answers the second they stand. */
+  stand(o: { at: number }): number
+  /** A feeling by its name (`FEELINGS`), 0 to 1; several add up. */
+  feel(name: Feeling, value: number, o: Span & { rise?: number; fall?: number }): this
+  /** Every feeling told so far ends at this second. */
+  calm(o: { at: number }): this
+  /** One shape of the face by hand, over what feelings, speech and blinking do with it. */
+  face(shape: ShapeName, amount: number, o: Span & { rise?: number; fall?: number }): this
+  /** A gesture by its name (`GESTURES`), or one made as data. Answers the second it is over. */
+  gesture(name: GestureName | Made, o: Span & { hand?: Side }): number
+  /** Points at a place with a straight arm, the one on its side; without `until`, for two seconds. */
+  point(where: Where, o: Span & { hand?: Side }): this
+  /** Puts a hand somewhere, as far as the arm reaches. */
+  reach(where: Where, o: Span & { hand?: Side }): this
+  /** A pose by its name (`POSES`), blended in and out over `blend` seconds. `null`: the poses told so far end. */
+  pose(name: PoseName | null, o: Span & { blend?: number }): this
+  /** Moves the mouth for a text, a syllable at a time; no sound. Answers the second it is said. */
+  say(text: string, o: { at: number; speed?: number }): number
+  /** Where they stand and where they face, in degrees, by ways, turns and seats alone. */
+  placeAt(t: number): { at: Vec3; facing: number }
+  /** Where their head is, by ways and seats alone: safe to ask from another actor's `look`. */
+  headAt(t: number): Vec3
+  /** The whole body at any second, in any order: the same orders give the same pose at the same second. */
+  poseAt(t: number): Pose
+  /** When the last thing they were told is over. */
+  readonly busyUntil: number
+}
+
+const known = (what: string, name: string, names: readonly string[]): void => {
+  if (!names.includes(name)) throw new Error(`There is no ${what} "${name}". There are: ${names.join(', ')}`)
+}
+const ground2 = (p: Vec3): [number, number] => [p[0], p[2]]
+
+export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
+  const rig = rigOf(figure)
+  const name = figure.name ?? 'The person'
+  const mannerName = options.manner ?? figure.manner
+  known('manner', mannerName, Object.keys(MANNERS))
+  const manner = MANNERS[mannerName]
+  const start = { x: options.at?.[0] ?? 0, z: options.at?.[2] ?? 0, heading: options.facing ?? 0 }
+  const legs = new Legs(rig, manner, options.ground ?? (() => 0), start, name)
+  const told: Told = {
+    ...{ rig, legs, manner, mannerName, seed: String(options.seed ?? figure.name ?? 'somebody') },
+    idle: options.idle ?? true,
+    ...{
+      looks: [],
+      lookTimes: [],
+      feelings: [],
+      faces: [],
+      gestures: [],
+      points: [],
+      reaches: [],
+      poses: [],
+      speeches: [],
+    },
+  }
+  const made = new Map<string, Made>()
+  let busy = 0
+  const until = (second: number): number => {
+    if (Number.isFinite(second)) busy = Math.max(busy, second)
+    return second
+  }
+  const placed = (where: Where, t: number): Vec3 => (typeof where === 'function' ? where(t) : where)
+  const span = ({ at, until: end = Infinity }: Span) => ({ at, until: end })
+  /** The hand on the side something is on; the right one for what is straight ahead. */
+  const nearer = (where: Where, t: number): Side => {
+    const here = legs.at(t)
+    const [x, , z] = placed(where, t)
+    const [lx, , lz] = leftward(here.heading)
+    return (x - here.x) * lx + (z - here.z) * lz > 0.05 ? 'left' : 'right'
+  }
+
+  const actor: Actor = {
+    figure,
+    get busyUntil() {
+      return busy
+    },
+    go({ at, to, via = [], gap = 0, gait = 'walk', speed, facing }) {
+      const here = legs.last
+      const from = Math.max(at, legs.free)
+      const goal = placed(to, from)
+      const before = via.at(-1) ?? ([here.x, 0, here.z] as const)
+      const way = Math.hypot(goal[0] - before[0], goal[2] - before[2])
+      const short = way > 0 ? Math.min(gap, way) / way : 0
+      const end: [number, number] = [goal[0] + (before[0] - goal[0]) * short, goal[2] + (before[2] - goal[2]) * short]
+      let there = legs.go(at, [...via.map(ground2), end], gait, speed)
+      if (facing !== undefined) there = actor.turn({ at: there, to: facing })
+      return until(there)
+    },
+    turn({ at, to, seconds }) {
+      const here = legs.last
+      const from = Math.max(at, legs.free)
+      let heading = to as number
+      if (typeof to !== 'number') {
+        const [x, , z] = placed(to, from)
+        if (Math.hypot(x - here.x, z - here.z) < 1e-6) return until(from)
+        heading = headingOf(x - here.x, z - here.z)
+      }
+      return until(legs.turn(at, near(here.heading, heading), seconds))
+    },
+    look(where, o) {
+      told.looks.push({ where, ...span(o) })
+      const times = new Set<number>()
+      for (const look of told.looks) {
+        times.add(look.at)
+        if (Number.isFinite(look.until)) times.add(look.until)
+      }
+      told.lookTimes = [...times].sort((a, b) => a - b)
+      return actor
+    },
+    sit({ at, until: up, height, on }) {
+      const seat = on && { x: on.at[0], y: on.at[1], z: on.at[2], heading: on.facing }
+      const seated = legs.sit(at, height ?? 0.45 * rig.scale, seat)
+      if (up !== undefined) return (until(legs.stand(Math.max(up, seated))), seated)
+      return until(seated)
+    },
+    stand({ at }) {
+      return until(legs.stand(at))
+    },
+    feel(feeling, value, o) {
+      known('feeling', feeling, FEELING_NAMES)
+      const rise = o.rise ?? 0.4
+      told.feelings.push({ name: feeling, value, rise, fall: o.fall ?? rise * 1.6, ...span(o) })
+      return actor
+    },
+    calm({ at }) {
+      for (const feeling of told.feelings) feeling.until = Math.max(feeling.at, Math.min(feeling.until, at))
+      return actor
+    },
+    face(shape, amount, o) {
+      known('shape of the face', shape, SHAPES)
+      const rise = o.rise ?? 0.2
+      told.faces.push({ shape: SHAPES.indexOf(shape), amount, rise, fall: o.fall ?? rise, ...span(o) })
+      return actor
+    },
+    gesture(which, o) {
+      let gesture = which as Made
+      if (typeof which === 'string') {
+        known('gesture', which, GESTURE_NAMES)
+        const key = `${which}:${o.hand ?? 'right'}`
+        if (!made.has(key)) made.set(key, makeGesture(rig, GESTURES[which], o.hand === 'left'))
+        gesture = made.get(key)!
+      }
+      const end = o.until ?? o.at + gesture.seconds
+      told.gestures.push({ made: gesture, at: o.at, until: end })
+      return until(end)
+    },
+    point(where, o) {
+      const { hand, at } = o
+      const side = () => hand ?? nearer(where, at)
+      told.points.push({ where, side, at, until: until(o.until ?? at + 2) })
+      return actor
+    },
+    reach(where, o) {
+      const { hand, at } = o
+      told.reaches.push({ where, side: () => hand ?? nearer(where, at), ...span(o) })
+      return actor
+    },
+    pose(which, o) {
+      if (which === null) {
+        for (const pose of told.poses) pose.until = Math.max(pose.at, Math.min(pose.until, o.at))
+        return actor
+      }
+      known('pose', which, Object.keys(POSES))
+      told.poses.push({ pose: POSES[which](figure), blend: o.blend ?? 0.4, ...span(o) })
+      return actor
+    },
+    say(text, { at, speed }) {
+      const speech = speechOf(text, at, speed)
+      told.speeches.push(speech)
+      return until(speech.to)
+    },
+    placeAt(t) {
+      const { x, z, heading } = legs.at(t)
+      return { at: [x, legs.ground(x, z), z], facing: heading }
+    },
+    headAt: (t) => headBy(told, t),
+    poseAt: (t) => poseOf(told, t),
+  }
+  return actor
+}

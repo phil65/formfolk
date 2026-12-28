@@ -1,0 +1,15 @@
+# Bruno: a tall, heavy man with a buzz cut, in a loose green sweater and boots.
+name: Bruno
+body: { build: man, height: 1.92, chest: 1.18, waist: 1.15, shoulders: 0.56 }
+face:
+  shape: { width: 1.2 }
+  jaw: { width: 1.5, chin: 0.6 }
+  nose: { width: 1, length: 0.5 }
+  brows: { thick: 1.4, height: -0.6 }
+skin: { color: "#c98f6b", blush: 0.5 }
+hair: { style: buzz, color: "#2b2420" }
+wear:
+  - { kind: sweater, color: "#4f6b4a", fit: 0.6 }
+  - { kind: trousers, color: "#3a3d42", fit: 0.5 }
+  - { kind: boots, color: "#4a3324", shaft: 0.2 }
+manner: calm

@@ -1,0 +1,160 @@
+import { expect, test } from 'bun:test'
+import { parse } from 'yaml'
+import { buildFigure, express, type Part, restPose, shaped } from '../src/figure'
+import { growBody } from '../src/figure/build'
+import { brows, hair, headOf, lashes, STYLES } from '../src/hair'
+import { EXAMPLES, type HairStyle, type Person, readPerson } from '../src/person'
+import { model } from './body'
+
+const PEOPLE = EXAMPLES.map(({ name, text }) => ({ name, person: readPerson(parse(text)) }))
+const ALL: HairStyle[] = ['bald', ...(Object.keys(STYLES) as HairStyle[])]
+const partOf = (figure: { parts: Part[] }, name: string) => figure.parts.find((part) => part.name === name)!
+
+/** What every part has to keep, whoever made it. */
+function sound(part: Part, bones: number): void {
+  const count = part.positions.length / 3
+  expect(count).toBeGreaterThan(0)
+  expect(count).toBeLessThanOrEqual(65535)
+  expect(part.normals.length).toBe(count * 3)
+  expect(part.colors.length).toBe(count * 3)
+  expect(part.index.length % 3).toBe(0)
+  let worst = 0
+  for (let v = 0; v < count; v++) {
+    const sum = part.weights[v * 4]! + part.weights[v * 4 + 1]! + part.weights[v * 4 + 2]! + part.weights[v * 4 + 3]!
+    worst = Math.max(worst, Math.abs(sum - 255))
+  }
+  expect(worst).toBe(0)
+  expect(Math.max(...part.joints)).toBeLessThan(bones)
+  expect(part.index.every((v) => v < count)).toBe(true)
+  expect(part.positions.every(Number.isFinite)).toBe(true)
+  expect(part.normals.every(Number.isFinite)).toBe(true)
+}
+
+test('there are the nine styles of the format', () => {
+  expect(ALL).toEqual(['bald', 'buzz', 'crop', 'side', 'bob', 'long', 'bun', 'ponytail', 'curls'])
+})
+
+test('every style builds on every example, at any length', () => {
+  for (const { name, person } of PEOPLE) {
+    const { facts } = growBody(person, model)
+    const head = headOf(facts)
+    const bones = facts.skeleton.skinning.length
+    ALL.forEach((style, k) => {
+      // Lengths and volumes take turns, so each style has both ends somewhere among the examples.
+      const length = [0, 0.5, 1][(k + name.length) % 3]!
+      const made = hair(facts, { ...person, hair: { ...person.hair, style, length, volume: 1 - length } })
+      if (style === 'bald') return expect(made.parts).toEqual([])
+      expect(made.parts.map((part) => part.name)).toEqual(['hair'])
+      const part = made.parts[0]!
+      sound(part, bones)
+      // No face shape moves hair, and it hides no skin.
+      expect(part.moving).toBe(0)
+      expect(made.hidden).toBeUndefined()
+      // It is on this head: nothing above a hand over the crown, nothing below the hips, nothing far off.
+      let [top, low, far] = [-Infinity, Infinity, 0]
+      for (let v = 0; v < part.positions.length; v += 3) {
+        top = Math.max(top, part.positions[v + 1]!)
+        low = Math.min(low, part.positions[v + 1]!)
+        far = Math.max(far, Math.hypot(part.positions[v]! - head.centre[0], part.positions[v + 2]! - head.centre[2]))
+      }
+      expect(top).toBeGreaterThan(head.levels.crown)
+      expect(top).toBeLessThan(head.levels.crown + 0.2 * head.size)
+      expect(low).toBeGreaterThan(head.levels.chest - 0.4)
+      expect(far).toBeLessThan(0.4 * Math.max(1, head.size))
+    })
+  }
+}, 120_000)
+
+test('the hairline is closed: it runs from the forehead past the ears to the nape without a jump', () => {
+  for (const person of [{}, { style: { head: 1.5 } }, { seed: 4, body: { build: 'man' } }] as Person[]) {
+    const head = headOf(growBody(person, model).facts)
+    let before = head.hairline(-180)
+    for (let az = -179.5; az <= 180; az += 0.5) {
+      const el = head.hairline(az)
+      expect(Math.abs(el - before)).toBeLessThan(6)
+      expect(el).toBeLessThan(75)
+      expect(el).toBeGreaterThanOrEqual(-60)
+      before = el
+    }
+    // The forehead is free, the nape is covered down to the ears' lower end.
+    expect(head.hairline(0)).toBeGreaterThan(15)
+    expect(head.at(180, head.hairline(180))[1]).toBeLessThan(head.levels.earBottom + 0.01 * head.size)
+    expect(head.hairline(90)).toBeGreaterThan(head.ears.top - 1)
+  }
+})
+
+test('the same text grows the same hair, brows and lashes', () => {
+  const { person } = PEOPLE.find(({ name }) => name === 'mei')!
+  const one = buildFigure(person, model)
+  const two = buildFigure(structuredClone(person), model)
+  for (const name of ['hair', 'brows', 'lashes']) {
+    const [a, b] = [partOf(one, name), partOf(two, name)]
+    expect(b.positions).toEqual(a.positions)
+    expect(b.colors).toEqual(a.colors)
+    expect(b.index).toEqual(a.index)
+    expect(b.weights).toEqual(a.weights)
+  }
+  // Another seed, other hair.
+  const other = buildFigure({ ...person, seed: 99 }, model)
+  expect(partOf(other, 'hair').positions).not.toEqual(partOf(one, 'hair').positions)
+})
+
+test('a bald person has brows and lashes and no hair part', () => {
+  const figure = buildFigure({ hair: { style: 'bald' }, wear: [] }, model)
+  expect(figure.parts.map((part) => part.name)).toEqual(['skin', 'eyes', 'teeth', 'tongue', 'brows', 'lashes'])
+  expect(buildFigure({}, model).parts.map((part) => part.name)).toContain('hair')
+})
+
+test('hair has the colour the file gives it', () => {
+  const figure = buildFigure({ hair: { style: 'bob', color: '#c02010' } }, model)
+  const { colors } = partOf(figure, 'hair')
+  let [r, g, b] = [0, 0, 0]
+  for (let v = 0; v < colors.length; v += 3) {
+    r += colors[v]!
+    g += colors[v + 1]!
+    b += colors[v + 2]!
+  }
+  expect(r).toBeGreaterThan(3 * g)
+  expect(r).toBeGreaterThan(3 * b)
+})
+
+test('brows and lashes move with the face, all of their vertices', () => {
+  for (const { person } of PEOPLE.slice(0, 3)) {
+    const { facts } = growBody(person, model)
+    for (const maker of [brows, lashes]) {
+      const [part] = maker(facts, person).parts
+      sound(part!, facts.skeleton.skinning.length)
+      expect(part!.moving).toBe(part!.positions.length / 3)
+    }
+  }
+  const figure = buildFigure({}, model)
+  const heightOf = (name: string, mood: 'surprised' | 'asleep', pick: (ys: number[]) => number) => {
+    const part = partOf(figure, name)
+    const pose = restPose(figure)
+    express(pose, mood)
+    const now = shaped(part, pose.shapes)
+    const ys = (from: ArrayLike<number>) => Array.from({ length: part.moving }, (_, v) => from[v * 3 + 1]!)
+    return pick(ys(now)) - pick(ys(part.positions))
+  }
+  const mean = (ys: number[]) => ys.reduce((sum, y) => sum + y, 0) / ys.length
+  // Surprise lifts the brows by millimetres; sleep brings the lashes down with the lids.
+  expect(heightOf('brows', 'surprised', mean)).toBeGreaterThan(0.003)
+  expect(heightOf('lashes', 'asleep', mean)).toBeLessThan(-0.003)
+})
+
+test('thicker brows are wider, and brows take their own colour', () => {
+  const { facts } = growBody({}, model)
+  const spanOf = (person: Person) => {
+    const { positions } = brows(facts, person).parts[0]!
+    let [low, high] = [Infinity, -Infinity]
+    for (let v = 1; v < positions.length; v += 3) {
+      low = Math.min(low, positions[v]!)
+      high = Math.max(high, positions[v]!)
+    }
+    return high - low
+  }
+  expect(spanOf({ face: { brows: { thick: 2 } } })).toBeGreaterThan(spanOf({ face: { brows: { thick: -2 } } }))
+  const green = brows(facts, { face: { brows: { color: '#10c020' } } }).parts[0]!
+  const middle = Math.floor(green.colors.length / 6) * 3 + 3
+  expect(green.colors[middle + 1]!).toBeGreaterThan(green.colors[middle]!)
+})

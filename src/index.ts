@@ -1,0 +1,5 @@
+export * from './person/index.js'
+export * from './model/index.js'
+export * from './figure/index.js'
+export * from './wear/index.js'
+export * from './hair/index.js'
