@@ -164,7 +164,8 @@ test('the version, the seed and the name', () => {
 
 test('measures far from an adult are warnings', () => {
   expect(first({ body: { height: 1.2 } })).toEqual({
-    message: 'body.height 1.2 is below 1.45: the model knows adults only, a child becomes a small adult',
+    message:
+      'body.height 1.2 is below 1.45: the model knows adults only, a child becomes a small adult; with look: puppet a small one looks like a child',
     severity: 'warning',
     kind: 'measure',
     path: ['body', 'height'],

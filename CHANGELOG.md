@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- The warning for a height below 1.45 m now names the way to a child: `look: puppet`. A puppet has the same
+  proportions at any height from 1 m up and nothing warns, so a small one is a child; the guide and the docs say so.
+
 ## [0.8.0] - 2026-12-29
 
 - Legs too short for a seat hang from it. `sit` pulled the hips down into a seat until the feet stood; now the hips are on

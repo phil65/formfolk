@@ -265,7 +265,7 @@ function measureWarnings({ body = {} }: Person, judged: boolean): Problem[] {
       ? [
           warning(
             'measure',
-            `body.height ${height} is below ${ADULT}: the model knows adults only, a child becomes a small adult`,
+            `body.height ${height} is below ${ADULT}: the model knows adults only, a child becomes a small adult; with look: puppet a small one looks like a child`,
             ['body', 'height'],
           ),
         ]

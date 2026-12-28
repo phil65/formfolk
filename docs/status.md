@@ -93,7 +93,9 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   hair; getting on a chair of a usual height they float up to it, no hand or foot pushes; a short
   flared skirt opens like a bell on somebody who sits, a long one has a corner over the heel behind;
   at a bow the bare neck shows between collar and head.
-- **Not there:** children (GNM knows adults only).
+- **Children** are there as puppets only: a puppet has the same proportions at any height from 1 m up, so a small
+  one beside a tall one reads as a child (`docs/pictures/puppet-children.png`), and nothing warns. A natural child is
+  not there: GNM knows adults only, and below 1.45 m somebody becomes a small adult.
 
 ## Next steps
 
@@ -116,11 +118,14 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 
 ## Open questions
 
-- **Clips or code?** Motion is made by code today. The free Quaternius Universal Animation Library has 45 clips (CC0);
-  the larger libraries cost money (CC0 as well). Clips would give a better run and more gestures, at the price of a
-  retarget and more bytes (design §4, Motion). Recorded motion is a third way: CMU's motion capture database, first
-  of all as a measure for what the code does (same place).
-- **Adults only:** enough for the first films?
+- None at the moment. Settled on 2026-12-29:
+  - **Clips or code:** motion stays with code for now; clips are for another day. What is known about them: the free
+    Quaternius Universal Animation Library has 45 clips (CC0), the larger libraries cost money (CC0 as well). Clips
+    would give a better run and more gestures, at the price of a retarget and more bytes, and feet stay planned by
+    code either way (design §4, Motion). Recorded motion is a third way: CMU's motion capture database, first of all
+    as a measure for what the code does (same place).
+  - **Adults only:** children are wanted. As puppets they are there (above); natural children are a later job with
+    measures of their own, since the body model has none.
 
 ## Findings to keep
 

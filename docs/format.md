@@ -11,7 +11,8 @@ clothes. The same text always grows the same person, so write only what matters 
 - **`style`** leaves real proportions: `{ head: 1.3, eyes: 1.5 }` is a cartoon. Measures still hold for the body.
 - **`look: puppet`** makes a simple round figure with a large head and a small body from the same text. Its height
   is met, other measures only make it stouter, slimmer or longer in the leg; `neck`, `underbust`, `jaw.chin`,
-  `cheeks.width` and `plain` do not show.
+  `cheeks.width` and `plain` do not show. A child is a puppet with a small height, from 1 m up: a natural
+  person is an adult.
 - `left` and `right` are the person's own.
 - Who somebody is stands here; what they do and feel is said in the film.
 
@@ -177,7 +178,7 @@ Leave these out; the check says the same.
 | `wear: [{ kind: shirt, sleeves: long }]` | wear[0].sleeves must be a number from 0 to 1: for long write 1 |
 | `wear: [{ kind: jacket }, { kind: shirt }]` | wear goes from the inside out, but the shirt (wear[1]) comes after the jacket (wear[0]): put the shirt first |
 | `wear: [{ kind: trousers }, { kind: trousers }]` | wear has trousers twice (wear[0] and wear[1]): remove one |
-| `body: { height: 1.2 }` | warning: body.height 1.2 is below 1.45: the model knows adults only, a child becomes a small adult |
+| `body: { height: 1.2 }` | warning: body.height 1.2 is below 1.45: the model knows adults only, a child becomes a small adult; with look: puppet a small one looks like a child |
 | `body: { waist: 0.45 }` | warning: body.waist 0.45 is far from an adult's (0.55 to 1.5 m): try 0.55 or more |
 
 ## Examples
