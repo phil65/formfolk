@@ -103,7 +103,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 
 - **Clips or code?** Motion is made by code today. The free Quaternius Universal Animation Library has 45 clips (CC0);
   the larger libraries cost money (CC0 as well). Clips would give a better run and more gestures, at the price of a
-  retarget and more bytes (design §4, Motion).
+  retarget and more bytes (design §4, Motion). Recorded motion is a third way: CMU's motion capture database, first
+  of all as a measure for what the code does (same place).
 - **Adults only:** enough for the first films?
 
 ## Findings to keep

@@ -270,6 +270,17 @@ one humanoid rig, GLB, with and without root motion). Read on its pages on 2026-
 free library has 45 clips, the larger ones ("120+") are paid; the free Universal Base Characters have 2 bodies and 5
 haircuts and say nothing about face shapes.
 
+A second source, noted on 2026-12-28 and not looked into: the motion capture database of CMU's Graphics Lab
+(mocap.cs.cmu.edu). 2,605 recordings of 144 people in six groups (walking and running, sports, dance, everyday acts,
+two people together), as ASF/AMC and C3D, and as BVH converted by others. It is recorded motion, not an animator's
+clips: 120 frames a second from a marker system of the early 2000s, one skeleton per person, no fingers, no face, and
+it wants cleaning (feet slide, some takes jitter). The people are not named, and only their joints are there. Its
+terms as its page had them, to be read there again before anything is taken: free to use, also inside products that
+are sold; the data itself may not be resold, converted or not; a line of thanks is asked for. Three uses, cheapest
+first: a measure for motion by code (hip, knee and arm over a step of a real walk and a real run, against ours), clips
+after the same retarget as Quaternius', and later examples for a generator of motion. Not by way of AMASS: that is the
+same motion in SMPL's parameters.
+
 ### What a film stage asks of it
 
 A host that plays films written by agents runs them in a sandbox, and formfolk has to fit into it. Typical, and true
@@ -516,5 +527,7 @@ hands; children; people in houses; crowds; GLB export.
 - GNM: Apache 2.0. `NOTICE` names Google, the version, and that the data was changed; the licence text goes into the
   package.
 - Quaternius, if its clips are taken: CC0; named with checksums and the licence file from the download anyway.
+- CMU's motion capture data, if any is taken: its own terms (free, also in sold products; no reselling of the data;
+  thanks asked for), read at the source first and named with the thanks it asks for.
 - **Never:** MetaHuman data or anything made from it, Mixamo clips, SMPL (non-commercial). No person after a photo or
   a named real person.
