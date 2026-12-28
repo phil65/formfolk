@@ -5,6 +5,7 @@ type Schema = { [key: string]: unknown; properties?: Record<string, Schema>; enu
 
 interface Control {
   path: Path
+  row: HTMLElement
   /** Shows what the text has, or what applies without it. */
   show(written: unknown, grown: number | undefined): void
 }
@@ -21,10 +22,12 @@ interface Options {
   set(path: Path, value: unknown): void
   /** What grew for a field that the text leaves out, e.g. a measure the body ended up with. */
   grown(path: Path): number | undefined
+  /** Why a field does nothing for this person, if it does nothing. */
+  idle(path: Path, person: unknown): string | undefined
 }
 
 const TABS: { name: string; groups: string[] }[] = [
-  { name: 'Body', groups: ['body'] },
+  { name: 'Body', groups: ['look', 'body'] },
   { name: 'Face', groups: ['face'] },
   { name: 'Style', groups: ['style'] },
   { name: 'Looks', groups: ['skin', 'hair', 'manner'] },
@@ -46,7 +49,8 @@ function range(path: Path, schema: Schema): [number, number, number] {
 }
 
 function field(label: string, path: Path, schema: Schema, options: Options): Control | undefined {
-  const row = el('div', { className: 'field', title: schema.description ?? '' })
+  const row = el('div', { className: 'field' })
+  row.dataset.about = schema.description ?? ''
   const name = el('span', { textContent: label })
   const reset = el<HTMLButtonElement>('button', { textContent: '×', title: 'Leave it out' })
   reset.addEventListener('click', () => options.set(path, undefined))
@@ -67,6 +71,7 @@ function field(label: string, path: Path, schema: Schema, options: Options): Con
     options.fields.append(row)
     return {
       path,
+      row,
       show(written) {
         select.value = typeof written === 'string' ? written : ''
         mark(written)
@@ -80,6 +85,7 @@ function field(label: string, path: Path, schema: Schema, options: Options): Con
     options.fields.append(row)
     return {
       path,
+      row,
       show(written) {
         color.value =
           typeof written === 'string' && /^#[0-9a-f]{6}$/i.test(written) ? written : (usual(schema) ?? '#888888')
@@ -100,6 +106,7 @@ function field(label: string, path: Path, schema: Schema, options: Options): Con
     options.fields.append(row)
     return {
       path,
+      row,
       show(written, grown) {
         const value = typeof written === 'number' ? written : (grown ?? Number(usual(schema) ?? (low + high) / 2))
         if (document.activeElement !== slider) slider.value = String(value)
@@ -139,7 +146,15 @@ export function buildSliders(options: Options): Sliders {
     show()
   }
   const show = () => {
-    for (const control of controls) control.show(fieldOf(person, control.path), options.grown(control.path))
+    for (const { path, row, show: shows } of controls) {
+      shows(fieldOf(person, path), options.grown(path))
+      // Turned off with the reason; what is written can still be left out.
+      const why = options.idle(path, person)
+      row.classList.toggle('idle', why !== undefined)
+      row.title = why ?? row.dataset.about ?? ''
+      for (const input of row.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))
+        input.disabled = why !== undefined
+    }
   }
 
   const buttons = TABS.map((tab) => {

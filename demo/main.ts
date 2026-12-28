@@ -1,7 +1,8 @@
 import { EXAMPLES, checkPerson, personGuide, type Person, type Problem } from '../src/index.js'
+import { puppetNotes } from '../src/puppet/notes.js'
 import { openChat, type Desk } from './chat.js'
 import { buildSliders } from './sliders.js'
-import { readText, withField, type Path } from './text.js'
+import { fieldOf, readText, withField, type Path } from './text.js'
 import { createView, type View } from './view.js'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -69,6 +70,15 @@ const sliders = buildSliders({
   fields: $('fields'),
   set: (path: Path, value: unknown) => write(withField(source.value, path, value)),
   grown: (path) => view?.grown(path),
+  idle(path, person) {
+    if (fieldOf(person, ['look']) !== 'puppet') return undefined
+    // Somebody with this field alone, and the haircut, on which it depends what shows of the hair.
+    const alone = path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), 1) as { hair?: object }
+    const style = fieldOf(person, ['hair', 'style'])
+    return puppetNotes({ ...alone, hair: { ...alone.hair, style } } as Person).find(
+      (note) => note.path.join() === path.join(),
+    )?.message
+  },
 })
 
 const examples = $<HTMLSelectElement>('examples')

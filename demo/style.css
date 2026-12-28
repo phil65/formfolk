@@ -279,6 +279,9 @@ main {
 .field.unset span {
   color: var(--dim);
 }
+.field.idle > :not(button) {
+  opacity: 0.4;
+}
 .field button {
   border: 0;
   background: none;

@@ -35,6 +35,7 @@ import {
   type Pose,
   posed,
   POSES,
+  PUPPET,
   type Problem,
   readModel,
   type Vec3,
@@ -109,18 +110,20 @@ const SAID = ['Good morning! How are you today?', 'Hello there, nice to see you.
 /** Pixels of a picture for the agent, each way. */
 const PICTURE = 768
 
-/** The box around the skin of the whole body, or of what hangs on the head or the shoulders. */
+/** The box around the whole body, or around what hangs on the head or the shoulders. */
 function boxOf(figure: Figure, pose: Pose, frame: Frame): Box3 {
-  const skin = figure.parts[0]!
   const { joints, skinning } = figure.skeleton
-  const at = posed(figure, skin, pose)
   const box = new Box3()
   const point = new Vector3()
-  for (let v = 0; v < at.length / 3; v++) {
-    const name = joints[skinning[skin.joints[v * 4]!]!.follows]!.name
-    if (frame === 'face' && name !== 'head') continue
-    if (frame === 'bust' && !BUST.includes(name)) continue
-    box.expandByPoint(point.set(at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!))
+  // The skin frames a natural person; a puppet has its trunk, feet and hair in other parts.
+  for (const part of figure.model === PUPPET ? figure.parts : figure.parts.slice(0, 1)) {
+    const at = posed(figure, part, pose)
+    for (let v = 0; v < at.length / 3; v++) {
+      const name = joints[skinning[part.joints[v * 4]!]!.follows]!.name
+      if (frame === 'face' && name !== 'head') continue
+      if (frame === 'bust' && !BUST.includes(name)) continue
+      box.expandByPoint(point.set(at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!))
+    }
   }
   return box
 }
@@ -423,6 +426,8 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     grown(path) {
       const [group, name] = path
       if (!grew || typeof name !== 'string') return undefined
+      // A puppet has its height from the text; the rest of its body is no measure that could be written there.
+      if (figure?.model === PUPPET && group === 'body') return name === 'height' ? figure.measures.height : NaN
       if (group === 'body') return (grew.body as Record<string, number>)[name]
       if (group === 'face') return (grew.face as Record<string, number>)[name]
       return undefined
