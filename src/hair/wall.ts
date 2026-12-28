@@ -6,6 +6,8 @@ const CELL = 6
 const COLUMNS = 360 / CELL
 /** Metres of height a row of the grid spans. */
 const ROW = 0.012
+/** Metres that a triangle may reach below the lowest row: longer than any edge. */
+const EDGE = 0.3
 
 /**
  * The body as hanging hair meets it: for a height and a direction around, how far head, neck and trunk are from an
@@ -16,7 +18,10 @@ export type Wall = (az: number, y: number) => number
 /** What the wall is made of: the skin, or a garment. */
 type Surface = Pick<Part, 'positions' | 'index' | 'joints' | 'weights'>
 
-/** For each vertex 1 if it is no wall: below `lowest`, or going with an arm (hair falls behind arms, not over them). */
+/**
+ * For each vertex 1 if it is no wall: below `lowest`, or going with an arm (hair falls behind arms, not over them).
+ * A triangle counts if one corner does: without those at the border there would be a hole behind each shoulder.
+ */
 function outside(facts: BodyFacts, { positions, joints, weights }: Surface, lowest: number): Uint8Array {
   const { skinning, joints: all } = facts.skeleton
   const arm = skinning.map(({ follows }) => /_(arm|elbow|hand)/.test(all[follows]!.name))
@@ -39,12 +44,13 @@ export function wallOf(facts: BodyFacts, worn: readonly Part[], x: number, z: nu
     const out = outside(facts, surface, lowest)
     const turn = new Float64Array(out.length)
     for (let v = 0; v < turn.length; v++) {
-      if (!out[v]) turn[v] = Math.atan2(positions[v * 3]! - x, positions[v * 3 + 2]! - z) / RAD
+      if (positions[v * 3 + 1]! > lowest - EDGE)
+        turn[v] = Math.atan2(positions[v * 3]! - x, positions[v * 3 + 2]! - z) / RAD
     }
     const mine: number[][] = Array.from({ length: COLUMNS * rows }, () => [])
     for (let t = 0; t < index.length; t += 3) {
       const [a, b, c] = [index[t]!, index[t + 1]!, index[t + 2]!]
-      if (out[a] || out[b] || out[c]) continue
+      if (out[a] && out[b] && out[c]) continue
       let [first, second, third] = [turn[a]!, turn[b]!, turn[c]!]
       if (Math.max(first, second, third) - Math.min(first, second, third) > 180) {
         if (first < 0) first += 360
@@ -58,7 +64,7 @@ export function wallOf(facts: BodyFacts, worn: readonly Part[], x: number, z: nu
       const from = around ? 0 : Math.floor((least + 180) / CELL)
       const to = around ? COLUMNS - 1 : Math.floor((most + 180) / CELL)
       const [ya, yb, yc] = [positions[a * 3 + 1]!, positions[b * 3 + 1]!, positions[c * 3 + 1]!]
-      const low = Math.floor((Math.min(ya, yb, yc) - lowest) / ROW)
+      const low = Math.max(0, Math.floor((Math.min(ya, yb, yc) - lowest) / ROW))
       const high = Math.min(rows - 1, Math.floor((Math.max(ya, yb, yc) - lowest) / ROW))
       for (let row = low; row <= high; row++) {
         for (let column = from; column <= to; column++) mine[row * COLUMNS + (column % COLUMNS)]!.push(t)

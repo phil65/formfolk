@@ -68,8 +68,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   turned half around (no pose does it) leaves its cloth without a direction.
 - **Hair:** all of long hair goes behind the shoulders, whatever the head does; where its locks crowd together over the
   shoulder blades small dark edges show from near; with the head turned far the lock beside the face is drawn back in a
-  straight line; near the crown some roots of locks show the darker cap; `curls` are short curved locks, not ringlets;
-  hair does not swing.
+  straight line below the ear; near the crown some roots of locks show the darker cap; `curls` are short curved locks,
+  not ringlets; hair does not swing.
 - **Acting:** no steps backwards or sideways (how they would be built: "Next steps"); no clips. A runner's fists leave
   the thumb out. A turn on the spot ends before the way after it begins, instead of going over into its first step.
   On stairs feet stand level, but a foot that swings knows nothing of the edges between. Long steps end where legs do (a

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { parse } from 'yaml'
-import { buildFigure, express, type Part, posed, POSES, restPose, shaped } from '../src/figure'
+import { about, buildFigure, express, type Part, posed, POSES, restPose, shaped, times, turn } from '../src/figure'
 import { growBody } from '../src/figure/build'
 import { brows, hair, headOf, lashes, STYLES } from '../src/hair'
 import { dressed } from '../src/hair/head'
@@ -191,4 +191,50 @@ test('long hair lies over the shirt and stays on it when the trunk and the head 
   expect(through).toBeLessThan(0.01 * seen)
   // By height alone it was 13 cm: the hair of one side was drawn through the shoulder.
   expect(parted).toBeLessThan(0.04)
+})
+
+test('hair on the skull stays there when the head is tilted and turned', () => {
+  for (const [style, size] of [
+    ['long', 1],
+    ['long', 1.5],
+    ['bob', 1],
+  ] as const) {
+    const person: Person = { hair: { style, length: 1 }, style: { head: size }, wear: [] }
+    const figure = buildFigure(person, model)
+    const mine = partOf(figure, 'hair')
+    const head = headOf(growBody(person, model).facts)
+    const { joints, skinning } = figure.skeleton
+    const bone = skinning.findIndex(({ follows, driver }) => joints[follows]!.name === 'head' && driver < 0)
+    // The same hair as if all of it went with the skull.
+    const skull = {
+      ...mine,
+      joints: new Uint8Array(mine.joints.length).fill(bone),
+      weights: mine.weights.map((_, i) => (i % 4 ? 0 : 255)),
+    }
+    const on: number[] = []
+    for (let v = 0; v < mine.positions.length / 3; v++) {
+      const { az, el, r } = head.toward([
+        mine.positions[v * 3]!,
+        mine.positions[v * 3 + 1]!,
+        mine.positions[v * 3 + 2]!,
+      ])
+      if (el > head.hairline(az) - 1 && r < head.skull(az, el) + 0.012 * size) on.push(v)
+    }
+    expect(on.length).toBeGreaterThan(1000)
+    let most = 0
+    for (const [up, around] of [
+      [-25, 0],
+      [30, 0],
+      [-15, 60],
+    ] as const) {
+      const pose = restPose(figure)
+      turn(figure, pose, 'neck', about([0, 1, 0], around / 2))
+      turn(figure, pose, 'head', times(about([0, 1, 0], around / 2), about([1, 0, 0], up)))
+      const [now, still] = [posed(figure, mine, pose), posed(figure, skull, pose)]
+      for (const v of on) {
+        most = Math.max(most, ...[0, 1, 2].map((axis) => Math.abs(now[v * 3 + axis]! - still[v * 3 + axis]!)))
+      }
+    }
+    expect(most).toBeLessThan(0.003)
+  }
 })

@@ -125,8 +125,14 @@ export function headOf(facts: BodyFacts): Head {
   return head
 }
 
-/** The lowest height that a wall is asked for. */
-const lowestOf = (facts: BodyFacts) => facts.skeleton.joints.find(({ name }) => name === 'hips')!.rest[1] - 0.1
+/** Metres under the chest's joint that the longest hair ends. */
+export const LONGEST = 0.32
+
+/** The lowest height that a wall is asked for: under the hips, and under the longest hair on somebody small. */
+function lowestOf(facts: BodyFacts): number {
+  const height = (name: string) => facts.skeleton.joints.find((joint) => joint.name === name)!.rest[1]
+  return Math.min(height('hips') - 0.1, height('spine_3') - LONGEST - 0.03)
+}
 
 /** The same head over a body that wears these parts. */
 export function dressed(facts: BodyFacts, head: Head, parts: readonly Part[]): Head {

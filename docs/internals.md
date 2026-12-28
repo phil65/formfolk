@@ -187,7 +187,7 @@ angles in degrees: `az` around (0 the face, 90 the person's left, 180 the back) 
 | --- | --- |
 | `skull(az, el)` | metres to the skin that way: a line cast at the triangles of head and neck, ears left out unless asked for |
 | `hairline(az)` | the `el` where hair ends: forehead, temple, sideburn, the notch around the ear, then a height that falls to the nape. Never below -60: lower lines run along the neck |
-| `wall(az, y)` | how far head, neck and trunk reach at a height, from the upright line through the head: what hanging hair lies on; arms are no wall |
+| `wall(az, y)` | how far head, neck and trunk reach at a height, from the upright line through the head: what hanging hair lies on, down to under the hips and under the longest hair; arms are no wall |
 | `worn(az, y)` | the same with the clothes over it, once `dressed(facts, head, parts)` has given them to the head. Without clothes it is `wall` |
 | `levels`, `ears`, `size` | heights (crown, brow, ears, chin, neck, chest), where the ears are, and how much larger than natural the head is |
 
@@ -223,8 +223,9 @@ Hair has no face shapes (`moving` is 0). Its weights go by height: the head down
 `spine_3` below the shoulders. A style that says `rests` (`long`) goes by what it lies on instead (`byRest` in
 `mesh.ts`): from the top of the shoulders down it has the weights of the trunk's skin behind it, taken on a grid
 around the body and mixed between its places, so neighbouring locks stay together; an arm counts as its shoulder, a
-leg as the hips. From there up to the top of the ears it goes over to the neck and the head. So a turned head winds the
-hair, a shoulder stays under it, and the ends follow the hips. It does not swing.
+leg as the hips. From there up to the top of the ears it goes over to the neck and the head, above the jaw only as far
+as it hangs off the skull: the closed layer and the locks on it stay with the head. So a turned head winds the hair, a
+shoulder stays under it, and the ends follow the hips. It does not swing.
 
 **Brows and lashes** (`face.ts`) are parts that move with the face: every vertex follows a skin vertex with its face
 shapes (`partOn`). A brow is one lock through the landmarks `f17`…`f21` and `f22`…`f26`, so `face.brows.height` and

@@ -18,7 +18,7 @@ import {
   whorl,
 } from './flow.js'
 import { hang } from './fall.js'
-import { direction, type Head } from './head.js'
+import { direction, type Head, LONGEST } from './head.js'
 import type { Lock } from './lock.js'
 import type { Wall } from './wall.js'
 
@@ -295,7 +295,7 @@ const long: Styler = (head, given) => {
     rests: true,
   }
   const { levels } = head
-  const hem = lerp(levels.neck - 0.07, levels.chest - 0.32, given.length)
+  const hem = lerp(levels.neck - 0.07, levels.chest - LONGEST, given.length)
   const locks = curtain(head, given, hairdo, {
     line: partingOf(head, to),
     front: to > 0 ? [52, 30] : to < 0 ? [30, 52] : [42, 42],
