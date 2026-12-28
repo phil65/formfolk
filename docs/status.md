@@ -66,9 +66,10 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   1.5° in a stride. Better light would need normals made from the posed triangles.
 - **Coats:** a top ends at the middle of the thigh at most; a coat below the knee would need a tail there too. A leg
   turned half around (no pose does it) leaves its cloth without a direction.
-- **Hair:** long hair lies across the whole back, so a shirt shows through its parting in places, and in `twist` a
-  shoulder comes through it; `long` makes dark wings at the shoulders; near the crown some roots of locks show the
-  darker cap; `curls` are short curved locks, not ringlets; hair does not swing.
+- **Hair:** all of long hair goes behind the shoulders, whatever the head does; where its locks crowd together over the
+  shoulder blades small dark edges show from near; with the head turned far the lock beside the face is drawn back in a
+  straight line; near the crown some roots of locks show the darker cap; `curls` are short curved locks, not ringlets;
+  hair does not swing.
 - **Acting:** no steps backwards or sideways (how they would be built: "Next steps"); no clips. A runner's fists leave
   the thumb out. A turn on the spot ends before the way after it begins, instead of going over into its first step.
   On stairs feet stand level, but a foot that swings knows nothing of the edges between. Long steps end where legs do (a
@@ -84,7 +85,7 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 
 1. The first host: people on a film stage (design §11). Built on 0.2.0 and in its main since 2026-12-28: the server builds and
    packs, the stage unpacks and plays, the coarse body by default, the face shapes once per film.
-2. Fixes by what that film shows (below), then hair (the gap, curls), a shirt's fit on a man, the skirt's hem.
+2. Fixes by what that film shows (below), then hair (curls), the skirt's hem.
 3. Steps backwards and sideways, for somebody who backs off or makes room. Not built; how it would fit:
    - `go` gets a field for it (`{ go: { to, back: true } }`), as it is a way with an end and a second of arrival like any
      other; a run or `via` with it is an error, and they turn their back to the goal first when it is not behind them.

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Long hair stays whole when the head or the trunk turns: it rests on the shoulders and the back, moves with them there
+  and winds between them and the head, so no shoulder comes through it. Long hair and a ponytail lie on the clothes
+  instead of on the skin under them, so no shirt shows through, and long hair falls behind the shoulders without wings.
+  A `Maker` is handed the parts made before its own (`made`).
 - Shirts, sweaters and jackets hang: from bust, belly and shoulder blades the cloth falls to the hem instead of going
   back to the body, and a tucked one comes back to the waistband. `fit` says how much: below 0.3 a top clings more and
   more, at 0 it follows the body as before. Tops render differently; in `piecesOf` their pieces have a new field `falls`.

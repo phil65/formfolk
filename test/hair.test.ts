@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 import { parse } from 'yaml'
-import { buildFigure, express, type Part, restPose, shaped } from '../src/figure'
+import { buildFigure, express, type Part, posed, POSES, restPose, shaped } from '../src/figure'
 import { growBody } from '../src/figure/build'
 import { brows, hair, headOf, lashes, STYLES } from '../src/hair'
+import { dressed } from '../src/hair/head'
 import { EXAMPLES, type HairStyle, type Person, readPerson } from '../src/person'
 import { model } from './body'
 
@@ -157,4 +158,37 @@ test('thicker brows are wider, and brows take their own colour', () => {
   const green = brows(facts, { face: { brows: { color: '#10c020' } } }).parts[0]!
   const middle = Math.floor(green.colors.length / 6) * 3 + 3
   expect(green.colors[middle + 1]!).toBeGreaterThan(green.colors[middle]!)
+})
+
+test('long hair lies over the shirt and stays on it when the trunk and the head turn', () => {
+  const person: Person = { body: { build: 'woman' }, hair: { style: 'long', length: 1 }, wear: [{ kind: 'shirt' }] }
+  const figure = buildFigure(person, model)
+  const { facts } = growBody(person, model)
+  const [mine, shirt] = [partOf(figure, 'hair'), partOf(figure, 'shirt')]
+  const head = headOf(facts)
+  const wall = dressed(facts, head, [shirt]).worn
+  const turned = POSES.twist(figure)
+  const [hairThen, shirtThen] = [posed(figure, mine, turned), posed(figure, shirt, turned)]
+  const between = (a: ArrayLike<number>, v: number, b: ArrayLike<number>, w: number) =>
+    Math.hypot(a[v * 3]! - b[w * 3]!, a[v * 3 + 1]! - b[w * 3 + 1]!, a[v * 3 + 2]! - b[w * 3 + 2]!)
+  let [through, parted, seen] = [0, 0, 0]
+  for (let v = 0; v < mine.positions.length / 3; v += 5) {
+    const y = mine.positions[v * 3 + 1]!
+    if (y > head.levels.neck - 0.05) continue
+    seen++
+    const [x, z] = [mine.positions[v * 3]! - head.centre[0], mine.positions[v * 3 + 2]! - head.centre[2]]
+    if (Math.hypot(x, z) < wall((Math.atan2(x, z) * 180) / Math.PI, y)) through++
+    let near = 0
+    for (let w = 1; w < shirt.positions.length / 3; w++) {
+      if (between(mine.positions, v, shirt.positions, w) < between(mine.positions, v, shirt.positions, near)) near = w
+    }
+    parted = Math.max(
+      parted,
+      Math.abs(between(hairThen, v, shirtThen, near) - between(mine.positions, v, shirt.positions, near)),
+    )
+  }
+  expect(seen).toBeGreaterThan(200)
+  expect(through).toBeLessThan(0.01 * seen)
+  // By height alone it was 13 cm: the hair of one side was drawn through the shoulder.
+  expect(parted).toBeLessThan(0.04)
 })

@@ -20,6 +20,7 @@ import {
 import { hang } from './fall.js'
 import { direction, type Head } from './head.js'
 import type { Lock } from './lock.js'
+import type { Wall } from './wall.js'
 
 const RAD = Math.PI / 180
 
@@ -45,6 +46,8 @@ export interface Hairdo {
   hollow?(az: number, down: number, lift: number): number
   /** How dull: 1 is matt. */
   roughness: number
+  /** It lies on the shoulders and the back, and moves with them there. Left out: it only hangs. */
+  rests?: boolean
   locks: Lock[]
   /** Balls of hair (a knot, a curl): where, how large, and their colour if it is not the closed layer's. */
   balls?: { centre: Vec3; radius: number; color?: Rgb }[]
@@ -184,8 +187,11 @@ interface Curtain {
   /** Where around the body a lock hangs at a height, and how far out: see `Fall`. */
   around(az: number, y: number): number
   out(y: number): number
+  on: Wall
   /** Layers below the outer one: each a little shorter, darker and nearer to the head. */
   under: number
+  /** Metres from one layer to the next where they lie on the body. */
+  deep: number
 }
 
 /** Long hair: locks from a parting over the head, down both sides and the back, hanging from where the head ends. */
@@ -228,7 +234,8 @@ function curtain(head: Head, given: HairGiven, hairdo: Pick<Hairdo, 'lift'>, the
             step: 0.022 * s,
             around: the.around,
             out: the.out,
-            clear: 0.006 * s - inner * 0.5,
+            on: the.on,
+            clear: 0.0035 * s + (the.under - layer) * the.deep,
           },
         }),
       )
@@ -268,7 +275,10 @@ const bob: Styler = (head, given) => {
     around: (az) => az,
     // The ends turn in, towards the neck.
     out: (y) => 1 - 0.22 * smooth((hem + 0.07 * s - y) / (0.08 * s)),
+    // It ends over the shoulders: a shirt there would only spread its tips.
+    on: head.wall,
     under: 1,
+    deep: 0.0025 * s,
   })
   return { ...hairdo, locks }
 }
@@ -282,6 +292,7 @@ const long: Styler = (head, given) => {
     fade: 0.15,
     scalp: 0,
     roughness: 0.42,
+    rests: true,
   }
   const { levels } = head
   const hem = lerp(levels.neck - 0.07, levels.chest - 0.32, given.length)
@@ -294,14 +305,20 @@ const long: Styler = (head, given) => {
     wide: 0.034 * s,
     thick: 0.007 * s,
     blunt: 0.6,
-    // At the shoulders the hair gives way to them: all of it goes behind, what hung beside the face too.
+    // At the shoulders the hair gives way to them: all of it goes behind, what hung beside the face too. Below them
+    // it spreads over the back.
     around: (az, y) => {
-      const low = smooth((levels.chin + 0.03 - y) / (levels.chin - levels.neck))
+      const behind = smooth((levels.earBottom + 0.02 - y) / (levels.earBottom - levels.neck - 0.025))
+      const spread = smooth((levels.neck - 0.04 - y) / 0.14)
       const wide = Math.abs(az)
-      return (Math.sign(az) || 1) * lerp(wide, Math.max(wide, 102 + 78 * smooth((wide - 30) / 150)), low)
+      const first = lerp(128, 112, spread)
+      const to = Math.max(wide, 180 - ((180 - first) * (180 - wide)) / 150)
+      return (Math.sign(az) || 1) * lerp(wide, to, behind)
     },
     out: () => 1,
+    on: head.worn,
     under: 1,
+    deep: 0.007 * s,
   })
   return { ...hairdo, locks }
 }
@@ -386,7 +403,7 @@ const ponytail: Styler = (head, given) => {
   }
   // Below the tie it swings in towards the neck as far as the body lets it.
   const out = (y: number) => lerp(1, 0.55, smooth((tie[1] - y) / (0.3 * s)))
-  const fall = { below: () => 0, until: hem, step: 0.022 * s, around: (az: number) => az, out }
+  const fall = { below: () => 0, until: hem, step: 0.022 * s, around: (az: number) => az, out, on: head.worn }
   hang(head, spine, { ...fall, clear: 1.05 * thick }, 0)
   const last = spine.points.length - 1
   const strands = 8

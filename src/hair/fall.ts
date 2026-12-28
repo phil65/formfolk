@@ -1,6 +1,7 @@
 import type { Vec3 } from '../figure/types.js'
 import type { Head } from './head.js'
 import type { Lock } from './lock.js'
+import type { Wall } from './wall.js'
 
 const RAD = Math.PI / 180
 
@@ -16,7 +17,9 @@ export interface Fall {
   around(az: number, y: number): number
   /** Its distance from the upright line through the head at a height, as a share of the distance it left with. */
   out(y: number): number
-  /** Metres it stays off the body. */
+  /** What it lies on: the bare body, or what is worn over it. */
+  on: Wall
+  /** Metres it stays off that. */
   clear: number
 }
 
@@ -26,7 +29,7 @@ const INWARDS = 0.45
 
 /**
  * Lets a lock hang from its last point. It falls straight (at the distance `fall.out` says), and where the body is
- * in the way it lies on it: the body is a distance for each height and direction (`head.wall`), so nothing is pushed
+ * in the way it lies on it: the body is a distance for each height and direction (`fall.on`), so nothing is pushed
  * about and every lock comes to rest the same way.
  */
 export function hang(head: Head, lock: Lock, fall: Fall, thick: number): void {
@@ -43,7 +46,7 @@ export function hang(head: Head, lock: Lock, fall: Fall, thick: number): void {
   const least = heights.map((y, i) => {
     let far = 0
     for (const turn of [-5, 0, 5]) {
-      for (const up of [-0.4, 0, 0.4]) far = Math.max(far, head.wall(around[i]! + turn, y + up * fall.step))
+      for (const up of [-0.4, 0, 0.4]) far = Math.max(far, fall.on(around[i]! + turn, y + up * fall.step))
     }
     return far + fall.clear + thick
   })

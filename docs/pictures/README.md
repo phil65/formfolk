@@ -110,5 +110,5 @@ are lumpy from near.
 
 In the hair sheets, look at the hairline (forehead, temples, around the ears, nape), at the crown from above, and at
 where hanging hair meets ears and shoulders. Known weak spots: `curls` are short curved locks, not ringlets; a thin short `bob`
-shows its single locks beside the face; very long hair keeps to the chest when the hips turn, and a shoulder comes
-through its wide curtain there (`hair-poses.png`, twist).
+shows its single locks beside the face; over the shoulder blades, where the locks of `long` crowd together, small dark
+edges show. In `hair-poses.png`, twist, long hair winds from the head to the back in one piece, without a shoulder in it.

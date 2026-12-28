@@ -18,7 +18,8 @@ export interface Made {
   hidden?: Uint8Array
   lift?: number
 }
-export type Maker = (facts: BodyFacts, person: Person) => Made
+/** `made` are the parts of the makers before it: hair lies on the clothes. */
+export type Maker = (facts: BodyFacts, person: Person, made?: readonly Part[]) => Made
 
 /** Who adds parts to the bare body, in this order. Clothes and hair put their maker here. */
 export const MAKERS: Maker[] = [wear, hair, brows, lashes]
@@ -348,12 +349,12 @@ export function buildFigure(person: Person, model: Model): Figure {
     measures: facts.measures,
     manner: person.manner ?? USUAL.manner,
     skeleton: facts.skeleton,
-    parts,
+    parts: [...parts],
   }
   const hidden = new Uint8Array(facts.index.length / 3)
   let lift = 0
   for (const make of MAKERS) {
-    const made = make(facts, person)
+    const made = make(facts, person, figure.parts.slice(parts.length))
     figure.parts.push(...made.parts)
     made.hidden?.forEach((covered, t) => {
       if (covered) hidden[t] = 1

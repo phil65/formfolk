@@ -1,4 +1,4 @@
-import type { BodyFacts, Vec3 } from '../figure/types.js'
+import type { BodyFacts, Part, Vec3 } from '../figure/types.js'
 import { LIMBS } from '../model/names.js'
 import { meet } from './ray.js'
 import { type Wall, wallOf } from './wall.js'
@@ -27,8 +27,10 @@ export interface Head {
   toward(point: Vec3): { az: number; el: number; r: number }
   /** Where the hair ends, as `el` for every `az`: forehead, temples, around the ears, the nape. */
   hairline(az: number): number
-  /** The body below the head, for hair that hangs: metres from the upright line through the head's middle. */
+  /** The bare body below the head, for hair that hangs: metres from the upright line through the head's middle. */
   wall: Wall
+  /** The same with the clothes on it, for hair that lies on the back. */
+  worn: Wall
   /** Heights to hang hair by, in metres over the floor. */
   levels: { crown: number; brow: number; earTop: number; earBottom: number; chin: number; neck: number; chest: number }
   /** The ears as directions: `front` and `back` in `az`, `top` and `bottom` in `el`, for the left ear. */
@@ -121,6 +123,17 @@ export function headOf(facts: BodyFacts): Head {
   let head = HEADS.get(facts)
   if (!head) HEADS.set(facts, (head = measured(facts)))
   return head
+}
+
+/** The lowest height that a wall is asked for. */
+const lowestOf = (facts: BodyFacts) => facts.skeleton.joints.find(({ name }) => name === 'hips')!.rest[1] - 0.1
+
+/** The same head over a body that wears these parts. */
+export function dressed(facts: BodyFacts, head: Head, parts: readonly Part[]): Head {
+  if (!parts.length) return head
+  let worn: Wall | undefined
+  const [x, , z] = head.centre
+  return { ...head, worn: (az, y) => (worn ??= wallOf(facts, parts, x, z, lowestOf(facts)))(az, y) }
 }
 
 function measured(facts: BodyFacts): Head {
@@ -233,13 +246,15 @@ function measured(facts: BodyFacts): Head {
     }
     return el
   }
+  const bare: Wall = (az, y) => (wall ??= wallOf(facts, [], centre[0], centre[2], lowestOf(facts)))(az, y)
   return {
     centre,
     size,
     skull,
     at,
     toward,
-    wall: (az, y) => (wall ??= wallOf(facts, centre[0], centre[2], joint('hips')[1] - 0.1))(az, y),
+    wall: bare,
+    worn: bare,
     hairline,
     levels: {
       crown: crown[1],

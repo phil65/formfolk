@@ -3,7 +3,7 @@ import { mix, rgb } from '../figure/colors.js'
 import { USUAL } from '../person/shapes.js'
 import { hairOf } from '../person/usual.js'
 import { cap } from './cap.js'
-import { headOf } from './head.js'
+import { dressed, headOf } from './head.js'
 import { sweep } from './lock.js'
 import { ball, emptyMesh, hairPart } from './mesh.js'
 import { STYLES } from './styles.js'
@@ -14,10 +14,10 @@ export { type Lock, sweep } from './lock.js'
 export { type HairGiven, type Hairdo, type Styler, STYLES } from './styles.js'
 
 /** The hair of a person: nothing for `bald`. */
-export const hair: Maker = (facts, person) => {
+export const hair: Maker = (facts, person, made = []) => {
   const given = { ...USUAL.hair, ...hairOf(person) }
   if (given.style === 'bald') return { parts: [] }
-  const head = headOf(facts)
+  const head = dressed(facts, headOf(facts), made)
   const color = rgb(given.color)
   const hairdo = STYLES[given.style](head, {
     length: given.length,
@@ -38,5 +38,5 @@ export const hair: Maker = (facts, person) => {
   })
   for (const { centre, radius, color: own } of hairdo.balls ?? []) ball(mesh, centre, radius, own ?? layer, head.centre)
   for (const lock of hairdo.locks) sweep(mesh, lock)
-  return { parts: [hairPart(facts, head, 'hair', mesh, hairdo.roughness)] }
+  return { parts: [hairPart(facts, head, 'hair', mesh, hairdo)] }
 }

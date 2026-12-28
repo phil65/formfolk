@@ -35,8 +35,9 @@ Person ── solvePerson (src/model/solve.ts) ──► amounts of the model's 
 
 ## Adding parts: a maker
 
-A maker is a function `(facts: BodyFacts, person: Person) => Made` in its own folder (`src/wear/`, `src/hair/`), listed
-in `MAKERS` in `src/figure/build.ts` in the order the parts are drawn. The package has `sideEffects: false`, so there
+A maker is a function `(facts: BodyFacts, person: Person, made?: readonly Part[]) => Made` in its own folder
+(`src/wear/`, `src/hair/`), listed in `MAKERS` in `src/figure/build.ts` in the order the parts are drawn. `made` are the
+parts of the makers before it. The package has `sideEffects: false`, so there
 is no registry that fills itself: add the import and the name to that array.
 
 ```ts
@@ -186,7 +187,8 @@ angles in degrees: `az` around (0 the face, 90 the person's left, 180 the back) 
 | --- | --- |
 | `skull(az, el)` | metres to the skin that way: a line cast at the triangles of head and neck, ears left out unless asked for |
 | `hairline(az)` | the `el` where hair ends: forehead, temple, sideburn, the notch around the ear, then a height that falls to the nape. Never below -60: lower lines run along the neck |
-| `wall(az, y)` | how far head, neck and trunk reach at a height, from the upright line through the head: what hanging hair lies on |
+| `wall(az, y)` | how far head, neck and trunk reach at a height, from the upright line through the head: what hanging hair lies on; arms are no wall |
+| `worn(az, y)` | the same with the clothes over it, once `dressed(facts, head, parts)` has given them to the head. Without clothes it is `wall` |
 | `levels`, `ears`, `size` | heights (crown, brow, ears, chin, neck, chest), where the ears are, and how much larger than natural the head is |
 
 All sizes in a style are multiples of `size`, so a head of 1.5 has the same hair, larger.
@@ -209,13 +211,20 @@ Three ways to lay locks, in `styles.ts` and `flow.ts`:
 - `curtain`: long locks from a parting down the sides and the back. They leave the head below the ears and hang
   (`hang` in `fall.ts`): straight down, and where `wall` is in the way they lie on it, with a limit on how fast they
   go out and come back in, so nothing kinks over an ear or a shoulder. `bob` ends over the shoulders; `long` sends
-  all hair behind them. Nothing is pushed out of the body point by point: every lock comes to rest the same way.
+  all hair behind them, before it is out as far as they are, and spreads it over the back below. Nothing is pushed out
+  of the body point by point: every lock comes to rest the same way.
 - the tail of a ponytail: one hung line, eight strands wound around it.
 - `curls`: overlapping curved ridges on the closed cap, instead of individual balls.
 
+`long` and the tail of a `ponytail` lie on the clothes (`worn`): `buildFigure` hands every maker the parts made before
+it. A `bob` ends over the shoulders and asks the bare body: a shirt there would only spread its tips.
+
 Hair has no face shapes (`moving` is 0). Its weights go by height: the head down to the jaw, then the neck, then
-`spine_3` below the shoulders, so long hair stays on the back when the head turns. It does not swing, and it does not
-follow the hips: the ends of very long hair stay with the chest in `twist`.
+`spine_3` below the shoulders. A style that says `rests` (`long`) goes by what it lies on instead (`byRest` in
+`mesh.ts`): from the top of the shoulders down it has the weights of the trunk's skin behind it, taken on a grid
+around the body and mixed between its places, so neighbouring locks stay together; an arm counts as its shoulder, a
+leg as the hips. From there up to the top of the ears it goes over to the neck and the head. So a turned head winds the
+hair, a shoulder stays under it, and the ends follow the hips. It does not swing.
 
 **Brows and lashes** (`face.ts`) are parts that move with the face: every vertex follows a skin vertex with its face
 shapes (`partOn`). A brow is one lock through the landmarks `f17`…`f21` and `f22`…`f26`, so `face.brows.height` and
