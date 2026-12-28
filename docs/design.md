@@ -51,7 +51,7 @@ cloth simulation.
 | Existing character tools | none forked; own code | their formats and UIs don't fit, and the best hair and faces around rest on MetaHuman data under Epic's EULA |
 | How a body is described | by measures in metres, solved to the most likely body that has them | no opaque sliders; measured, section 3 |
 | Look | a setting, not a decision: `style` goes from natural proportions to a cartoon, shading is smooth or faceted; clean colours, no skin textures | needs no photos, and a host with low-poly animals can match them |
-| Between server and stage | own small binary pack, not GLB (not built yet) | both reviewers agree; 68 sparse face shapes would become dense morph targets |
+| Between server and stage | own small binary pack, not GLB | both reviewers agree; 68 sparse face shapes would become dense morph targets |
 | Face shapes | added on the CPU | few are active at a time; no 68-layer texture per person |
 | Walking | planned footsteps and leg IK; the rest of the body by code today, by clips later | clips alone slide as soon as leg length, speed or path differ |
 | Tools | Bun for everything, Python only for the one script that reads GNM's files | one tool; the data script needs numpy |
@@ -245,7 +245,7 @@ person text ── parse (host) ──> Person ── checkPerson ──> Proble
                                   │
                       body.bin ───┤ buildFigure                      formfolk         no three.js, no files
                                   ▼
-                               Figure ── packFigure ──> bytes ── unpackFigure ──> Figure          (pack: not built yet)
+                               Figure ── packFigure ──> bytes ── unpackFigure ──> Figure
                                                                                     │
                                                  createActor ───── poseAt(t) ───────┤   formfolk/act     no three.js
                                                                                     ▼
@@ -371,9 +371,10 @@ Brows and lashes are made the same way and take over the face shapes of the skin
 
 ### The files
 
-`body.bin` (built) and the packed figure (not built yet) start with 4 bytes magic (`FFBD` body, `FFIG` figure), a
+`body.bin` and the packed figure start with 4 bytes magic (`FFBD` body, `FFIG` figure), a
 version, the length of a JSON header, the header (names, ids, table of blocks) and the blocks. Little-endian.
-Positions `int16` in steps of 0.05 mm, weights rounded so that they sum to 255. Reading checks magic, version, lengths
+Positions `int16` in steps of 0.05 mm, weights rounded so that they sum to 255. The body is gzipped; a packed figure
+is not, so a stage reads it without decompression (`internals.md`, "The pack"). Reading checks magic, version, lengths
 and ranges and says what is wrong. A fixed format is what the promise of equal bytes needs (a reviewer's point).
 
 ## 9. Acting

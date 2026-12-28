@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- `packFigure(figure)` and `unpackFigure(bytes)`: a figure as bytes, for a server that builds and a stage that draws.
+  `packShapes` delivers the face shapes once for many people, `{ face: false }` leaves them out; `gzip` and `gunzip`.
+
 ## [0.1.0] - 2026-12-28
 
 The first version, a trial: the format (`version: 0`) and the API may change.

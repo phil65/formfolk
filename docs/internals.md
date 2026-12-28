@@ -296,6 +296,37 @@ a nested bone tree would apply a twist twice. Face shapes are added on the CPU f
 normals for the triangles around them; three.js morph targets would need 68 targets a part. `joint(name)` is an
 `Object3D` that moves with a joint. A test compares three.js's own skinning with `posed`.
 
+## The pack
+
+`packFigure(figure)` gives bytes, `unpackFigure(bytes)` the figure again (`src/figure/pack.ts`): what a server builds
+once and a stage draws. Nothing in it is compressed, so reading is one synchronous call that needs typed arrays only;
+`gzip(bytes)` and `gunzip(bytes)` (the streams every engine has) are for the way and the cache.
+
+`FFIG`, a version (1), the length of a JSON header, the header, then the blocks in a fixed order, each filled up to
+four bytes. In the header: name, model id, manner, the measures (keys sorted), the joints' names and parents, the
+skinning table, and for each part its name, material, counts, `moving`, the step of its positions and the table of
+its face shapes. The blocks: the joints' rest places, axes and the skinning fractions as float64, then part by part:
+
+| Block | Type | What |
+| --- | --- | --- |
+| positions | int16 | steps of 0.05 mm around (0, 1, 0); twice that until everything fits |
+| normals | int8 | × 127: half a degree |
+| colours, joints, weights | uint8 | as they are |
+| index | uint16, or uint32 above 65,535 vertices | as it is |
+| shape vertices, shape deltas | uint16, int16 | deltas in steps of 0.01 mm |
+
+What an actor reads (joints, measures, manner, name) comes back to the last bit, so an actor on the read figure gives
+the same poses. Positions are off by at most 0.025 mm, and packing what was read gives the same bytes again. The same
+figure gives the same bytes in Bun and Node (a test pins the bytes of a small one); which bytes `gzip` gives is the
+engine's. Reading checks magic, version, lengths and that every index points at something, and says what to hand in.
+
+A dressed person is about 1.9 MB (1.0 MB gzipped), of which 0.8 MB are the face shapes of skin, teeth and tongue.
+Two ways to save them: `packFigure(figure, { face: false })` for somebody whose face never moves, and
+`packShapes(figure)` once (`FFSH`, 0.8 MB, 0.34 MB gzipped) with `packFigure(other, { shapes })` and
+`unpackFigure(bytes, shapes)`: a part whose shapes are byte for byte in there leaves them out and names their hash.
+That holds for everybody whose `style` leaves head and eyes alone; a styled head moves further and keeps its own.
+Packing takes about 20 ms, reading 10 to 30 ms.
+
 ## The judge
 
 `judge(model)` (`src/model/judge.ts`) is what `checkPerson(given, { judge })` asks. It solves the body without a seed

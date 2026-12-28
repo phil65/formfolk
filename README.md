@@ -64,7 +64,8 @@ renderer.setAnimationLoop((ms) => {
 })
 ```
 
-`formfolk` and `formfolk/act` need no three.js and no browser: a server can build and check people.
+`formfolk` and `formfolk/act` need no three.js and no browser: a server can build and check people, and hand a
+stage the finished figure as bytes (`packFigure`, `unpackFigure`: about 1 MB a person).
 
 ## What is there
 
