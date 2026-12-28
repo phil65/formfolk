@@ -5,6 +5,7 @@ import type { Actor } from './actor.js'
 import { type Feeling, FEELING_NAMES } from './feelings.js'
 import { type Gait, GAITS } from './gaits.js'
 import { type GestureName, GESTURE_NAMES } from './gestures.js'
+import { headingOf, near } from './math.js'
 import type { Side } from './rig.js'
 import type { Seat } from './types.js'
 
@@ -27,6 +28,7 @@ export type Order =
         gait?: Gait
         speed?: number
         seconds?: number
+        turn?: boolean
         facing?: number | Vec3
         at?: number
       }
@@ -65,12 +67,49 @@ function needPlace(order: string, field: string, v: unknown): Vec3 {
   throw new Error(`${order} needs ${field}: a place as three numbers in metres, [x, y, z] with y up, like [0, 0, 2]`)
 }
 
+const GO_FIELDS = ['to', 'via', 'gap', 'gait', 'speed', 'seconds', 'turn', 'facing', 'at']
+
+function checkGo(o: Record<string, unknown>): void {
+  const unknown = Object.keys(o).filter((field) => !GO_FIELDS.includes(field))
+  if (unknown.length) {
+    throw new Error(
+      `go has no ${unknown.join(', ')}. Its fields: ${GO_FIELDS.join(', ')}. To step back or aside write the place and turn: false, like { go: { to: [0, 0, -1], turn: false } }`,
+    )
+  }
+  if (o.turn !== undefined && typeof o.turn !== 'boolean') {
+    throw new Error(
+      'turn in go is false (they step back or aside and go on facing where they face) or true (they turn towards the way first): for what they face when they are there write facing',
+    )
+  }
+}
+
+/** Which way they stepped on a straight way that ends then, and what they faced: nothing when they went ahead. */
+function unturned(actor: Actor, from: Vec3, at: number, ends: number): { where: string; facing: number } | undefined {
+  const [x, , z] = actor.placeAt(ends).at
+  const [dx, dz] = [x - from[0], z - from[2]]
+  const half = Math.hypot(dx, dz) / 2
+  if (half < 0.01) return undefined
+  let t = ends
+  const left = () => {
+    const [px, , pz] = actor.placeAt(t).at
+    return Math.hypot(px - x, pz - z)
+  }
+  while (t > at && left() < half) t -= 0.02
+  const { facing } = actor.placeAt(t)
+  const off = near(0, headingOf(dx, dz) - facing)
+  if (Math.abs(off) <= 60) return undefined
+  const aside = off > 0 ? 'to their left' : 'to their right'
+  const where = Math.abs(off) < 110 ? aside : Math.abs(off) > 160 ? 'back' : `back and ${aside}`
+  return { where, facing: near(0, facing) }
+}
+
 /** What agents are told about orders: the names, their fields and what they answer. */
 export function ordersGuide(): string {
   return [
     'Orders are data, one name with its fields. Places are [x, y, z] in metres, y up; they start at the origin and',
     'face +z. `at` is the second an order begins (left out: now), `until` the second it ends (left out: it stays).',
     `- { go: { to: [0, 0, 3], gait: "walk" } }  gaits: ${Object.keys(GAITS).join(', ')}; also via: [[x, y, z], …], gap, speed (m/s) or seconds (there after so many, a turn towards the way included), facing (degrees or a place)`,
+    '- { go: { to: [0, 0, -0.4] } }  up to 0.5 m behind or beside them they step back or aside and go on facing where they face; farther off they turn and walk there. { go: { to: [0, 0, -2], turn: false } } backs off however far, turn: true turns also for a short way; which way it is follows from `to`',
     '- { turn: 90 }  on the spot, to degrees (0 looks along +z, positive to +x) or to a place',
     '- { look: [1, 1.6, 2] }  eyes, then head, then chest; { look: { facing: 90, up: 10 } } a direction; { look: null } lets go',
     '- { sit: { height: 0.45 } }  on a seat right behind them, or on: { at: [x, height, z], facing }; { stand: {} } gets up',
@@ -103,16 +142,21 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
     case 'go': {
       const to = needPlace('go', 'to', o.to)
       const gait = (o.gait as Gait | undefined) ?? 'walk'
-      const from = actor.placeAt(Math.max(at, actor.busyUntil)).at
+      checkGo(o)
+      const { at: from } = actor.placeAt(Math.max(at, actor.busyUntil))
       const ends = actor.go({
-        ...(o as { gait?: Gait; speed?: number; seconds?: number; gap?: number; via?: Vec3[] }),
+        ...(o as { gait?: Gait; speed?: number; seconds?: number; turn?: boolean; gap?: number; via?: Vec3[] }),
         at,
         to,
         gait,
         facing: o.facing as number | Vec3 | undefined,
       })
       const far = Math.hypot(to[0] - from[0], to[2] - from[2])
-      return { text: `${who} goes to ${place(to)} at a ${gait}, about ${m(far)}; there at ${s(ends)}.`, ends }
+      const how = o.via === undefined ? unturned(actor, from, at, ends) : undefined
+      const text = how
+        ? `${who} steps ${how.where} towards ${place(to)}, about ${m(far)}, still facing ${Math.round(how.facing)}°`
+        : `${who} goes to ${place(to)} at a ${gait}, about ${m(far)}`
+      return { text: `${text}; there at ${s(ends)}.`, ends }
     }
     case 'turn': {
       const to = typeof given === 'number' || isPlace(given) ? given : (o.to as number | Vec3)

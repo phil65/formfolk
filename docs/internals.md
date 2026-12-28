@@ -305,7 +305,7 @@ for an agent's prompt.
 
 | Order | Does |
 | --- | --- |
-| `go` | walks to a place, also `via` places on a curve, with a `gait` (`stroll`, `walk`, `hurry`, `run`), `speed` or `seconds`, `gap` and what to face there; turns on the spot first if the way starts more than 60° off |
+| `go` | walks to a place, also `via` places on a curve, with a `gait` (`stroll`, `walk`, `hurry`, `run`), `speed` or `seconds`, `gap` and what to face there; turns on the spot first if the way starts more than 60° off, but steps back or aside to a place up to 0.5 m away; `turn: false` steps there however far, `turn: true` turns also for a short way |
 | `turn` | turns on the spot in steps, to degrees or to a place |
 | `look` | at a place, at a direction, or at where something is at a second (a function); `null` lets go |
 | `sit`, `stand` | sits down on a seat behind them (`height`) or `on` one they stand before; gets up |
@@ -359,12 +359,22 @@ can keep is an error that names the nearest seconds. Uphill and downhill
 steps are shorter and, unless a speed was asked for, slower, the hips hang a little lower, and uphill the heel behind
 comes up earlier.
 
+**Back and aside** (`planUnturned` in `unturned.ts`): one way for every direction, facing the same all the time. Its
+part to the back is gone in steps that pass each other, its part to a side in pairs: the foot on that side steps out,
+the other one to it, 30 cm at a time, so shoes never cross. A step back is one ahead read from its end (`Swing.back`):
+the toes come down first, the heel is lowered, and in front the heel leaves last. Steps back are 0.42 m at 0.72 m/s
+for a leg of 0.8 m (a walk: 0.7 m at 1.25), steps aside 0.34 m/s; the gait and the manner scale both, `speed` up to
+1.6 times that. The weight goes over to the foot that stays before the body gets going (`WayMove.leaves`), `early` has
+it over the foot that stepped out while the other one follows, and `slant` says how much of the way is ahead of them,
+so the trunk leans against what really pushes. `Legs.go` decides who steps: near (`NEAR`), without `via`, not at a
+run, and not when `facing` has them look that way there anyway.
+
 **Turns** go in pairs of steps of up to about 70 degrees: one foot opens towards where they turn, the other follows. A
 foot steps out as far as a shoe needs to pass the other (`footGap`, `footRoom` in `steps.ts`), it is off the floor
-before it goes round and over its place before it is down, and the body turns evenly
-between them.
+before it goes round and over its place before it is down, and the body turns evenly between them.
 
-`test/motion.test.ts` has what a run, a turn, a walk and sitting down must hold, in numbers. To look at it:
+`test/motion.test.ts` has what a run, a turn, a walk and sitting down must hold, in numbers, `test/unturned.test.ts` the
+same for steps back and aside. To look at it:
 `formshot anna.person.yaml --lib <this checkout, built> --view side --order 'go: {to: [0, 0, 8], gait: run}' --clip 0..4
 -o run.mp4`.
 
@@ -372,7 +382,7 @@ between them.
 and an animal: `gait`, `feel(name, value, span)`, `sit({ at, until })`. `poseAt` and `placeAt`
 are named for what they answer; `stand` is its own order.
 
-**Not there yet:** steps backwards or sideways, a clip player, fingers beyond open, relaxed, fist and pointing, eyes
+**Not there yet:** a clip player, fingers beyond open, relaxed, fist and pointing, eyes
 that converge on near things.
 
 Stills of motion: `bun scripts/shot.ts '{…}' --order 'go: {to: [0, 0, 4]}' --at 0,0.4,0.8 --view side --across`

@@ -58,6 +58,8 @@ const actor = createActor(figure)
 const there = actor.go({ at: 0, to: [2, 0, 3] }) // answers the second they arrive
 actor.feel('happy', 0.8, { at: there })
 actor.gesture('wave', { at: there })
+// Up to half a metre behind or beside them they step without turning; `turn: false` does so however far it is.
+actor.go({ at: there + 3, to: [1.2, 0, 1.8], turn: false })
 
 renderer.setAnimationLoop((ms) => {
   body.applyPose(actor.poseAt(ms / 1000))
@@ -74,7 +76,8 @@ stage the finished figure as bytes (`packFigure`, `unpackFigure`: about 1 MB a p
   bodies with large heads and eyes.
 - **Clothes:** shirt, sweater, jacket, trousers, skirt, shoes, boots, sandals, with cuts, necks and lengths.
 - **Hair and looks:** nine hair styles, brows, lashes, skin, lips, eyes.
-- **Acting:** walk in four gaits, turn, sit, look, feel, gestures, point, reach, speak; idle life by manner.
+- **Acting:** walk in four gaits, step back and aside, turn, sit, look, feel, gestures, point, reach, speak; idle life by
+  manner. `ordersGuide()` lists the orders for an agent, with their fields.
 
 What is weak and what comes next: [docs/status.md](docs/status.md).
 

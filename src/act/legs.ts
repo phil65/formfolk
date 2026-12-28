@@ -1,5 +1,5 @@
 import type { Vec3 } from '../figure/types.js'
-import { type Gait, GAITS, type MannerShape } from './gaits.js'
+import { flies, type Gait, GAITS, type MannerShape } from './gaits.js'
 import { forward, headingOf, near, smooth, span } from './math.js'
 import type { Rig, Side } from './rig.js'
 import {
@@ -16,6 +16,7 @@ import {
   standWidth,
   type Swing,
 } from './steps.js'
+import { planUnturned } from './unturned.js'
 import type { Place } from './way.js'
 
 /** One time of sitting: the seconds they begin to sit down, sit, begin to get up and stand again. */
@@ -49,6 +50,24 @@ export function checkSeconds(seconds?: number): void {
     throw new Error(`A turn can not take ${seconds} seconds: write at least 0.05, or leave seconds out`)
   }
 }
+/** Up to so many metres behind or beside them people step there without turning. */
+const NEAR = 0.5
+/** Degrees off where they face up to which a way is one ahead: it is walked, and the body comes round on it. */
+const AHEAD = 60
+/** Degrees up to which it is walked by somebody who shall not turn at all. */
+const STRAIGHT = 6
+
+export interface GoOrder {
+  gait: Gait
+  speed?: number | undefined
+  /** From setting off until they stand there, a turn towards the way included. */
+  seconds?: number | undefined
+  /** Whether they turn towards a way behind or beside them. Without: when it is far. */
+  turn?: boolean | undefined
+  /** The heading they shall have there in the end, when that is known. */
+  facing?: number | undefined
+}
+
 const said = (n: number) => String(Math.round(n * 100) / 100)
 
 /**
@@ -111,14 +130,8 @@ export class Legs {
     return this.#add(planTurn(this.rig, this.#place, this.#prints, { from, heading: to, seconds, ground: this.ground }))
   }
 
-  /** `seconds`: from setting off until they stand there, a turn towards the way included. */
-  go(
-    at: number,
-    through: readonly (readonly [number, number])[],
-    gait: Gait,
-    speed?: number,
-    seconds?: number,
-  ): number {
+  go(at: number, through: readonly (readonly [number, number])[], order: GoOrder): number {
+    const { gait, speed, seconds } = order
     this.#seated(at, 'go')
     if (!(gait in GAITS)) throw new Error(`There is no gait "${gait}". There are: ${Object.keys(GAITS).join(', ')}`)
     if (speed !== undefined && !(speed >= 0.05 && Number.isFinite(speed))) {
@@ -136,28 +149,47 @@ export class Legs {
         `A way can not take ${seconds} seconds: write how long it takes from setting off until they are there, or leave seconds out for the gait's own speed`,
       )
     }
+    if (order.turn === false && through.length > 1) {
+      throw new Error(
+        'Somebody who does not turn goes straight: leave via out and write one go for each part, or leave turn: false out',
+      )
+    }
     const from = Math.max(at, this.free)
     const here = this.#place
     const first = through.find(([x, z]) => Math.hypot(x - here.x, z - here.z) > 0.02)
     // There already: with seconds they stand until those are over, so what comes next keeps its time.
     if (!first) return from + (seconds ?? 0)
-    // A way that starts beside or behind them: they turn first.
     const toward = near(here.heading, headingOf(first[0] - here.x, first[1] - here.z))
+    const off = Math.abs(toward - here.heading)
+    const shape = { gait, shape: GAITS[gait], manner: this.manner, ground: this.ground }
+    if (order.turn === false ? off > STRAIGHT : through.length === 1 && this.#steps(first, toward, order)) {
+      if (flies(GAITS[gait])) {
+        throw new Error(
+          `Nobody can ${gait} backwards or sideways: leave gait out (or write "hurry"), or leave turn: false out, then they turn and ${gait}`,
+        )
+      }
+      return this.#add(planUnturned(this.rig, here, this.#prints, { ...shape, from, to: first, speed, seconds }))
+    }
+    // A way that starts beside or behind them: they turn first.
     const turn =
-      Math.abs(toward - here.heading) > 60
-        ? planTurn(this.rig, here, this.#prints, { from, heading: toward, ground: this.ground })
-        : undefined
+      off > AHEAD ? planTurn(this.rig, here, this.#prints, { from, heading: toward, ground: this.ground }) : undefined
     const stays: Side | undefined = turn && (toward > here.heading ? 'right' : 'left')
     const turned = turn ? turn.move.to - from : 0
     // Planned before the turn is kept: a way that can not be gone leaves them as they were.
     const way = planWay(this.rig, turn?.move.end ?? here, turn?.prints ?? this.#prints, {
-      ...{ from: from + turned, through, gait, speed, stays, ground: this.ground },
+      ...{ ...shape, from: from + turned, through, speed, stays, unturned: order.turn === false },
       ...(seconds !== undefined && { seconds: seconds - turned, turned }),
-      shape: GAITS[gait],
-      manner: this.manner,
     })
     if (turn) this.#add(turn)
     return this.#add(way)
+  }
+
+  /** Whether they step to a place near behind or beside them as they stand: not when they shall look that way there. */
+  #steps([x, z]: readonly [number, number], toward: number, { gait, turn, facing }: GoOrder): boolean {
+    const here = this.#place
+    if (turn !== undefined || flies(GAITS[gait]) || Math.hypot(x - here.x, z - here.z) > NEAR + 1e-6) return false
+    const looksThere = facing !== undefined && Math.abs(near(toward, facing) - toward) <= AHEAD
+    return Math.abs(toward - here.heading) > AHEAD && !looksThere
   }
 
   /** Sits down on a seat right behind them, or on one they stand in front of. Answers the second they sit. */

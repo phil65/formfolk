@@ -37,6 +37,8 @@ export interface Swing {
   push: number
   /** Set down without a thud, as in a step on the spot. */
   soft?: boolean
+  /** A step backwards: one from `to` to `from` read from its end, so `off` is how it lands and `strike` how it leaves. */
+  back?: boolean
   /** The second from which the weight goes over to the other foot, when that is before the heel leaves. */
   lead?: number
 }
@@ -59,6 +61,8 @@ export type Ground = (x: number, z: number) => number
 export interface WayMove {
   kind: 'way'
   from: number
+  /** The second the body gets going; before that only the weight goes over to one foot. */
+  leaves: number
   to: number
   start: Place
   end: Place
@@ -72,6 +76,10 @@ export interface WayMove {
   /** How high the ground is at each of the marks, and how it rises in each of the steps, metres a metre. */
   heights: readonly number[]
   climbs: readonly number[]
+  /** Metres the body is before its pace at each of the marks: who goes aside is quick to get over the foot that landed. */
+  early?: readonly number[]
+  /** How much of the way is ahead of them: 1 all of it, 0 none (aside), -1 when they go backwards. */
+  slant: number
 }
 
 export interface TurnMove {
@@ -96,7 +104,7 @@ const climbAt = (climbs: readonly number[], steps: number): number => {
   const k = Math.floor(at)
   return lerp(climbs[k]!, climbs[Math.min(k + 1, climbs.length - 1)]!, at - k)
 }
-const metresAt = (marks: readonly number[], steps: number): number => {
+export const metresAt = (marks: readonly number[], steps: number): number => {
   const k = clamp(Math.floor(steps), 0, marks.length - 2)
   return marks[k]! + (steps - k) * (marks[k + 1]! - marks[k]!)
 }
@@ -120,15 +128,15 @@ export function placeIn(move: Move, t: number): PlaceIn {
     const heading = lerp(move.start.heading, move.end.heading, shareOf(x, 0.25))
     return { x: move.start.x, z: move.start.z, heading, speed: 0, push: 0, rise: 0, done: 0 }
   }
-  const { path, pace, start, from, marks, heights, climbs } = move
-  const done = doneIn(pace, t - from)
-  const at = alongPath(path, done)
-  // The body comes round from where it faced over the first half metre.
-  const heading = lerp(start.heading, at.heading, smooth(done / Math.min(0.5, path.total)))
+  const { path, pace, start, leaves, marks, heights, climbs, early } = move
+  const done = doneIn(pace, t - leaves)
   const steps = stepsAt(marks, done)
   const k = clamp(Math.floor(steps), 0, heights.length - 2)
+  const at = alongPath(path, done + (early ? lerp(early[k]!, early[k + 1]!, smooth(steps - k)) : 0))
+  // The body comes round from where it faced over the first half metre.
+  const heading = lerp(start.heading, at.heading, smooth(done / Math.min(0.5, path.total)))
   const floor = lerp(heights[k]!, heights[k + 1]!, steps - k)
-  return { x: at.x, z: at.z, heading, ...speedIn(pace, t - from), done, rise: climbAt(climbs, steps), floor }
+  return { x: at.x, z: at.z, heading, ...speedIn(pace, t - leaves), done, rise: climbAt(climbs, steps), floor }
 }
 
 /** The steepest a sole follows the ground, as a rise a metre. */
@@ -144,7 +152,7 @@ function riseAt(ground: Ground, x: number, z: number, [dx, , dz]: Vec3, far: num
 }
 
 /** A foot that stands `out` metres to the left of a place, as far behind it as at rest and flat on the ground there. */
-function printOn(rig: Rig, leg: Leg, place: Place, out: number, ground: Ground): Print {
+export function printOn(rig: Rig, leg: Leg, place: Place, out: number, ground: Ground): Print {
   const left = leftward(place.heading)
   const ahead = forward(place.heading)
   const back = rig.rest[leg.foot]![2]
@@ -166,7 +174,7 @@ export function standing(rig: Rig, place: Place, ground: Ground, width: number):
 /** Metres between the ankles' middle and each ankle when somebody stands. */
 export const standWidth = (rig: Rig): number => Math.abs(rig.rest[rig.legs.left.hip]![0]) * 0.95
 
-const other = (side: Side): Side => (side === 'left' ? 'right' : 'left')
+export const other = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 
 export interface Planned<M extends Move> {
   move: M
@@ -187,6 +195,8 @@ export interface WayOrder {
   turned?: number
   /** The foot that came down last in a turn just before: the weight is on its way to it, and the other one goes first. */
   stays?: Side
+  /** They face all the time where they face now. */
+  unturned?: boolean
   ground: Ground
 }
 
@@ -206,7 +216,12 @@ function phasesFor(shape: GaitShape, length: number): GaitShape['phases'] {
  * Metres at which the feet land one after the other: shorter steps where somebody is slower, the last one at the end.
  * `near` is the longest step without a flight: both feet are down then, and the hips are between them.
  */
-function marksOver(pace: Pace, stride: number, near: number, flight: (metres: number) => number): number[] {
+export function marksOver(
+  pace: Pace,
+  stride: number,
+  near = stride,
+  flight: (metres: number) => number = () => 0,
+): number[] {
   const { total, speed } = pace
   const marks = [0]
   while (marks.at(-1)! < total) {
@@ -231,39 +246,46 @@ const SLOWEST = 0.05
 const BRISKEST = { walk: 1.6, run: 4.8 }
 const round = (n: number) => String(Math.round(n * 100) / 100)
 
-/**
- * The speed at which a way takes the seconds somebody asked for. Faster is shorter only up to a point: getting going and
- * stopping take longer the faster somebody is, so the shortest time is looked for first.
- */
-function speedFor(order: WayOrder, total: number, usual: number, paceAt: (speed: number) => Pace): number {
-  const { gait, turned = 0 } = order
-  const seconds = order.seconds!
-  const taking = (speed: number) => paceAt(speed).seconds
-  const quickestTo = (fastest: number) => {
-    let quickest = fastest
-    for (let i = 0; i <= 60; i++) {
-      const speed = SLOWEST * (fastest / SLOWEST) ** (i / 60)
-      if (taking(speed) < taking(quickest) - 1e-9) quickest = speed
-    }
-    return quickest
+/** Seconds a way shall take from getting going, those a turn or a shift of weight took before, the fastest it can be gone, and how a message names it. */
+interface Timing {
+  seconds: number
+  turned?: number
+  wait?: number
+  fastest: number
+  what: string
+  /** What else would be quicker than `least` seconds. */
+  faster?: (least: number) => string
+}
+
+/** The least seconds a way can take, and at what speed: faster takes longer to get going and to stop. */
+function quickestOf(fastest: number, paceAt: (speed: number) => Pace): { speed: number; seconds: number } {
+  let quickest = { speed: fastest, seconds: paceAt(fastest).seconds }
+  for (let i = 0; i <= 60; i++) {
+    const speed = SLOWEST * (fastest / SLOWEST) ** (i / 60)
+    const { seconds } = paceAt(speed)
+    if (seconds < quickest.seconds - 1e-9) quickest = { speed, seconds }
   }
-  const quickest = quickestTo(usual * (flies(GAITS[gait]) ? BRISKEST.run : BRISKEST.walk))
+  return quickest
+}
+
+/** The speed at which a way takes the seconds somebody asked for. */
+export function speedFor(timing: Timing, paceAt: (speed: number) => Pace): number {
+  const { seconds, turned = 0, wait = 0, fastest, what, faster } = timing
+  const before = turned + wait
+  const taking = (speed: number) => paceAt(speed).seconds
+  const quickest = quickestOf(fastest, paceAt)
   const turn = turned ? ` (${round(turned)} s of them the turn towards it)` : ''
-  const way = `A way of ${round(total)} m at a ${gait}`
-  if (seconds < taking(quickest) - 1e-6) {
-    // A run helps only where the way is long enough to get going.
-    const run = taking(quickestTo(usual * BRISKEST.run)) < taking(quickest) - 0.05
-    const faster = run ? ', a faster gait (gait: "run")' : ''
+  if (seconds < quickest.seconds - 1e-6) {
     throw new Error(
-      `${way} takes at least ${round(taking(quickest) + turned + 0.005)} s${turn}, not ${round(seconds + turned)}: write more seconds${faster}, or leave seconds out for the gait's own speed`,
+      `${what} takes at least ${round(quickest.seconds + before + 0.005)} s${turn}, not ${round(seconds + before)}: write more seconds${faster?.(quickest.seconds) ?? ''}, or leave seconds out for the gait's own speed`,
     )
   }
   if (seconds > taking(SLOWEST) + 1e-6) {
     throw new Error(
-      `${way} takes at most ${round(taking(SLOWEST) + turned - 0.005)} s${turn}, not ${round(seconds + turned)}: write fewer seconds, and a later at if they should wait before`,
+      `${what} takes at most ${round(taking(SLOWEST) + before - 0.005)} s${turn}, not ${round(seconds + before)}: write fewer seconds, and a later at if they should wait before`,
     )
   }
-  let [slow, fast] = [SLOWEST, quickest]
+  let [slow, fast] = [SLOWEST, quickest.speed]
   for (let i = 0; i < 60; i++) {
     const middle = (slow + fast) / 2
     if (taking(middle) > seconds) slow = middle
@@ -272,10 +294,23 @@ function speedFor(order: WayOrder, total: number, usual: number, paceAt: (speed:
   return fast
 }
 
+/** How high the ground is at each of the marks of a way, and how it rises between them. */
+export function climbsOver(path: Path, marks: readonly number[], ground: Ground) {
+  const heights = marks.map((metres) => {
+    const { x, z } = alongPath(path, metres)
+    return ground(x, z)
+  })
+  const climbs = heights
+    .slice(1)
+    .map((high, k) => clamp((high - heights[k]!) / (marks[k + 1]! - marks[k]!), -STEEPEST, STEEPEST))
+  return { heights, climbs }
+}
+
 /** A way and the steps along it. */
 export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, order: WayOrder): Planned<WayMove> {
   const { shape, manner, ground, from } = order
   const path = pathThrough([[start.x, start.z], ...order.through], start.heading)
+  if (order.unturned) path.headings.fill(start.heading)
   const total = path.total
   const inseam = rig.figure.measures.inseam
   const usual = 1.25 * Math.sqrt(inseam / 0.8)
@@ -290,7 +325,17 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
   const wanted =
     order.seconds === undefined
       ? (order.speed ?? (usual * shape.speed * manner.speed) / (1 + 1.2 * steep))
-      : speedFor(order, total, usual, paceAt)
+      : speedFor(
+          {
+            ...{ seconds: order.seconds, turned: order.turned ?? 0 },
+            fastest: usual * (flies(shape) ? BRISKEST.run : BRISKEST.walk),
+            what: `A way of ${round(total)} m at a ${order.gait}`,
+            // A run helps only where the way is long enough to get going.
+            faster: (least) =>
+              quickestOf(usual * BRISKEST.run, paceAt).seconds < least - 0.05 ? ', a faster gait (gait: "run")' : '',
+          },
+          paceAt,
+        )
   const quick = wanted / usual
   const pace = paceAt(wanted)
   // Faster is longer steps only as far as legs reach, then quicker ones.
@@ -301,13 +346,7 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
     smooth(span(speedIn(pace, whenDone(pace, metres)).speed / Math.min(wanted, usual * shape.speed), 0.4, 0.95))
   const marks = marksOver(pace, stride, 0.75 * rig.legLength, flight)
   const count = marks.length - 1
-  const heights = marks.map((metres) => {
-    const { x, z } = alongPath(path, metres)
-    return ground(x, z)
-  })
-  const climbs = heights
-    .slice(1)
-    .map((high, k) => clamp((high - heights[k]!) / (marks[k + 1]! - marks[k]!), -STEEPEST, STEEPEST))
+  const { heights, climbs } = climbsOver(path, marks, ground)
   const step = Math.max(...marks.slice(1).map((metres, k) => metres - marks[k]!))
   const when = (metres: number) => from + whenDone(pace, metres)
   const phases = phasesFor(shape, step / rig.legLength)
@@ -381,14 +420,14 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
   }
   const to = Math.max(from + pace.seconds, swings.left.at(-1)?.times[3] ?? 0, swings.right.at(-1)?.times[3] ?? 0)
   const move: WayMove = {
-    ...{ kind: 'way', from, to, start, end, path, pace, marks, step, heights, climbs },
+    ...{ kind: 'way', from, leaves: from, to, start, end, path, pace, marks, step, heights, climbs, slant: 1 },
     ...{ gait: { ...shape, phases }, gaitName: order.gait },
   }
   return { move, swings, prints: now }
 }
 
 /** How steep a way is, up or down, as a rise a metre. */
-function steepness(path: Path, ground: Ground): number {
+export function steepness(path: Path, ground: Ground): number {
   const parts = 12
   const heights = Array.from({ length: parts + 1 }, (_, i) => {
     const { x, z } = alongPath(path, (path.total * i) / parts)
@@ -537,6 +576,7 @@ export function footAt(leg: Leg, swings: readonly Swing[], first: Print, t: numb
   const [t0, t1, t2, t3] = swing.times
   const { from, to } = swing
   if (t >= t3) return flatOn(to)
+  if (swing.back) return backed(leg, swing, t)
   if (t < t1) {
     // The heel comes up over the toes, which stay.
     const u = (t - t0) / (t1 - t0)
@@ -557,6 +597,17 @@ export function footAt(leg: Leg, swings: readonly Swing[], first: Print, t: numb
   // What is left of the weight at the push, and what the landing begins with: none after a start, which gave it away before.
   const load = swing.lead !== undefined && w < 0.5 ? 0 : 0.3 * Math.cos(Math.PI * w) ** 2
   return { ...foot, load, air: Math.sin(Math.PI * w) }
+}
+
+/** A foot that steps back: its toes leave last on the way there, so on the way back they come down first. */
+function backed(leg: Leg, swing: Swing, t: number): FootNow {
+  const [t0, t1, t2, t3] = swing.times
+  const { from, to, lead } = swing
+  const forth: Swing = { ...swing, back: false, from: to, to: from, times: [t0, t0 + t3 - t2, t0 + t3 - t1, t3] }
+  delete forth.lead
+  const foot = t <= t0 ? flatOn(from) : footAt(leg, [forth], to, t0 + t3 - t)
+  if (lead === undefined || t >= (t1 + t2) / 2) return foot
+  return { ...foot, load: 1 - smooth((t - lead) / (0.85 * (t1 - lead))) }
 }
 
 /** A foot in the middle of a step on the spot: off the floor before it goes sideways, over its place before it is down. */

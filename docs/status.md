@@ -23,7 +23,7 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   lashes that follow the face shapes; blush, lips, iris with rim and pupil. Sheets: `hair-*.png`, `looks-*.png`.
 - **Acting** (`src/act/`, entry `formfolk/act`): `createActor(figure)` with orders as calls or as data (`tell`), a pure
   function of orders and seconds: idle by manner and seed, `look`, `feel`, a walk made by code (four gaits, feet that
-  stay put and roll from heel to toes, on slopes too, starts and stops over several steps, a run with a flight), turn, sit and stand, gestures, `say`. `scripts/shot.ts --order … --at …` makes
+  stay put and roll from heel to toes, on slopes too, starts and stops over several steps, a run with a flight, steps back and aside), turn, sit and stand, gestures, `say`. `scripts/shot.ts --order … --at …` makes
   stills, formshot's `--clip` videos. Sheets: `act-*.png`.
 - **Test page** (`demo/`, https://phil65.github.io/formfolk/, every push to `main` deploys it): text on the left with the
   examples and "Another one" (a new seed), the check's messages, sliders made from the schema that write into the text
@@ -71,8 +71,9 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   shoulder blades small dark edges show from near; with the head turned far the lock beside the face is drawn back in a
   straight line below the ear; near the crown some roots of locks show the darker cap; `curls` are short curved locks,
   not ringlets; hair does not swing.
-- **Acting:** no steps backwards or sideways (how they would be built: "Next steps"); no clips. A runner's fists leave
-  the thumb out. A turn on the spot ends before the way after it begins, instead of going over into its first step.
+- **Acting:** no clips. A runner's fists leave the thumb out. Who steps back does not look over the shoulder (a `look` at
+  what is behind them does it by hand), and every way ends with the feet together: one told right after another (a walk,
+  a step aside, a walk) begins with a new shift of weight, so there is half a second of standing between them.
   On stairs feet stand level, but a foot that swings knows nothing of the edges between. Long steps end where legs do (a
   walk of more than about 2 m/s and a run of more than 6 only get quicker), and a swinging foot may cut its way short
   by 3 cm at such speeds. Arms stop when the feet do; they do not swing out.
@@ -87,18 +88,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 1. The first host: people on a film stage (design §11). Built on 0.2.0 and in its main since 2026-12-28: the server builds and
    packs, the stage unpacks and plays, the coarse body by default, the face shapes once per film.
 2. Fixes by what that film shows (below), then hair (curls), the skirt's hem.
-3. Steps backwards and sideways, for somebody who backs off or makes room. Not built; how it would fit:
-   - `go` gets a field for it (`{ go: { to, back: true } }`), as it is a way with an end and a second of arrival like any
-     other; a run or `via` with it is an error, and they turn their back to the goal first when it is not behind them.
-   - Walking backwards is close to walking forwards with the time turned round: `planWay` from the goal to where they stand,
-     slower (about 0.6) and with shorter steps, then every swing and the `Pace` read from the end. A `Swing` that holds the
-     one it mirrors does that in one line of `footAt`; the feet must end on the prints they stand on now, so `planWay` needs
-     those as its last ones, and `LEAD` has to be put before the first step.
-   - Sideways is a step out and a step to it, as `planTurn` makes them (`soft` swings, `footGap` keeps the shoes apart):
-     the foot on that side first, some 30 cm at a time. What is less than about half a metre to the side or behind would
-     be made this way, everything farther by turning.
-4. A docs page beside the test page.
-5. A second style of people, far from the first (design §2b, "Other styles of people").
+3. A docs page beside the test page.
+4. A second style of people, far from the first (design §2b, "Other styles of people").
 
 ## What the first host showed
 

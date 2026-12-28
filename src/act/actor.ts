@@ -21,13 +21,18 @@ export interface GoOptions {
   /** Metres they stop before `to`. */
   gap?: number
   gait?: Gait
-  /** Metres a second; the gait's own without. */
+  /** Metres a second; the gait's own without. Back and aside nobody gets faster than about 1.1 and 0.5. */
   speed?: number
   /**
    * Seconds from setting off until they stand there, in place of a speed: a turn towards the way is part of them, one to
    * `facing` comes after. An error when the gait can not be that fast or that slow; who is there already stands so long.
    */
   seconds?: number
+  /**
+   * Whether they turn to go to a place behind or beside them. Without: they step back or aside to one up to half a metre
+   * away and turn towards one farther off. `false`: never, however far; they still face there what they faced before.
+   */
+  turn?: boolean
   /** What they face when they are there: degrees, or a place. */
   facing?: number | Where
 }
@@ -110,6 +115,12 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
   }
   const placed = (where: Where, t: number): Vec3 => (typeof where === 'function' ? where(t) : where)
   const span = ({ at, until: end = Infinity }: Span) => ({ at, until: end })
+  /** The heading of degrees, or towards something from a place on the ground; none towards that place itself. */
+  const headingTo = (to: number | Where | undefined, [x, z]: readonly [number, number], t: number) => {
+    if (to === undefined || typeof to === 'number') return to
+    const [tx, , tz] = placed(to, t)
+    return Math.hypot(tx - x, tz - z) < 1e-6 ? undefined : headingOf(tx - x, tz - z)
+  }
   /** The hand on the side something is on; the right one for what is straight ahead. */
   const nearer = (where: Where, t: number): Side => {
     const here = legs.at(t)
@@ -123,7 +134,7 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
     get busyUntil() {
       return busy
     },
-    go({ at, to, via = [], gap = 0, gait = 'walk', speed, seconds, facing }) {
+    go({ at, to, via = [], gap = 0, gait = 'walk', speed, seconds, turn, facing }) {
       const here = legs.last
       const from = Math.max(at, legs.free)
       const goal = placed(to, from)
@@ -131,20 +142,16 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       const way = Math.hypot(goal[0] - before[0], goal[2] - before[2])
       const short = way > 0 ? Math.min(gap, way) / way : 0
       const end: [number, number] = [goal[0] + (before[0] - goal[0]) * short, goal[2] + (before[2] - goal[2]) * short]
-      let there = legs.go(at, [...via.map(ground2), end], gait, speed, seconds)
-      if (facing !== undefined) there = actor.turn({ at: there, to: facing })
-      return until(there)
+      const last = headingTo(facing, end, from)
+      const there = legs.go(at, [...via.map(ground2), end], { gait, speed, seconds, turn, facing: last })
+      return until(facing === undefined ? there : actor.turn({ at: there, to: facing }))
     },
     turn({ at, to, seconds }) {
       checkSeconds(seconds)
       const here = legs.last
       const from = Math.max(at, legs.free)
-      let heading = to as number
-      if (typeof to !== 'number') {
-        const [x, , z] = placed(to, from)
-        if (Math.hypot(x - here.x, z - here.z) < 1e-6) return until(from)
-        heading = headingOf(x - here.x, z - here.z)
-      }
+      const heading = headingTo(to, [here.x, here.z], from)
+      if (heading === undefined) return until(from)
       return until(legs.turn(at, near(here.heading, heading), seconds))
     },
     look(where, o) {

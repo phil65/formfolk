@@ -66,6 +66,7 @@ export function carriedAt(told: Told, t: number): Carried {
   const way = at.move?.kind === 'way' ? at.move : undefined
   const gait = way?.gait ?? GAITS.walk
   const going = way ? clamp(at.speed / way.pace.speed) : 0
+  const slant = way?.slant ?? 1
   const sitting = legs.sitting(t)
   const feet = { left: legs.foot('left', t), right: legs.foot('right', t) }
   // Nobody shifts their weight for ease while a foot is about to leave.
@@ -90,7 +91,8 @@ export function carriedAt(told: Told, t: number): Carried {
   const pelvis = -7 * spread
   const list = -3.5 * (feet.left.air - feet.right.air) * (0.4 + 0.6 * going) + 2.4 * shift
   // Against the push that gets them going, and against the one that stops them.
-  const lean = going * gait.lean + clamp(LEANING * at.push, -5, 9) + (going * at.rise > 0 ? 26 : 4) * going * at.rise
+  const uphill = going * at.rise * slant
+  const lean = going * gait.lean + clamp(LEANING * at.push * slant, -5, 9) + (uphill > 0 ? 26 : 4) * uphill
   const bow = sitting.bow * 48
   const hips = times(yaw(at.heading + pelvis), times(roll(list), pitch(0.25 * lean + 0.4 * bow)))
   const sideways = lerp(0.72, 0.45, going) * over + 0.03 * rig.scale * shift

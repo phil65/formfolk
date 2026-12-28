@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- People step back and aside: `{ go: { to } }` to a place up to half a metre behind or beside them no longer turns them
+  round, they step there and go on facing where they face. `turn: false` does so however far it is, `turn: true` turns
+  also for a short way. `seconds`, `speed`, `facing` and `gap` work as ever; a run or `via` with `turn: false` is an error.
+- An unknown field in `go` as data is an error that names the fields there are.
+
 ## [0.6.0] - 2026-12-28
 
 - Long hair stays whole when the head or the trunk turns: it rests on the shoulders and the back, moves with them there
