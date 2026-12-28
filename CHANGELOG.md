@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
 - `build: woman` and `build: man` differ at a glance: a build is now a place among the model's people (bust, waist and
   hips, or a flat chest and broad shoulders) from where the measures move the body, no longer a wish on girths. People
   with a build come out differently than in 0.1.0; `{}` is the same. A tall woman or a short man keeps the legs and
