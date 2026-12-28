@@ -369,9 +369,11 @@ it over the foot that stepped out while the other one follows, and `slant` says 
 so the trunk leans against what really pushes. `Legs.go` decides who steps: near (`NEAR`), without `via`, not at a
 run, and not when `facing` has them look that way there anyway.
 
-**Turns** go in pairs of steps of up to about 70 degrees: one foot opens towards where they turn, the other follows. A
-foot steps out as far as a shoe needs to pass the other (`footGap`, `footRoom` in `steps.ts`), it is off the floor
-before it goes round and over its place before it is down, and the body turns evenly between them. A turn towards a
+**Turns** go in pairs of steps: one foot opens towards where they turn, the other follows, once up to 61 degrees and
+twice for any more, the first pair up to 92 degrees. A foot lands at the place nearest to its own that lets a shoe pass
+the other (`NEARBY`, `footGap`, `footRoom` in `steps.ts`), and that leaves the next foot room to land at its own, so
+that a turn ends with the feet where they always stand. It is off the floor before it goes round and over its place
+before it is down, and the body turns evenly between them. A turn towards a
 way (`goesOn`) leaves out its last step: the foot that is behind takes the first one of the way instead. Who looks at
 nothing in particular looks where they turn to a third of a second before the body gets there.
 

@@ -7,6 +7,8 @@
   also for a short way. `seconds`, `speed`, `facing` and `gap` work as ever; `via` with `turn: false` is an error, and so is a run
   that would go back or aside.
 - An unknown field in `go` as data is an error that names the fields there are.
+- A turn on the spot takes four steps at most (it was six for half a turn), each with more time, and ends with the feet
+  where they always stand.
 - Who turns to go somewhere steps out with the foot that is behind, without closing the feet and halting first. Turning
   feet are longer in the air and higher, and who looks at nothing in particular looks where they turn to first.
 

@@ -483,6 +483,16 @@ const ON_THE_WAY = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1]
 /** When the toes of a turning foot leave, land and stand, in the time from one step to the next: most of it in the air. */
 const [LEAVES, LANDS, STANDS] = [0.32, 0.86, 1.18]
 
+/** Where a turning foot may land instead of at its place, the nearest first: shoe widths out and along. */
+const NEARBY: [number, number][] = Array.from({ length: 21 }, (_, i) => i * 0.15)
+  .flatMap((out) => Array.from({ length: 41 }, (_, j): [number, number] => [out, (j - 20) * 0.15]))
+  .sort((a, b) => Math.hypot(...a) - Math.hypot(...b))
+
+/** Degrees a foot opens against the other at most, in one step of a turn: a quarter of the way round. */
+const OPENS = 92
+/** Degrees somebody turns with one step of each foot. */
+const SMALL = 61
+
 /** A turn on the spot, with steps when it is more than a glance. */
 export function planTurn(
   rig: Rig,
@@ -503,47 +513,54 @@ export function planTurn(
   const swings: Record<Side, Swing[]> = { left: [], right: [] }
   const now = { ...prints }
   if (Math.abs(by) >= 12) {
-    // One foot opens towards where they turn, the other follows it.
-    const pairs = Math.ceil(Math.abs(by) / 61)
+    // One foot opens towards where they turn, the other follows it; once for a small turn, twice for any other.
+    const pairs = Math.abs(by) > SMALL ? 2 : 1
     // The weight still goes over to a foot while the other one leaves: no step ends with a jerk.
     const steps = 2 * pairs - (order.goesOn ? 1 : 0)
     const slot = seconds / (steps - 1 + STANDS)
-    const width = standWidth(rig)
-    let side: Side = by > 0 ? 'left' : 'right'
-    for (let i = 0; i < steps; i++) {
-      // The last pair turns less, so that they end with their feet as close as always.
-      const pair = (i >> 1) + 1
-      const heading = pair === pairs ? order.heading : start.heading + (by * pair) / (pairs - 0.3)
-      // Side by side the heels of an opened foot and the other would meet: it steps out until there is room, at its
-      // place and on the way there.
-      const from = now[side]
-      const t0 = order.from + i * slot
-      const stepTo = (out: number): Swing => ({
+    const first: Side = by > 0 ? 'left' : 'right'
+    // The first pair turns more than the last, as far as a foot opens against the other.
+    const headingOf = (pair: number) =>
+      pair === pairs ? order.heading : start.heading + Math.sign(by) * Math.min(OPENS, Math.abs(by) / (pairs - 0.3))
+    /** Step `i` to its place, or so many shoe widths out and along the way they face then. */
+    const stepTo = (i: number, from: Print, [out, along]: readonly [number, number] = [0, 0]): Swing => {
+      const [heading, t0, wide] = [headingOf((i >> 1) + 1), order.from + i * slot, footRoom(rig)]
+      const ahead = forward(heading)
+      const at = { x: start.x + ahead[0] * along * wide, z: start.z + ahead[2] * along * wide, heading }
+      return {
         times: [t0, t0 + LEAVES * slot, t0 + LANDS * slot, t0 + STANDS * slot],
-        ...{ from, to: standing(rig, { ...start, heading }, order.ground, out)[side] },
+        ...{ from, to: standing(rig, at, order.ground, standWidth(rig) + out * wide)[i % 2 ? other(first) : first] },
         ...{ off: 28, strike: 0, push: 2, lift: 0.075 * rig.scale, soft: true },
-      })
-      const room = (swing: Swing) => {
-        const gaps = ON_THE_WAY.map((share) => {
-          const both = { ...now, [side]: footAt(rig.legs[side], [swing], from, t0 + lerp(LEAVES, LANDS, share) * slot) }
-          return footGap(rig, both.left, both.right)
-        })
-        return Math.min(...gaps)
       }
-      let swing = stepTo(width)
-      let most = room(swing)
-      for (
-        let out = width;
-        most < 1.05 * footRoom(rig) && out < width + 2 * footRoom(rig);
-        out += 0.05 * footRoom(rig)
-      ) {
-        const wider = stepTo(out)
-        const gap = room(wider)
-        if (gap > most) [swing, most] = [wider, gap]
+    }
+    /** The least room between the shoes while a foot is on its way, the other one standing. */
+    const room = (side: Side, swing: Swing, stand: Record<Side, Print>) => {
+      const gaps = ON_THE_WAY.map((share) => {
+        const t = lerp(swing.times[1], swing.times[2], share)
+        const both = { ...stand, [side]: footAt(rig.legs[side], [swing], swing.from, t) }
+        return footGap(rig, both.left, both.right)
+      })
+      return Math.min(...gaps)
+    }
+    const enough = 1.05 * footRoom(rig)
+    for (let i = 0; i < steps; i++) {
+      const side = i % 2 ? other(first) : first
+      // Side by side the heels of an opened foot and the other would meet, and the way of one may lead through the
+      // other: then it lands a little farther out or along, at the nearest place that leaves room. A foot that another
+      // step follows also leaves that one room to land at its own place, so that they end standing as they always do.
+      let [swing, most] = [stepTo(i, now[side]), 0]
+      for (const where of NEARBY) {
+        const tried = stepTo(i, now[side], where)
+        let gap = room(side, tried, now)
+        if (gap >= enough && i + 1 < steps) {
+          const then = { ...now, [side]: tried.to }
+          gap = Math.min(gap, room(other(side), stepTo(i + 1, now[other(side)]), then))
+        }
+        if (gap > most) [swing, most] = [tried, gap]
+        if (most >= enough) break
       }
       swings[side].push(swing)
       now[side] = swing.to
-      side = other(side)
     }
   }
   return { move: { kind: 'turn', from: order.from, to: order.from + seconds, start, end }, swings, prints: now }

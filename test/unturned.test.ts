@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { type Actor, createActor, MANNERS, type Order, ordersGuide, rigOf, tell } from '../src/act'
 import { Legs } from '../src/act/legs'
-import { footGap, footRoom, type Swing } from '../src/act/steps'
+import { footGap, footRoom, type Swing, standing, standWidth } from '../src/act/steps'
 import { buildFigure, type Figure, jointsOf } from '../src/figure'
 import { JOINTS } from '../src/model'
 import { model } from './body'
@@ -333,4 +333,23 @@ test('who turns looks there first, unless they look at something', () => {
   held.look([0, held.headAt(0)[1], 50], { at: -5 })
   held.turn({ at: 0, to: 60 })
   expect(headed(held, 0.4)).toBeLessThan(headed(free, 0.4))
+})
+
+test('a turn on the spot takes two steps of each foot at most, and they end standing where they always stand', () => {
+  for (const figure of people) {
+    const rig = rigOf(figure)
+    for (const to of [40, 90, 135, 180, -120, -180]) {
+      const legs = new Legs(rig, MANNERS.calm, () => 0, { x: 0, z: 0, heading: 0 }, 'Somebody')
+      const done = legs.turn(0, to)
+      const place = standing(rig, { x: 0, z: 0, heading: to }, () => 0, standWidth(rig))
+      for (const side of SIDES) {
+        expect(legs.swings[side].length).toBe(Math.abs(to) > 61 ? 2 : 1)
+        const [x, , z] = legs.foot(side, done).ankle
+        // Only as far off as the other foot was in the way when it came down.
+        expect(Math.hypot(x - place[side].ankle[0], z - place[side].ankle[2])).toBeLessThan(
+          Math.abs(to) > 61 ? 0.05 : 0.09,
+        )
+      }
+    }
+  }
 })
