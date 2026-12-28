@@ -172,8 +172,10 @@ export class Legs {
     }
     // A way that starts beside or behind them: they turn first.
     const turn =
-      off > AHEAD ? planTurn(this.rig, here, this.#prints, { from, heading: toward, ground: this.ground }) : undefined
-    const stays: Side | undefined = turn && (toward > here.heading ? 'right' : 'left')
+      off > AHEAD
+        ? planTurn(this.rig, here, this.#prints, { from, heading: toward, goesOn: true, ground: this.ground })
+        : undefined
+    const stays: Side | undefined = turn && (toward > here.heading ? 'left' : 'right')
     const turned = turn ? turn.move.to - from : 0
     // Planned before the turn is kept: a way that can not be gone leaves them as they were.
     const way = planWay(this.rig, turn?.move.end ?? here, turn?.prints ?? this.#prints, {

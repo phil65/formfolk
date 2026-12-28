@@ -67,8 +67,11 @@ export function poseOf(told: Told, t: number): Pose {
   }
   const [chestLook] = following(told, t, 0.9, (look) => (look ? [chestFor(around(look)[0]), 0] : [0, 0]))
   const wander = alive * manner.restless
+  // Who looks at nothing in particular looks where they turn to, before the body gets there.
+  const early = clamp(legs.at(t + 0.35).heading - at.heading, -40, 40)
   const [headAround, headUp] = following(told, t, 0.55, (look) => {
-    if (!look) return [wander * 7 * held(t, 4.3, 0.7, seed, 'head'), wander * 3 * held(t, 5.3, 0.8, seed, 'chin')]
+    if (!look)
+      return [0.8 * early + wander * 7 * held(t, 4.3, 0.7, seed, 'head'), wander * 3 * held(t, 5.3, 0.8, seed, 'chin')]
     const [yawTo, up] = around(look)
     return [headFor(yawTo), clamp(up * 0.7, -40, 30)]
   })
@@ -168,7 +171,11 @@ export function poseOf(told: Told, t: number): Pose {
   const between = mix(frame.place(joint.left_eye), frame.place(joint.right_eye), 0.5)
   const fromHead: Quat = inverse(headTo)
   const [eyesAround, eyesUp] = following(told, t, 0.13, (look) => {
-    if (!look) return [wander * 6 * held(t, 1.9, 0.07, seed, 'eyes'), wander * 3 * held(t, 2.7, 0.07, seed, 'lids')]
+    if (!look)
+      return [
+        0.4 * early + wander * 6 * held(t, 1.9, 0.07, seed, 'eyes'),
+        wander * 3 * held(t, 2.7, 0.07, seed, 'lids'),
+      ]
     const to = turned(fromHead, sub(lookedAt(look, t, between), between))
     return [
       clamp(Math.atan2(to[0], to[2]) / RAD, -EYES.around, EYES.around),

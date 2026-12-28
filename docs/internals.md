@@ -371,7 +371,9 @@ run, and not when `facing` has them look that way there anyway.
 
 **Turns** go in pairs of steps of up to about 70 degrees: one foot opens towards where they turn, the other follows. A
 foot steps out as far as a shoe needs to pass the other (`footGap`, `footRoom` in `steps.ts`), it is off the floor
-before it goes round and over its place before it is down, and the body turns evenly between them.
+before it goes round and over its place before it is down, and the body turns evenly between them. A turn towards a
+way (`goesOn`) leaves out its last step: the foot that is behind takes the first one of the way instead. Who looks at
+nothing in particular looks where they turn to a third of a second before the body gets there.
 
 `test/motion.test.ts` has what a run, a turn, a walk and sitting down must hold, in numbers, `test/unturned.test.ts` the
 same for steps back and aside. To look at it:

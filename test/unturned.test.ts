@@ -1,4 +1,4 @@
-// Steps back and aside, in numbers.
+// Steps back and aside, and how a turn goes over into a walk, in numbers.
 import { expect, test } from 'bun:test'
 import { type Actor, createActor, MANNERS, type Order, ordersGuide, rigOf, tell } from '../src/act'
 import { Legs } from '../src/act/legs'
@@ -186,7 +186,7 @@ test('aside: the foot on that side steps out, the other one to it, some 30 cm at
   }
 })
 
-test('nothing jerks in steps back and aside, nor where a walk, a step back and a step aside join', () => {
+test('nothing jerks in steps back and aside, nor where a walk, a step back, a step aside and a turn join', () => {
   for (const figure of people) {
     for (const to of PLACES) {
       const actor = still(figure)
@@ -199,6 +199,7 @@ test('nothing jerks in steps back and aside, nor where a walk, a step back and a
       [0, 0, 1.4],
       [0.4, 0, 1.4],
       [0.4, 0, 2.5],
+      [0.4, 0, 0],
     ] as Place[]) {
       actor.go({ at: 0, to })
     }
@@ -281,4 +282,50 @@ test('as orders: the answer says that they step and what they face, and a wrong 
   }
   expect(() => said({ to: [0, 0, 0], turn: 90 })).toThrow(/write facing/)
   expect(ordersGuide()).toContain('turn: false')
+})
+
+test('a turn goes over into the way after it: the foot that is behind steps out at once, and nobody halts', () => {
+  for (const figure of people) {
+    for (const [to, gait] of [
+      [[0, -3], 'walk'],
+      [[3, 0], 'walk'],
+      [[-2, -2], 'run'],
+    ] as const) {
+      const legs = new Legs(rigOf(figure), MANNERS.calm, () => 0, { x: 0, z: 0, heading: 0 }, 'Somebody')
+      legs.go(0, [to], { gait })
+      const turned = legs.moves[0]!.to
+      const steps = SIDES.flatMap((side) => legs.swings[side].map((swing) => ({ side, ...swing })))
+      steps.sort((a, b) => a.times[1] - b.times[1])
+      const last = steps.findLast((step) => step.times[3] <= turned + 1e-9)!
+      const next = steps[steps.indexOf(last) + 1]!
+      expect(next.side).not.toBe(last.side)
+      expect(next.times[1] - turned).toBeLessThan(0.3)
+      // It still points where it pointed in the turn, and comes round with its step along the way.
+      expect(Math.abs(next.to.yaw - next.from.yaw)).toBeGreaterThan(20)
+      expect(Math.hypot(across(next), along(next))).toBeGreaterThan(0.2)
+      for (let t = 0; t < next.times[3]; t += 2 * FRAME) {
+        expect(footGap(rigOf(figure), legs.foot('left', t), legs.foot('right', t))).toBeGreaterThan(
+          0.9 * footRoom(rigOf(figure)),
+        )
+      }
+    }
+  }
+}, 30_000)
+
+test('who turns looks there first, unless they look at something', () => {
+  const headed = (actor: Actor, t: number) => {
+    const places = jointsOf(actor.figure, actor.poseAt(t))
+    const place = (name: (typeof JOINTS)[number]) => JOINTS.indexOf(name) * 3
+    const [l, r] = [place('left_eye'), place('right_eye')]
+    // The line from the right eye to the left one is a quarter turn from where the head faces.
+    return (Math.atan2(places[r + 2]! - places[l + 2]!, places[l]! - places[r]!) * 180) / Math.PI
+  }
+  const free = still(people[0]!)
+  free.turn({ at: 0, to: 90 })
+  expect(headed(free, 0.4) - free.placeAt(0.4).facing).toBeGreaterThan(12)
+  expect(headed(free, 2)).toBeCloseTo(90, 0)
+  const held = still(people[0]!)
+  held.look([0, held.headAt(0)[1], 50], { at: -5 })
+  held.turn({ at: 0, to: 60 })
+  expect(headed(held, 0.4)).toBeLessThan(headed(free, 0.4))
 })

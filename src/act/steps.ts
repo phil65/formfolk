@@ -320,7 +320,14 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
   const paceAt = (speed: number): Pace => {
     const [up, down] = [0.85 + 0.4 * (speed / usual), 1.45 + 0.35 * (speed / usual)]
     const least = size * (0.9 + 0.4 * Math.min(1, total / inseam))
-    return paceOver(total, speed, size * Math.min(2.6, up), size * Math.min(3.2, down), least)
+    // Out of a turn a walker is on their feet already and gets going at once.
+    return paceOver(
+      total,
+      speed,
+      size * Math.min(2.6, up) * (order.stays && !flies(shape) ? 0.7 : 1),
+      size * Math.min(3.2, down),
+      least,
+    )
   }
   const wanted =
     order.seconds === undefined
@@ -379,7 +386,7 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
 
   const swings: Record<Side, Swing[]> = { left: [], right: [] }
   const now = { ...prints }
-  const shift = Math.min((order.stays ? 0.65 : 1) * LEAD * size * quick ** -0.4, 0.4 * pace.seconds)
+  const shift = Math.min(LEAD * size * quick ** -0.4, 0.4 * pace.seconds)
   for (let k = 1; k <= count + 1; k++) {
     const closing = k > count
     const metres = marks[Math.min(k, count)]!
@@ -397,7 +404,11 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
     // Uphill the leg behind is the long one: its heel comes up early. Downhill the foot in front lands close.
     const far = Math.hypot(to.ankle[0] - now[side].ankle[0], to.ankle[2] - now[side].ankle[2])
     const climb = clamp((to.ankle[1] - now[side].ankle[1]) / (far || 1), -0.4, 0.4)
-    if (k === 1) [t[0], t[1]] = [from + 0.5 * shift, from + shift]
+    // Out of a turn the weight is on the foot that stays already, and the other one goes on.
+    if (k === 1)
+      [t[0], t[1]] = order.stays
+        ? [from + 0.02 * shift, from + (flies(shape) ? 0.4 : 0.3) * shift]
+        : [from + 0.5 * shift, from + shift]
     // The heel of the foot that carries first stays down until the body is before it.
     if (k === 2) t[0] = Math.max(t[0], Math.min(at(0.25), t[1] - 0.15))
     const long = clamp(far / (1.2 * stride))
@@ -469,12 +480,22 @@ export const footGap = (rig: Rig, left: Pick<Print, 'ankle' | 'yaw'>, right: Pic
 /** Shares of the way of a foot in the air at which it needs room. */
 const ON_THE_WAY = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1]
 
+/** When the toes of a turning foot leave, land and stand, in the time from one step to the next: most of it in the air. */
+const [LEAVES, LANDS, STANDS] = [0.32, 0.86, 1.18]
+
 /** A turn on the spot, with steps when it is more than a glance. */
 export function planTurn(
   rig: Rig,
   start: Place,
   prints: Record<Side, Print>,
-  order: { from: number; heading: number; seconds?: number; ground: Ground },
+  order: {
+    from: number
+    heading: number
+    seconds?: number
+    /** A way follows: the foot that would come round last stays, and its first step is that of the way. */
+    goesOn?: boolean
+    ground: Ground
+  },
 ): Planned<TurnMove> {
   const by = order.heading - start.heading
   const seconds = order.seconds ?? 0.5 + Math.abs(by) / 120
@@ -485,10 +506,11 @@ export function planTurn(
     // One foot opens towards where they turn, the other follows it.
     const pairs = Math.ceil(Math.abs(by) / 61)
     // The weight still goes over to a foot while the other one leaves: no step ends with a jerk.
-    const slot = seconds / (2 * pairs + 0.2)
+    const steps = 2 * pairs - (order.goesOn ? 1 : 0)
+    const slot = seconds / (steps - 1 + STANDS)
     const width = standWidth(rig)
     let side: Side = by > 0 ? 'left' : 'right'
-    for (let i = 0; i < 2 * pairs; i++) {
+    for (let i = 0; i < steps; i++) {
       // The last pair turns less, so that they end with their feet as close as always.
       const pair = (i >> 1) + 1
       const heading = pair === pairs ? order.heading : start.heading + (by * pair) / (pairs - 0.3)
@@ -497,13 +519,13 @@ export function planTurn(
       const from = now[side]
       const t0 = order.from + i * slot
       const stepTo = (out: number): Swing => ({
-        times: [t0, t0 + 0.3 * slot, t0 + 0.8 * slot, t0 + 1.2 * slot],
+        times: [t0, t0 + LEAVES * slot, t0 + LANDS * slot, t0 + STANDS * slot],
         ...{ from, to: standing(rig, { ...start, heading }, order.ground, out)[side] },
-        ...{ off: 28, strike: 0, push: 2, lift: 0.06 * rig.scale, soft: true },
+        ...{ off: 28, strike: 0, push: 2, lift: 0.075 * rig.scale, soft: true },
       })
       const room = (swing: Swing) => {
         const gaps = ON_THE_WAY.map((share) => {
-          const both = { ...now, [side]: footAt(rig.legs[side], [swing], from, t0 + (0.3 + 0.5 * share) * slot) }
+          const both = { ...now, [side]: footAt(rig.legs[side], [swing], from, t0 + lerp(LEAVES, LANDS, share) * slot) }
           return footGap(rig, both.left, both.right)
         })
         return Math.min(...gaps)
