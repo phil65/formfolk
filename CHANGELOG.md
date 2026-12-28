@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 - `go` takes `seconds` in place of a `speed`: `{ go: { to: [0, 0, 4], seconds: 6 } }` is there after six seconds, a turn
   towards the way included, so a scene keeps its times whatever starts and stops cost. Seconds that the gait can not keep
   are an error that names the least or the most there are.
