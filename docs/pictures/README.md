@@ -62,7 +62,7 @@ arms are held too far forward; in `act-turn.png` the legs cross a little at 1.2 
 ## Clothes
 
 The pictures above are older than the clothes: their commands now give people in the usual shirt, trousers and shoes
-(`wear: []` for none). These show what `src/wear` builds, bald because hair is another module.
+(`wear: []` for none). These show what `src/wear` builds, on the people of `examples/` with their hair.
 
 | Picture | Shows | Command |
 | --- | --- | --- |
