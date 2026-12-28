@@ -295,15 +295,19 @@ where they face, and every footprint with four times (heel off, toes off, heel l
 answer from it alone, so one actor can look at another without a loop. The second (`body.ts`) makes the pose for a
 second, in this order:
 
-1. the feet, from the footprints: a planted foot does not move, a rising heel turns about the toe joint, a landing
-   foot about the heel;
+1. the feet, from the footprints: a planted foot does not move and lies on the ground as it slopes there (level over
+   the edge of a stair). A heel comes up slowly at first and fastest when the toes leave, about the joint of the toes,
+   whose tip leaves last; the foot swings on at the speed that gives the ankle, lands on the heel, and the sole falls
+   and settles;
 2. the hips (`hips.ts`): between the feet, with the fall and rise of a step (a walk is highest over the standing foot,
    a run lowest), and as low as both legs need. What a foot needs that lands or leaves is spread over a tenth of a
    second around it, so the hips never jerk;
-3. spine and shoulders: lean of the gait, counter-turn against the hips, the manner's carriage, breath;
+3. spine and shoulders: lean of the gait, against what makes them faster or slower and uphill, counter-turn against the
+   hips, the manner's carriage, breath;
 4. the arms swing against the legs, by how far apart the feet are, so they stop when the feet do;
 5. the legs by two-bone IK from hips to ankles;
-6. hands on the thighs from early on when they sit down, then gestures, reaching and pointing;
+6. hands on the thighs from early on when they sit down (the hips are on the seat before the back is up again: it has
+   all of `DOWN` and `UP` in `legs.ts` to bow and straighten), then gestures, reaching and pointing;
 7. the head: held steady in the world and turned to what they look at, the neck taking half; then the eyes;
 8. a named pose blended over all of it;
 9. the face: feelings, lids that follow the eyes, speech, blinks, shapes set by hand.
@@ -318,6 +322,13 @@ leave before the other heel lands is a run (`flies`): longer steps are longer fl
 far. The person's `manner` (`calm`, `lively`, `tired`, `proud`) scales step length, swing, carriage, breath, blinks and
 restlessness, in standing as in walking. The usual speed follows the legs (`1.25 · √(inseam / 0.8)` m/s), and a way is
 cut into a whole number of steps that end with the feet together.
+
+**Starts, stops and hills** (`way.ts`, `steps.ts`): a `Pace` brings the speed up and down again without a kick, over
+one or two steps of a walk and more of a run. The weight goes over to the foot that stays (`LEAD`) before the other
+heel comes up. `marksOver` sets the places where feet land, shorter ones where somebody is slower; every time of a step
+is a share of the steps around it. A run's slow first and last steps are walked, without a flight. Uphill and downhill
+steps are shorter and, unless a speed was asked for, slower, the hips hang a little lower, and uphill the heel behind
+comes up earlier.
 
 **Turns** go in pairs of steps of up to about 70 degrees: one foot opens towards where they turn, the other follows. A
 foot steps out as far as a shoe needs to pass the other (`footGap`, `footRoom` in `steps.ts`), it is off the floor

@@ -1,8 +1,8 @@
 # Status and next steps
 
 As of 2026-12-28. The design is `design.md`; this file says what works, what is weak and what comes next. formfolk is a
-trial (`version: 0`): the format and the API may still change. 0.2.1 is on npm (since 0.2.0: builds that differ, cloth
-that falls, the pack, the coarse body; 0.2.1 adds `formfolk/package.json` as an import).
+trial (`version: 0`): the format and the API may still change. 0.3.0 is on npm (since 0.2.0: builds that differ, cloth
+that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look better, long hair and trousers are new).
 
 ## What works
 
@@ -21,7 +21,7 @@ that falls, the pack, the coarse body; 0.2.1 adds `formfolk/package.json` as an 
   lashes that follow the face shapes; blush, lips, iris with rim and pupil. Sheets: `hair-*.png`, `looks-*.png`.
 - **Acting** (`src/act/`, entry `formfolk/act`): `createActor(figure)` with orders as calls or as data (`tell`), a pure
   function of orders and seconds: idle by manner and seed, `look`, `feel`, a walk made by code (four gaits, feet that
-  stay put, a run with a flight), turn, sit and stand, gestures, `say`. `scripts/shot.ts --order … --at …` makes
+  stay put and roll from heel to toes, on slopes too, starts and stops over several steps, a run with a flight), turn, sit and stand, gestures, `say`. `scripts/shot.ts --order … --at …` makes
   stills, formshot's `--clip` videos. Sheets: `act-*.png`.
 - **Test page** (`demo/`, https://phil65.github.io/formfolk/, every push to `main` deploys it): text on the left with the
   examples and "Another one" (a new seed), the check's messages, sliders made from the schema that write into the text
@@ -60,11 +60,11 @@ that falls, the pack, the coarse body; 0.2.1 adds `formfolk/package.json` as an 
 - **Hair:** long hair lies across the whole back, so a shirt shows through its parting in places, and in `twist` a
   shoulder comes through it; `long` makes dark wings at the shoulders; near the crown some roots of locks show the
   darker cap; `curls` are short curved locks, not ringlets; hair does not swing.
-- **Acting:** no steps backwards or sideways; no clips. A way begins and ends within two or three steps without a
-  shift of weight before it or braking steps after it; a runner's fists leave the thumb out. A standing foot stays level
-  on a slope, so its toes go into the ground uphill (1.2 cm at a rise of 0.4). Long steps end where legs do (a walk of
-  more than about 2 m/s and a run of more than 6 only get quicker), and a swinging foot may cut its way short by 4 cm
-  at such speeds.
+- **Acting:** no steps backwards or sideways (how they would be built: "Next steps"); no clips. A runner's fists leave
+  the thumb out. A turn on the spot ends before the way after it begins, instead of going over into its first step.
+  On stairs feet stand level, but a foot that swings knows nothing of the edges between. Long steps end where legs do (a
+  walk of more than about 2 m/s and a run of more than 6 only get quicker), and a swinging foot may cut its way short
+  by 3 cm at such speeds. Arms stop when the feet do; they do not swing out.
 - **Coarse body:** `chest` and `underbust` are cut 2 cm lower than on the fine body (each mesh searches its own widest
   chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
   Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the
@@ -76,8 +76,18 @@ that falls, the pack, the coarse body; 0.2.1 adds `formfolk/package.json` as an 
 1. The first host: people on a film stage (design §11). Built on 0.2.0 and in its main since 2026-12-28: the server builds and
    packs, the stage unpacks and plays, the coarse body by default, the face shapes once per film.
 2. Fixes by what that film shows (below), then hair (the gap, curls), a shirt's fit on a man, the skirt's hem.
-3. A docs page beside the test page.
-4. A second style of people, far from the first (design §2b, "Other styles of people").
+3. Steps backwards and sideways, for somebody who backs off or makes room. Not built; how it would fit:
+   - `go` gets a field for it (`{ go: { to, back: true } }`), as it is a way with an end and a second of arrival like any
+     other; a run or `via` with it is an error, and they turn their back to the goal first when it is not behind them.
+   - Walking backwards is close to walking forwards with the time turned round: `planWay` from the goal to where they stand,
+     slower (about 0.6) and with shorter steps, then every swing and the `Pace` read from the end. A `Swing` that holds the
+     one it mirrors does that in one line of `footAt`; the feet must end on the prints they stand on now, so `planWay` needs
+     those as its last ones, and `LEAD` has to be put before the first step.
+   - Sideways is a step out and a step to it, as `planTurn` makes them (`soft` swings, `footGap` keeps the shoes apart):
+     the foot on that side first, some 30 cm at a time. What is less than about half a metre to the side or behind would
+     be made this way, everything farther by turning.
+4. A docs page beside the test page.
+5. A second style of people, far from the first (design §2b, "Other styles of people").
 
 ## What the first host showed
 

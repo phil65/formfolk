@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- People start and stop like people: the weight goes over to one foot before the other one leaves, the first and the last
+  steps are shorter and slower, and the trunk leans a little against it. A way takes about a second longer for it (4 m
+  at a walk: 4.8 seconds instead of 3.7). Who turns round and goes back steps out with the foot that turned first.
+- A walking foot rolls: the heel lands, the sole follows, the heel comes up slowly and the toes leave last, without the
+  halt there was before the swing. `lift` and `off` of a run are smaller: the leg behind no longer comes up so high.
+- Feet lie on the ground on a slope, standing and walking. Steps on a steep one are shorter and slower (`speed` still says
+  how fast), and the body no longer jumps up from step to step, nor on stairs.
+- Sitting down takes 1.65 seconds instead of 1.25 and getting up 1.5 instead of 1.15: the hips are on the seat after 1.15,
+  and the back comes up without a jerk.
+
 ## [0.3.0] - 2026-12-28
 
 - Long hair stays spread across the back instead of narrowing to a tail; its tips end more evenly. Curly hair uses
