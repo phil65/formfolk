@@ -36,6 +36,9 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 - **Coarse body** (`formfolk/body-coarse.bin`, 8,001 vertices instead of 19,983): for faceted shading and people far
   away; a dressed person has half the vertices and bytes (about 1.0 MB packed, 0.5 MB gzipped). The test page's
   `faceted` switch uses it.
+- **Puppets** (`src/puppet/`, an experiment): `buildPuppet(person)` makes simple people with a large round head and a
+  simple face from the same text, without a body file; they act, pack and draw like the others, `puppetNotes` names the
+  fields that do not show, `scripts/shot.ts --style puppet` draws them. What it taught: design §2b. Sheets: `puppet-*.png`.
 - **Build time:** about 0.2 s for a dressed person on a free machine (clothes are most of it), 40 to 100 ms bare.
 - **Reviewed twice** by models of other vendors: the whole source (ten findings, all fixed with tests) and the round
   with cloth joints, pack and builds (seven: two fixed, the rest under "What is weak" or not reachable). The chat
@@ -84,6 +87,10 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
   Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the
   arms and the loop comes out 27 cm short. The cut itself has to learn where the trunk ends.
+- **Puppets:** from the side the face is little more than a nose and the rim of an eye; a waving hand touches the
+  hair; hands of stout people go into the belly when they sit, and on a chair of a usual height short legs hold them down
+  in the seat; a short flared skirt opens like a bell on somebody who sits, a long one has a corner over the heel behind;
+  at a bow the bare neck shows between collar and head.
 - **Not there:** children (GNM knows adults only).
 
 ## Next steps
@@ -92,7 +99,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
    packs, the stage unpacks and plays, the coarse body by default, the face shapes once per film.
 2. Fixes by what that film shows (below), then hair (curls), the skirt's hem.
 3. A docs page beside the test page.
-4. A second style of people, far from the first (design §2b, "Other styles of people").
+4. A second style of people, far from the first (design §2b, "Other styles of people"): the first step is built, next
+   are a field in the text and a check of a figure as data.
 
 ## What the first host showed
 

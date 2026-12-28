@@ -110,11 +110,11 @@ themselves such functions (fields in, `Piece[]` or `Lock[]` out), and only one p
 meshes. So programs can come later without a rebuild. Before they are built: the same test as for the village styles
 (three models, one task, three rounds with pictures, a person looks).
 
-### Other styles of people (idea, 2026-12-28)
+### Other styles of people (idea and first experiment, 2026-12-28)
 
 Today there is one body, GNM's, and `style` turns dials on it (head, eyes, hands, feet, `plain`); a host can add its
-own materials and faceted shading. That reaches from realistic to large-headed and low-poly, not further: a paper
-cut-out person, a block person or a stick figure is another body, not this one bent.
+own materials and faceted shading. That reaches from realistic to large-headed and low-poly, not further: a puppet with
+a large round head, a block person or a stick figure is another body, not this one bent.
 
 What already carries other bodies is the `Figure`: parts of any shape, joints by name at any place, face shapes by
 name. An actor reads leg lengths and hip height from the joints, so the same orders move a figure of any proportions,
@@ -125,8 +125,8 @@ So a style in this sense is *a builder: a `Person` in, a `Figure` out*, with its
 differently, its own gaits and manners (those are data already). The same person text and the same orders, another
 look. Steps, in this order:
 
-1. One second builder written by hand in this package, far from the first (flat cut-out people: a large round head,
-   a small body, a mouth and eyes that are a few shapes), to find what the contract must say: which joints a figure
+1. One second builder written by hand in this package, far from the first (puppets: a large round head, a small body, a
+   mouth and eyes that are a few shapes), to find what the contract must say: which joints a figure
    must have, which face shapes an actor may count on, what a person's fields mean where there is no waist to measure
    (a field that a style cannot show warns, it is no error).
 2. Then name the choice in the person's text (which field is open) and check a built `Figure` like any other data
@@ -149,6 +149,85 @@ style gets back.
 Open: whether a program should yield vertices at all. Garments and haircuts yield `Piece[]` and `Lock[]` and one part
 of the code makes meshes; a style may likewise yield shapes (a turned profile, a flat outline, an ellipsoid, each
 bound to joints), which is less to get wrong and little work for a sandboxed runtime. To be measured.
+
+#### What the first experiment found
+
+`buildPuppet(person)` (`src/puppet/`, experimental) is step 1: a large round head, a small body, a face of a few flat
+pieces, no body file. The idea began as flat cut-out people; they became round ones because a stage's camera looks from
+every side. `createActor`, `figureObject`, the pack and `scripts/shot.ts --style puppet` take its figures, and
+nothing in `src/act` or `src/three` was changed for it. Sheets: `pictures/puppet-*.png`. So the plan holds: a style is a
+builder. What it has to keep to is written nowhere but in the code that reads a figure, and part of that is GNM's:
+
+**Joints.** An actor finds them by name. Without one of these it throws or gives a wrong pose: `hips`, `spine_1` to
+`spine_3`, `neck`, `head`, on each side `shoulder`, `arm`, `elbow`, `hand`, `leg`, `knee`, `foot`, `toe_base`, the eyes, and
+`_1` to `_4` of four fingers. Only the thumbs are read by nobody. `hips` is the first joint and the only one without a
+parent. The puppet has all 64 and moves vertices with 25 of them (and up to twelve joints of free cloth):
+
+- Fingers: a mitten closes with the index finger, because `point` keeps that one straight and `fist` bends it; the other
+  three and the tips are places inside the mitten. An actor that skipped fingers a figure has not would save 32 joints.
+- Eyes: they only say where somebody looks from. Without them nothing throws, but the eyes' turn is written over that of
+  the hips (`Frame.set` with a joint that is `undefined`), and the whole body turns instead.
+- Toes and heel: a foot rolls about the joint of the toes and about a heel that `rigOf` puts 0.4 of the way from ankle to
+  toes behind the ankle; the tip is taken to be 0.45 of it in front. A shoe has to be drawn to those numbers.
+
+**Face shapes.** Feelings, `say`, `look` and blinks use 46 of the 68: `brow_lowerer`, `inner_brow_raiser`,
+`outer_brow_raiser`, `cheek_raiser`, `lid_tightener`, `upper_lid_raiser`, `eyes_closed`, `eyes_look_down`, `_left`,
+`_right`, `_up`, `nose_wrinkler`, `lip_corner_puller`, `lip_corner_depressor`, `lip_pressor`, `lip_pucker`,
+`lip_stretcher`, `lower_lip_depressor`, `upper_lip_raiser` (each left and right), the four `lip_funneler`, and
+`jaw_drop`, `lips_toward`, `chin_raiser_b`, `mouth_left`. A shape that a figure lacks does nothing and nobody is told:
+`face('tongue_out', 1)` is accepted for a puppet and shows nothing. Shapes add up in straight lines, so a flat
+piece that slides over a round head needs room under it.
+
+A look comes twice, as a turn of the eye joints and as the `eyes_look_*` shapes (meant for GNM's lids). The puppet
+slides its pupils with the shapes and lets no vertex follow the joints; who used both would look twice as far.
+
+**Measures.** An actor reads `eyeHeight`, `inseam` and `thigh`, and they must be those of the figure that came out, not
+those of the text: Carla's text says an inseam of 0.87 m, her puppet's legs are half of that, and her steps with them.
+`height` and `soleHeight` make sense too. The other eight are filled in because the type wants them; `neck` (there is
+none) and `underbust` say nothing.
+
+**The person's fields.** Everybody means the same by name, seed, colours, hair by style, clothes by kind, `manner` and
+`height`. Girths and fields of the face are read as *how far from the average* and shown larger than life; `style` is taken
+by half, as the head is large already. No place in this style have `body.neck`, `body.underbust`, `face.jaw.chin`,
+`face.cheeks.width`, `style.plain`, a `neck: v` over another top and some hair fields of some styles. `puppetNotes` says so as warnings, through the door
+there was: `checkPerson(given, { judge: puppetNotes })`. What that lacks: a kind of warning for a field that does not show
+(they go under `measure`, `face`, `hair`, `wear` now), and a judge that is given turns off the plain ranges of the measures.
+
+**What is bound to GNM's body,** and what would have to change:
+
+| Where | What | Instead |
+| --- | --- | --- |
+| `hips.ts`, `actor.ts`, `body.ts`: seats | the hip joint is put 0.085 · leg length / 0.8 over the seat: the thickness of GNM's thigh. Anna's puppet sinks 3 cm into a seat of her size | a measure `seat`: from the hip joint down to what one sits on |
+| `sit` on a seat of a house | the feet stay on the floor, so legs that are too short hold the hips down: 9 cm into a chair of 0.45 m | feet that leave the floor when the seat is higher than the legs |
+| `body.ts`: hands on the thighs | arms have to reach a thigh and the belly must not be in the way; a stout puppet has its hands in its belly | arms that are too short rest beside the hips |
+| `gestures.ts`: keys as directions | `wave` and `arms-up` do not know how wide the head is: a hand goes into the hair | a radius for the head, or gestures of the style's own |
+| `gestures.ts`, `pose.ts`: fingers by name | throws without them | skip what is not there |
+| `figure-object.ts`: `joint(name)` | looks the number up in GNM's list, not in the figure: another order of joints gives another joint | look it up in `figure.skeleton` |
+| `Pose.shapes`, `Part.shapes` | numbers into GNM's 68 names | keep the list as the common one: it is a good one |
+| `Part.material.kind` | six kinds, checked by the pack | enough so far |
+| `parts[0]` is the skin of the whole body | the camera of `scripts/shot.ts` and the test page frame by it; `shot.ts` takes all parts of a puppet now | frame by all parts |
+
+**What the contract should say,** so that a figure can be checked like data:
+
+1. `skeleton.joints`: the names above, each once, in the order of `JOINTS`, parents first, `hips` first and alone without a
+   parent; finite places, `axis` of length 1; the bones of arms, legs and hands and from ankle to toes longer than nothing.
+2. The A-pose: looking along +z, the person's left at +x, arms 45° down, soles at y = 0; the left side mirrors the right.
+3. Feet drawn to the joints: heel and tip where a foot rolls, nothing under y = 0.
+4. Parts: positions, normals, colours, joints, weights of one length; weights sum to 255; triangles and joints that exist;
+   at most 256 skinning joints and 65,535 vertices that shapes move; closed list of materials.
+5. Face shapes from `SHAPES`, `moving` covers them; said which of the 46 a figure has not, as a warning.
+6. Measures of the figure itself: `height`, `eyeHeight`, `soleHeight`, `inseam`, `thigh`, and `seat`; all others optional.
+7. A sheet and a run: every order once, no broken numbers, soles within 3 cm of the floor; limits of size and time.
+
+**In the text** (a proposal, no field yet): not in `style`, whose numbers are dials of the GNM body, but one word at the
+top, `look: puppet`, left out for the usual body, and later a block of the look's own fields under its name. The builder
+goes by it (`growers: { puppet }`), `Figure.model` carries the builder's id, as `puppet-0` does today.
+
+**Size.** Anna as a puppet has about 8,700 vertices and 14,200 triangles in 345 kB packed (138 kB gzipped); from the fine
+body 35,000, 53,400 and 1.86 MB (0.93 MB), from the coarse one 17,400, 26,800 and 0.98 MB (0.50 MB).
+
+**Shapes or vertices?** All of it is made by four things: a skin over rings, a ball, and a flat piece laid on a
+surface, with or without sides, each with what it hangs on. That speaks for a program that yields shapes.
 
 ### How they meet in a film
 

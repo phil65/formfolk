@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Experimental: `buildPuppet(person)` makes a puppet, a simple round figure (large head, small body, plain colours), from the
+  same text, without a body file. It acts, packs and draws like any figure; `puppetNotes`, as the `judge` of
+  `checkPerson`, warns about fields that do not show in it.
+
 ## [0.7.0] - 2026-12-28
 
 - People step back and aside: `{ go: { to } }` to a place up to half a metre behind or beside them no longer turns them

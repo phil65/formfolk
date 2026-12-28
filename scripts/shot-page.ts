@@ -18,7 +18,9 @@ import {
   WebGLRenderer,
 } from 'three'
 import {
+  buildPuppet,
   buildFigure,
+  PUPPET,
   type Figure,
   type Part,
   type Person,
@@ -55,6 +57,8 @@ export interface Job {
   across: boolean
   /** With `across`: so many people in a row, the next ones below; without, all in one row. */
   wrap?: number
+  /** Puppets instead of those grown from the body model. */
+  puppet?: boolean
 }
 
 /** From where a view looks: degrees around the person (0 the front, 90 their left), and what it frames. */
@@ -74,30 +78,35 @@ const VIEWS: Record<string, { turn: number; frame: 'body' | 'face' | 'bust' | 'h
   feet: { turn: 30, frame: 'feet', up: 25 },
 }
 
+/** The skin alone frames people of the body model; a puppet has its feet and trunk in other parts. */
+const framing = (figure: Figure): Part[] => (figure.model === PUPPET ? figure.parts : [figure.parts[0]!])
+
 function boxOf(figure: Figure, pose: Pose, frame: string): Box3 {
   const box = new Box3()
   const joints = figure.skeleton.joints
-  const at = posed(figure, figure.parts[0]!, pose)
   const p = new Vector3()
   const skinning = figure.skeleton.skinning
-  const hangsOn = (v: number, test: (name: string) => boolean) =>
-    test(joints[skinning[figure.parts[0]!.joints[v * 4]!]!.follows]!.name)
-  for (let v = 0; v < at.length / 3; v++) {
-    if (frame === 'face' && !hangsOn(v, (name) => name === 'head')) continue
-    if (
-      frame === 'bust' &&
-      !hangsOn(v, (name) => ['head', 'neck', 'spine_3', 'left_shoulder', 'right_shoulder'].includes(name))
-    )
-      continue
-    if (frame === 'hand' && !hangsOn(v, (name) => name.startsWith('left_hand'))) continue
-    if (frame === 'feet' && !hangsOn(v, (name) => name.includes('foot') || name.includes('toe'))) continue
-    box.expandByPoint(p.set(at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!))
+  for (const part of framing(figure)) {
+    const at = posed(figure, part, pose)
+    const hangsOn = (v: number, test: (name: string) => boolean) =>
+      test(joints[skinning[part.joints[v * 4]!]!.follows]!.name)
+    for (let v = 0; v < at.length / 3; v++) {
+      if (frame === 'face' && !hangsOn(v, (name) => name === 'head')) continue
+      if (
+        frame === 'bust' &&
+        !hangsOn(v, (name) => ['head', 'neck', 'spine_3', 'left_shoulder', 'right_shoulder'].includes(name))
+      )
+        continue
+      if (frame === 'hand' && !hangsOn(v, (name) => name.startsWith('left_hand'))) continue
+      if (frame === 'feet' && !hangsOn(v, (name) => name.includes('foot') || name.includes('toe'))) continue
+      box.expandByPoint(p.set(at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!))
+    }
   }
   return box
 }
 
 async function draw(job: Job): Promise<string> {
-  const model = await readModel(new Uint8Array(await (await fetch('/body.bin')).arrayBuffer()))
+  const model = job.puppet ? undefined : await readModel(new Uint8Array(await (await fetch('/body.bin')).arrayBuffer()))
   const renderer = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true })
   renderer.setPixelRatio(2)
   renderer.setSize(job.width, job.height)
@@ -163,7 +172,7 @@ async function draw(job: Job): Promise<string> {
   const said: string[] = []
   const cast = job.takes.map(({ person, pose: poseName, shapes, flat, orders, at }) => {
     const started = performance.now()
-    const figure = buildFigure(person, model)
+    const figure = model ? buildFigure(person, model) : buildPuppet(person)
     const built = performance.now() - started
     const make = POSES[poseName as PoseName]
     if (!make) throw new Error(`There is no pose "${poseName}". There are: ${Object.keys(POSES).join(', ')}`)

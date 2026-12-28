@@ -13,6 +13,8 @@
  *   --shape  face shapes by their name: jaw_drop=0.6,lip_corner_puller_l=1
  *   --shading smooth (default) or flat: every triangle shows, as on low-poly models
  *   --body   fine (default) or coarse: grown from data/body-coarse.bin, with fewer vertices
+ *   --style  body (default): people grown from the body model; puppet: simple round people (an experiment). What of a
+ *            person this style does not show is printed.
  *   --order  what they are told from second 0 on, as YAML: 'go: {to: [0, 0, 3]}'; several times for several orders
  *            (docs/internals.md, "Acting"). With `--at 0,0.25,0.5` each person has a row for each of these seconds:
  *            a walk as stills. Then `--pose` is not used.
@@ -27,6 +29,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { parse } from 'yaml'
+import { puppetNotes } from '../src/puppet/index.js'
 import { type MoodName, MOODS } from '../src/figure/moods.js'
 import { checkPerson } from '../src/person/index.js'
 import type { Job, Take } from './shot-page.ts'
@@ -43,6 +46,7 @@ const { values, positionals } = parseArgs({
     shape: { type: 'string', multiple: true, default: [''] },
     shading: { type: 'string', multiple: true, default: ['smooth'] },
     body: { type: 'string', default: 'fine' },
+    style: { type: 'string', default: 'body' },
     order: { type: 'string', multiple: true, default: [] },
     at: { type: 'string', default: '0' },
     width: { type: 'string', default: '400' },
@@ -69,6 +73,17 @@ people.forEach((person, at) => {
   console.error(`${positionals[at]}:\n${errors.map(({ message }) => `- ${message}`).join('\n')}`)
   process.exit(2)
 })
+if (values.style !== 'body' && values.style !== 'puppet') {
+  console.error(`--style is body or puppet, not "${values.style}"`)
+  process.exit(2)
+}
+const puppet = values.style === 'puppet'
+if (puppet) {
+  people.forEach((person, at) => {
+    const notes = checkPerson(person, { judge: puppetNotes })
+    if (notes.length) console.log(`${positionals[at]}:\n${notes.map(({ message }) => `- ${message}`).join('\n')}`)
+  })
+}
 const shapesOf = (text: string): Record<string, number> =>
   Object.fromEntries(
     text
@@ -135,6 +150,7 @@ const job: Job = {
   height: Number(values.height),
   background: values.background,
   labels: values.label,
+  ...(puppet && { puppet }),
   // Several people who move: a row for each, their seconds side by side.
   across: values.across || (orders.length > 0 && people.length > 1),
   ...(orders.length > 0 && { wrap: seconds.length }),

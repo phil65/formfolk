@@ -112,3 +112,14 @@ In the hair sheets, look at the hairline (forehead, temples, around the ears, na
 where hanging hair meets ears and shoulders. Known weak spots: `curls` are short curved locks, not ringlets; a thin short `bob`
 shows its single locks beside the face; over the shoulder blades, where the locks of `long` crowd together, small dark
 edges show. In `hair-poses.png`, twist, long hair winds from the head to the back in one piece, without a shoulder in it.
+
+## Puppets
+
+The same people in the second style (`src/puppet`, an experiment).
+
+| Picture | Shows | Command |
+| --- | --- | --- |
+| `puppet-people.png` | the eight people of `examples/` | `examples/*.person.yaml --style puppet --across --label --view front,three-quarter,side --width 250 --height 370` |
+| `puppet-moods.png` | the moods | `examples/pip.person.yaml --style puppet --mood calm … --mood disgusted --across --label --view face,face-three-quarter --width 240 --height 240` |
+| `puppet-walk.png` | a walk as stills, in short trousers and in a long skirt | `examples/pip.person.yaml examples/carla.person.yaml --style puppet --order 'go: {to: [0, 0, 3]}' --at 0.2,0.5,0.8,1.1,1.4,1.7 --view side,three-quarter --width 250 --height 360` |
+| `puppet-act.png` | sitting down, glad, speaking, getting up, waving | `examples/anna.person.yaml --style puppet --across --label --order 'sit: {at: 0}' --order 'feel: {name: happy, value: 0.6, at: 1}' --order 'say: {text: "Good morning, how are you?", at: 2}' --order 'stand: {at: 4}' --order 'gesture: {name: wave, at: 6}' --at 0.7,1.9,2.1,2.3,2.8,4.6,6.9 --view three-quarter,side --width 250 --height 340` |

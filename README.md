@@ -76,6 +76,8 @@ stage the finished figure as bytes (`packFigure`, `unpackFigure`: about 1 MB a p
   bodies with large heads and eyes.
 - **Clothes:** shirt, sweater, jacket, trousers, skirt, shoes, boots, sandals, with cuts, necks and lengths.
 - **Hair and looks:** nine hair styles, brows, lashes, skin, lips, eyes.
+- **Puppets** (experimental): `buildPuppet(person)`, simple people with a large round head from the same text, no
+  body file needed ([picture](docs/pictures/puppet-people.png)).
 - **Acting:** walk in four gaits, step back and aside, turn, sit, look, feel, gestures, point, reach, speak; idle life by
   manner. `ordersGuide()` lists the orders for an agent, with their fields.
 

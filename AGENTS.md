@@ -25,6 +25,7 @@ uv run scripts/data.py        # data/body.bin again from Google's GNM files (see
 - `src/model/`: `data/body.bin` read (`readModel`), bodies solved from measures, faces from fields, what the model says
   about a person (`judge`).
 - `src/figure/`: a person grown to a `Figure` (skin, eyes, teeth, hair, clothes), and packed.
+- `src/puppet/`: a second builder, puppets, simple round people without a body file (an experiment, design §2b).
 - `src/act/`: orders (`go`, `look`, `feel`, …) to a `Pose` at a second. Entry `formfolk/act`.
 - `src/three/`: a figure as three.js objects. Entry `formfolk/three`.
 - `demo/`: the test page (text on the left, the person on the right, a chat through acp-web).
