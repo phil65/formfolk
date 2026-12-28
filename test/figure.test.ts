@@ -42,7 +42,10 @@ function faceNormals(positions: Float32Array, index: Uint32Array): Float64Array 
   return out
 }
 
-/** Of the triangles that look the other way than on the average person: the area of the largest, in mm². */
+/**
+ * Of the triangles that look the other way than on the average person: the area of the largest, in mm². Not counted
+ * is the front of the crotch, where a man's body stands out and its underside looks down: that is his shape.
+ */
 function turnedOver(part: Part, like: Part): number {
   const mine = faceNormals(part.positions, part.index)
   const theirs = faceNormals(like.positions, like.index)
@@ -50,7 +53,9 @@ function turnedOver(part: Part, like: Part): number {
   for (let t = 0; t < mine.length; t += 3) {
     const dot = mine[t]! * theirs[t]! + mine[t + 1]! * theirs[t + 1]! + mine[t + 2]! * theirs[t + 2]!
     const area = Math.sqrt(theirs[t]! ** 2 + theirs[t + 1]! ** 2 + theirs[t + 2]! ** 2) / 2
-    if (dot < 0) largest = Math.max(largest, area * 1e6)
+    const [x, y, z] = like.positions.subarray(like.index[t]! * 3, like.index[t]! * 3 + 3)
+    const crotch = part.name === 'skin' && Math.abs(x!) < 0.05 && y! > 0.72 && y! < 0.8 && z! > 0.04
+    if (dot < 0 && !crotch) largest = Math.max(largest, area * 1e6)
   }
   return largest
 }

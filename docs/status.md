@@ -31,10 +31,10 @@ trial (`version: 0`): the format and the API may still change, and it is not on 
 
 ## What is weak
 
-- **`build: man` and `woman` are too much alike**, and a shirt shows a man's chest like a bust. Steering by girths alone
-  does not get there (tried: tighter wishes and more distinct numbers broke three tests for little gain). Needs a
-  measure of the bust itself, or the model's own direction between the sexes. The face should lean with the build too;
-  the build's numbers are ANSUR II from memory and want checking against the tables.
+- **Builds:** `woman` and `man` now differ at a glance (`pictures/builds.png`), by modes of the model chosen by eye.
+  Still weak: a shirt clings to a man's chest and shows its muscles; the faces of the builds differ less than the
+  bodies; a small `chest` alone makes a woman thin all over instead of flat (the model's cheapest way to a girth is
+  weight); the frame's ratios are ANSUR II from memory and want checking against the tables.
 - **Body:** face fields are subtle at ±2; GNM's feet have no toes; the judge warns above 2.04 m while the height slider
   goes to 2.1; the adult ranges in `shapes.ts` are not the model's. `style.head` and `style.eyes` are narrowed to what
   holds (0.85 to 1.5, 0.8 to 1.6).

@@ -287,7 +287,7 @@ const ofTheHair = 'that of the hair'
 const BODY: Shape = {
   build: {
     must: oneOf(BUILDS, { female: 'woman', male: 'man', f: 'woman', m: 'man', average: 'person', neutral: 'person' }),
-    text: 'What the missing measures lean to.',
+    text: 'Whose body it is before any measure: the most likely woman, man or person.',
     usual: `${USUAL.build}, the average of all`,
   },
   ...Object.fromEntries(

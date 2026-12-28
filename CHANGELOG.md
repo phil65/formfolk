@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- `build: woman` and `build: man` differ at a glance: a build is now a place among the model's people (bust, waist and
+  hips, or a flat chest and broad shoulders) from where the measures move the body, no longer a wish on girths. People
+  with a build come out differently than in 0.1.0; `{}` is the same. A tall woman or a short man keeps the legs and
+  arms of that height, and the model's warnings count from the build.
+
 ## [0.1.0] - 2026-12-28
 
 The first version, a trial: the format (`version: 0`) and the API may change.

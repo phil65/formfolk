@@ -6,17 +6,19 @@ import { dataOf, type Model, type ModelData } from './read.js'
 import { fieldsOf, solveBody, solveFace } from './solve.js'
 
 /**
- * How far the nearest body with some measures is from the average person, in deviations. For one measure this is how
+ * How far the nearest body with some measures is from where its build stands (the average person, woman or man), in
+ * deviations. For one measure this is how
  * many of its own deviations it is away. Every further measure adds to the distance of ordinary people too, so it
  * counts for less: four more measures double what is allowed. A single mode of the model beyond that counts as well.
  */
-function farness(amounts: Float64Array, written: number): number {
+function farness(amounts: Float64Array, written: number, place?: Float64Array): number {
   let sum = 0
   let largest = 0
-  for (const amount of amounts) {
-    sum += amount * amount
-    largest = Math.max(largest, Math.abs(amount))
-  }
+  amounts.forEach((amount, i) => {
+    const away = amount - (place?.[i] ?? 0)
+    sum += away * away
+    largest = Math.max(largest, Math.abs(away))
+  })
   return Math.max(largest, Math.sqrt(sum / (1 + Math.max(0, written - 1) / 4)))
 }
 
@@ -90,8 +92,8 @@ function measureProblems(model: ModelData, body: Body): Problem[] {
   const names = Object.keys(written) as MeasureName[]
   if (!names.length) return []
   const solve = (given: Partial<Record<MeasureName, number>>) => {
-    const { amounts, measures } = solveBody(model, { ...given, ...(body.build && { build: body.build }) })
-    return { far: farness(amounts, Object.keys(given).length), values: measures }
+    const { amounts, place, measures } = solveBody(model, { ...given, ...(body.build && { build: body.build }) })
+    return { far: farness(amounts, Object.keys(given).length, place), values: measures }
   }
   const whole = solveBody(model, body)
   if (whole.misfit > 1e-3) {
@@ -108,7 +110,7 @@ function measureProblems(model: ModelData, body: Body): Problem[] {
       ),
     ]
   }
-  const far = farness(whole.amounts, names.length)
+  const far = farness(whole.amounts, names.length, whole.place)
   if (far <= FAR) return []
   const { name, instead, alone } = nearer(written, solve, FAR - INSIDE)
   // That the model knows adults only, the check says itself.

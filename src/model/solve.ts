@@ -17,21 +17,26 @@ const EXACT = 1e-6
 const MOST_STEPS = 12
 
 /**
- * What a build leans to, as shares of the average person's measures. From the US Army's survey ANSUR II (2012), the
- * means of women and men against the mean of both, **written down from memory**: look them up before anything is
- * promised on them. A lean is a wish: any measure that is given wins.
+ * The flesh of a build, in deviations of the model's modes. GNM has no labels for the sexes, but pictures of each mode
+ * show which ones tell them apart: `body_01` goes from a flat chest and narrow hips to breasts and a wide pelvis,
+ * `body_04` from a straight trunk to a waist over wide hips, `body_05` to firmer limbs and chest. `body_01` brings
+ * weight with the breasts, which `body_00` (lean to heavy) takes off again. Girths cannot say any of this: a tape
+ * around a bust and one around a broad ribcage read the same. The numbers were chosen by eye.
  */
-const BUILDS: Record<'woman' | 'man', Measures> = {
-  woman: {
-    ...{ height: 0.9625, chest: 0.95, underbust: 0.89, waist: 0.93, hip: 1.01, neck: 0.905 },
-    ...{ shoulders: 0.9375, upperArm: 0.92, thigh: 0.995, arm: 0.954, inseam: 0.956 },
-  },
-  man: {
-    ...{ height: 1.0375, chest: 1.05, underbust: 1.09, waist: 1.07, hip: 0.99, neck: 1.095 },
-    ...{ shoulders: 1.0625, upperArm: 1.08, thigh: 1.005, arm: 1.046, inseam: 1.044 },
-  },
+const FLESH: Record<'woman' | 'man', Record<string, number>> = {
+  woman: { body_00: -0.8, body_01: 1.3, body_04: 0.8 },
+  man: { body_01: -2.2, body_04: -0.6, body_05: 0.6 },
 }
-/** How far a wish may be missed at one deviation, as a share of the measure. */
+/**
+ * The frame of a build, as shares of the average person's measures. From the US Army's survey ANSUR II (2012), the
+ * means of women and men against the mean of both, **written down from memory**: look them up before anything is
+ * promised on them.
+ */
+const FRAMES: Record<'woman' | 'man', Partial<Measures>> = {
+  woman: { height: 0.9625, shoulders: 0.9375, arm: 0.954, inseam: 0.956 },
+  man: { height: 1.0375, shoulders: 1.0625, arm: 1.046, inseam: 1.044 },
+}
+/** How far the frame may be missed at one deviation of the bones, as a share of the measure. */
 const WISH = 0.025
 
 /** What a build leans the face to, in deviations: men's faces are larger and wider at the jaw, their brows lower. */
@@ -100,6 +105,8 @@ interface BodyTools {
   takers: Record<MeasureName, Taker>
   /** The measures of the average person. */
   average: Measures
+  /** Where each build stands among the model's people: the amounts of its most likely body. */
+  places: Record<'woman' | 'man' | 'person', Float64Array>
 }
 
 function bodyTools(model: ModelData): BodyTools {
@@ -112,7 +119,17 @@ function bodyTools(model: ModelData): BodyTools {
       takers[name] = takerOf(model, model.measures[name]!, modes)
       average[name] = take(takers[name], none).value
     }
-    return { modes, takers, average }
+    // The body with a build's flesh whose bones give it its frame: from there every woman or man is looked for.
+    const bones = modes.map((mode) => model.modeNames[mode]!.startsWith('bone_'))
+    const place = (build: 'woman' | 'man') => {
+      const flesh = Float64Array.from(modes, (mode) => FLESH[build][model.modeNames[mode]!] ?? 0)
+      const frame = MEASURES.flatMap((name) => {
+        const share = FRAMES[build][name]
+        return share === undefined ? [] : [{ name, want: average[name] * share, soft: WISH * average[name] }]
+      })
+      return met(takers, flesh, frame, bones).amounts
+    }
+    return { modes, takers, average, places: { woman: place('woman'), man: place('man'), person: none } }
   })
 }
 
@@ -120,6 +137,8 @@ export interface BodySolution {
   /** Which modes of the model, and how much of each, in deviations. */
   modes: number[]
   amounts: Float64Array
+  /** Where its build stands: the amounts of the most likely woman, man or person. */
+  place: Float64Array
   measures: Measures
   /** The largest amount: beyond 3 the body is far from the people the model knows. */
   largest: number
@@ -131,30 +150,23 @@ export interface BodySolution {
 interface Asked {
   name: MeasureName
   want: number
-  soft: number
+  /** How far it may be missed at one deviation, in metres; without, it is met. */
+  soft?: number
 }
 
-/** What a body asks of the solver: its measures to the letter, what its build leans to as wishes. */
-function askedOf(body: Body, average: Measures): Asked[] {
-  const lean = body.build && body.build !== 'person' ? BUILDS[body.build] : undefined
-  return MEASURES.flatMap((name) => {
-    const given = body[name]
-    if (given !== undefined) return [{ name, want: given, soft: EXACT }]
-    return lean ? [{ name, want: average[name] * lean[name], soft: WISH * average[name] }] : []
-  })
-}
-
-/** The most likely body with the given measures: design §8. */
-export function solveBody(model: ModelData, body: Body = {}, seed?: number): BodySolution {
-  const { modes, takers, average } = bodyTools(model)
-  const q = new Float64Array(modes.length)
-  if (seed !== undefined) for (let i = 0; i < q.length; i++) q[i] = SPREAD * normal(seed, 'body', i)
-  const asked = askedOf(body, average)
+/** The amounts nearest to `q` that have the measures asked for; with `free`, only those modes may differ from `q`. */
+function met(
+  takers: Record<MeasureName, Taker>,
+  q: Float64Array,
+  asked: Asked[],
+  free?: boolean[],
+): { amounts: Float64Array; steps: number } {
   let p: Float64Array = Float64Array.from(q)
   let steps = 0
   for (; steps < MOST_STEPS && asked.length; steps++) {
-    const rows = asked.map(({ name, want, soft }) => {
+    const rows = asked.map(({ name, want, soft = EXACT }) => {
       const { value, gradient } = take(takers[name], p)
+      if (free) for (let k = 0; k < p.length; k++) if (!free[k]) gradient[k] = 0
       let rest = want - value
       for (let k = 0; k < p.length; k++) rest += gradient[k]! * (p[k]! - q[k]!)
       return { gradient, rest, soft }
@@ -165,13 +177,25 @@ export function solveBody(model: ModelData, body: Body = {}, seed?: number): Bod
     p = next
     if (change < 1e-4) break
   }
+  return { amounts: p, steps }
+}
+
+/**
+ * The most likely body of its build with the given measures: the nearest to where the build stands, or to where a
+ * seed has moved it from there. Design §8.
+ */
+export function solveBody(model: ModelData, body: Body = {}, seed?: number): BodySolution {
+  const { modes, takers, places } = bodyTools(model)
+  const place = places[body.build ?? 'person']
+  const q = Float64Array.from(place)
+  if (seed !== undefined) for (let i = 0; i < q.length; i++) q[i]! += SPREAD * normal(seed, 'body', i)
+  const asked = MEASURES.flatMap((name) => (body[name] === undefined ? [] : [{ name, want: body[name] }]))
+  const { amounts, steps } = met(takers, q, asked)
   const measures = {} as Measures
-  for (const name of MEASURES) measures[name] = take(takers[name], p).value
-  let misfit = 0
-  for (const { name, want, soft } of asked) {
-    if (soft === EXACT) misfit = Math.max(misfit, Math.abs(measures[name] - want))
-  }
-  return { modes, amounts: p, measures, largest: p.reduce((most, x) => Math.max(most, Math.abs(x)), 0), misfit, steps }
+  for (const name of MEASURES) measures[name] = take(takers[name], amounts).value
+  const misfit = asked.reduce((most, { name, want }) => Math.max(most, Math.abs(measures[name] - want)), 0)
+  const largest = amounts.reduce((most, x) => Math.max(most, Math.abs(x)), 0)
+  return { modes, amounts, place, measures, largest, misfit, steps }
 }
 
 interface FaceTools {
