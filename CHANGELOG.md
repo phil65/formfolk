@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
 - Legs too short for a seat hang from it. `sit` pulled the hips down into a seat until the feet stood; now the hips are on
   the seat and the lower legs hang from the knees: a person on a bar stool, a puppet on a chair. Whose feet reach the floor
   sits as before, but with arms so short that they do not come near the thighs (a man of 1.9 m with arms of 0.5 m) the hands
