@@ -6,6 +6,7 @@ import { USUAL } from '../person/shapes.js'
 import type { Garment, Shoes, Top } from '../person/types.js'
 import type { Bones } from './joints.js'
 import { around, ball, clamp, type Cut, type Hang, lerp, loft, type Ring, smooth } from './mesh.js'
+import type { Sizes } from './sizes.js'
 import { darker } from './trunk.js'
 
 type Side = 'left' | 'right'
@@ -129,6 +130,15 @@ export function legsOn(cut: Cut, bones: Bones, skin: Rgb): void {
   const { leg } = bones.sizes
   const thick = (t: number) => leg * lerp(0.86, 0.56, t)
   for (const side of SIDES) tubeOn(cut, bones, legOf(side), { from: 0, to: 1, thick, color: skin })
+}
+
+/** How thick a thigh is under its joint, with what is worn on it. */
+export function thighUnder(
+  { leg, height }: Sizes,
+  bottom: Extract<Garment, { kind: 'trousers' | 'skirt' }> | undefined,
+) {
+  if (bottom?.kind === 'trousers') return leg * (0.98 + 0.12 * (bottom.fit ?? USUAL.fit))
+  return 0.86 * leg + (bottom ? 0.003 * height : 0)
 }
 
 export function trousersOn(cut: Cut, bones: Bones, trousers: Extract<Garment, { kind: 'trousers' | 'skirt' }>): void {

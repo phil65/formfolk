@@ -32,6 +32,8 @@ Person ── solvePerson (src/model/solve.ts) ──► amounts of the model's 
   used for this: they only lengthen bones. `BodyFacts.scale` says how much larger each skin vertex became, and the
   face shapes are scaled with it, so lids still close on large eyes.
 - **Measures** stay those of the body: `style` and soles do not change `figure.measures.height`, only `eyeHeight`.
+  `seat` is optional: from the hip joints down to what one sits on, thighs level. A puppet has it; without it an actor
+  takes 0.085 m for a leg of 0.8 m, a grown person's thigh.
 
 ## Adding parts: a maker
 
@@ -308,7 +310,7 @@ for an agent's prompt.
 | `go` | walks to a place, also `via` places on a curve, with a `gait` (`stroll`, `walk`, `hurry`, `run`), `speed` or `seconds`, `gap` and what to face there; turns on the spot first if the way starts more than 60° off, but steps back or aside to a place up to 0.5 m away; `turn: false` steps there however far, `turn: true` turns also for a short way |
 | `turn` | turns on the spot in steps, to degrees or to a place |
 | `look` | at a place, at a direction, or at where something is at a second (a function); `null` lets go |
-| `sit`, `stand` | sits down on a seat behind them (`height`) or `on` one they stand before; gets up |
+| `sit`, `stand` | sits down on a seat behind them (`height`) or `on` one they stand before, the legs hanging when it is too high for them; gets up |
 | `feel`, `calm` | feelings from `FEELINGS` with a value, several at once; each is a face and a posture |
 | `face` | one of the 68 shapes by hand, over everything else |
 | `gesture` | `wave`, `nod`, `no`, `shrug`, `clap` from `GESTURES`, or one made as data with `makeGesture` |
@@ -332,11 +334,20 @@ second, in this order:
    hips, the manner's carriage, breath;
 4. the arms swing against the legs, by how far apart the feet are, so they stop when the feet do;
 5. the legs by two-bone IK from hips to ankles;
-6. hands on the thighs from early on when they sit down (the hips are on the seat before the back is up again: it has
+6. hands on the thighs, or beside the hips when the arms are far too short, from early on when they sit down (the hips
+   are on the seat before the back is up again: it has
    all of `DOWN` and `UP` in `legs.ts` to bow and straighten), then gestures, reaching and pointing;
 7. the head: held steady in the world and turned to what they look at, the neck taking half; then the eyes;
 8. a named pose blended over all of it;
 9. the face: feelings, lids that follow the eyes, speech, blinks, shapes set by hand.
+
+**Sitting** (`hips.ts`): the hip joints come to `seat` over the seat. Would a leg have to be longer than it is to stand on the
+floor then, its foot leaves the floor with the weight and goes to where the shin hangs straight down from a level thigh;
+from a tenth of a leg on that is missing it hangs all the way, below that a part of it. Without room under it the foot stands
+there. On the way it keeps to the hips and not to the floor, so no leg gets too long. On a seat higher than their hips they
+rise first and then go back, so they do not pass through its edge, and `headBy` with them; getting up is the same backwards.
+Whose feet both reach takes none of these ways. A hand rests beside the hips when an upright person's arm is a sixteenth
+short of the place on the thigh, from an eighth on all the way.
 
 **Looking** has limits and an order: the eyes go first (28° around, 18° up, 24° down), the head follows for what
 they cannot reach, the chest for what is far to the side or behind. Each layer has its own time (eyes 0.13 s, head

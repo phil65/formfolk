@@ -7,7 +7,7 @@ import { type Gait, MANNERS } from './gaits.js'
 import { type GestureName, GESTURE_NAMES, GESTURES, type Made, makeGesture } from './gestures.js'
 import { checkSeconds, Legs } from './legs.js'
 import { headingOf, leftward, near } from './math.js'
-import { rigOf, type Side } from './rig.js'
+import { rigOf, seatHeight, type Side } from './rig.js'
 import { speechOf } from './say.js'
 import type { Told } from './told.js'
 import type { ActorOptions, Direction, Seat, Span, Where } from './types.js'
@@ -48,7 +48,7 @@ export interface Actor {
   look(where: Where | Direction | null, o: Span): this
   /**
    * Sits down: on a seat of `height` right behind them, or `on` a seat they stand in front of. With `until` they get
-   * up then. Answers the second they sit.
+   * up then. On a seat too high for their legs these hang from it. Answers the second they sit.
    */
   sit(o: Span & { height?: number; on?: Seat }): number
   /** Gets up from sitting. Answers the second they stand. */
@@ -166,7 +166,7 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
     },
     sit({ at, until: up, height, on }) {
       const seat = on && { x: on.at[0], y: on.at[1], z: on.at[2], heading: on.facing }
-      const seated = legs.sit(at, height ?? 0.45 * rig.scale, seat)
+      const seated = legs.sit(at, height ?? seatHeight(rig), seat)
       if (up !== undefined) return (until(legs.stand(Math.max(up, seated))), seated)
       return until(seated)
     },

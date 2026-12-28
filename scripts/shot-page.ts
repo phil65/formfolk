@@ -1,6 +1,7 @@
 // The page that scripts/shot.ts opens in a browser without a screen: it draws people and hands back one picture.
 import {
   Box3,
+  BoxGeometry,
   Color,
   DirectionalLight,
   GridHelper,
@@ -59,6 +60,8 @@ export interface Job {
   wrap?: number
   /** Puppets instead of those grown from the body model. */
   puppet?: boolean
+  /** Height of a block where they sit down from the place they start at. */
+  seat?: number
 }
 
 /** From where a view looks: degrees around the person (0 the front, 90 their left), and what it frames. */
@@ -103,6 +106,18 @@ function boxOf(figure: Figure, pose: Pose, frame: string): Box3 {
     }
   }
   return box
+}
+
+const wood = new MeshStandardMaterial({ color: 0xb99b78, roughness: 0.8 })
+/** A block under who sits down behind the place they start at: the hips go back by 0.88 of a thigh, the knees are off it. */
+function seatFor({ skeleton: { joints } }: Figure, height: number): Mesh<BoxGeometry> {
+  const at = (name: string) => new Vector3(...joints.find((joint) => joint.name === name)!.rest)
+  const thigh = at('left_leg').distanceTo(at('left_knee'))
+  const [front, back] = [-0.88 * thigh + 0.6 * thigh, -0.88 * thigh - 0.22]
+  const seat = new Mesh(new BoxGeometry(0.5, height, front - back), wood)
+  seat.position.set(0, height / 2, (front + back) / 2)
+  seat.castShadow = seat.receiveShadow = true
+  return seat
 }
 
 async function draw(job: Job): Promise<string> {
@@ -203,6 +218,8 @@ async function draw(job: Job): Promise<string> {
     const thing = figureObject(figure, { material: (part) => material(part, flat) })
     thing.applyPose(pose)
     scene.add(thing.object)
+    const seat = job.seat && seatFor(figure, job.seat)
+    if (seat) scene.add(seat)
     job.views.forEach((name, column) => {
       const view = VIEWS[name]
       if (!view) throw new Error(`There is no view "${name}". There are: ${Object.keys(VIEWS).join(', ')}`)
@@ -254,6 +271,10 @@ async function draw(job: Job): Promise<string> {
     }
     notes.push(`${row}: built in ${built.toFixed(0)} ms`)
     scene.remove(thing.object)
+    if (seat) {
+      scene.remove(seat)
+      seat.geometry.dispose()
+    }
     thing.dispose()
   })
   console.log(notes.join('; '))

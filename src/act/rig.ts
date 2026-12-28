@@ -2,6 +2,7 @@ import { inverse, length, sub, times, turned, unit } from '../figure/math.js'
 import { standPose } from '../figure/pose.js'
 import { turnOf } from '../figure/pose.js'
 import type { Figure, JointName, Quat, Vec3 } from '../figure/types.js'
+import { clamp } from './math.js'
 import { handJoints, type HandShape, shapeHand } from './gestures.js'
 
 export type Side = 'left' | 'right'
@@ -52,7 +53,15 @@ export interface Rig {
   /** Both legs' length against a leg of 0.8 m: lengths of a walk follow it. */
   scale: number
   legLength: number
+  /** From the joints of the hips down to what they sit on. */
+  seat: number
+  /** 0: sitting, the hands lie on the thighs; 1: the arms are too short for that and rest beside the hips. */
+  beside: number
 }
+
+/** Half of how thick a thigh is, and where a hand lies on it: how far to the knee, and in thicknesses over it and out. */
+export const thighOf = ({ measures }: Figure): number => measures.thigh / (2 * Math.PI)
+export const ON_THIGH = { along: 0.55, over: 0.75, out: 0.45 }
 
 export function rigOf(figure: Figure): Rig {
   const { joints } = figure.skeleton
@@ -97,14 +106,35 @@ export function rigOf(figure: Figure): Rig {
     ) as Record<HandShape, [number, Quat][]>
   const legs = { left: leg('left'), right: leg('right') }
   const legLength = (legs.left.thigh + legs.left.shin + legs.right.thigh + legs.right.shin) / 2
+  const scale = legLength / 0.8
+  const arms = { left: arm('left'), right: arm('right') }
+  /** How far a hand on the thigh is from the shoulder of somebody who sits upright, against the arm's length. */
+  const stretch = (side: Side): number => {
+    const from = sub(rest[arms[side].arm]!, rest[legs[side].hip]!)
+    const thick = thighOf(figure)
+    const out = (side === 'left' ? 1 : -1) * ON_THIGH.out * thick
+    return (
+      length(sub(from, [out, ON_THIGH.over * thick + 0.03, ON_THIGH.along * legs[side].thigh])) /
+      (arms[side].upper + arms[side].fore)
+    )
+  }
   return {
-    ...{ figure, joint, rest, offset, legs, legLength },
+    ...{ figure, joint, rest, offset, legs, arms, legLength, scale },
     parent: Int16Array.from(joints, ({ parent }) => parent),
     stand: standPose(figure).turns,
-    arms: { left: arm('left'), right: arm('right') },
     hands: { left: hand('left'), right: hand('right') },
-    scale: legLength / 0.8,
+    seat: figure.measures.seat ?? 0.085 * scale,
+    // Arms that are only a little short of that are held out to the thigh all the same.
+    beside: clamp((Math.max(stretch('left'), stretch('right')) - 1.06) / 0.06),
   }
+}
+
+/** How high a seat is that nobody gave a height: for a figure that says its `seat`, one its thighs lie level on. */
+export function seatHeight({ figure, rest, legs, seat, scale }: Rig): number {
+  if (figure.measures.seat === undefined) return 0.45 * scale
+  const knee = rest[legs.left.knee]![1]
+  // However thick the thighs are, it is a seat and not a hole.
+  return Math.max(knee - seat, 0.25 * knee)
 }
 
 /** A pose while it is made: turns against the parent, and on demand where each joint is and how it stands in the world. */

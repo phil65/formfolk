@@ -155,7 +155,7 @@ bound to joints), which is less to get wrong and little work for a sandboxed run
 `buildPuppet(person)` (`src/puppet/`, experimental) is step 1: a large round head, a small body, a face of a few flat
 pieces, no body file. The idea began as flat cut-out people; they became round ones because a stage's camera looks from
 every side. `createActor`, `figureObject`, the pack and `scripts/shot.ts --style puppet` take its figures, and
-nothing in `src/act` or `src/three` was changed for it. Sheets: `pictures/puppet-*.png`. So the plan holds: a style is a
+nothing in `src/act` or `src/three` was changed for it (sitting was mended afterwards, see the table). Sheets: `pictures/puppet-*.png`. So the plan holds: a style is a
 builder. What it has to keep to is written nowhere but in the code that reads a figure, and part of that is GNM's:
 
 **Joints.** An actor finds them by name. Without one of these it throws or gives a wrong pose: `hips`, `spine_1` to
@@ -181,7 +181,7 @@ piece that slides over a round head needs room under it.
 A look comes twice, as a turn of the eye joints and as the `eyes_look_*` shapes (meant for GNM's lids). The puppet
 slides its pupils with the shapes and lets no vertex follow the joints; who used both would look twice as far.
 
-**Measures.** An actor reads `eyeHeight`, `inseam` and `thigh`, and they must be those of the figure that came out, not
+**Measures.** An actor reads `eyeHeight`, `inseam`, `thigh` and `seat`, and they must be those of the figure that came out, not
 those of the text: Carla's text says an inseam of 0.87 m, her puppet's legs are half of that, and her steps with them.
 `height` and `soleHeight` make sense too. The other eight are filled in because the type wants them; `neck` (there is
 none) and `underbust` say nothing.
@@ -197,9 +197,9 @@ there was: `checkPerson(given, { judge: puppetNotes })`. What that lacks: a kind
 
 | Where | What | Instead |
 | --- | --- | --- |
-| `hips.ts`, `actor.ts`, `body.ts`: seats | the hip joint is put 0.085 · leg length / 0.8 over the seat: the thickness of GNM's thigh. Anna's puppet sinks 3 cm into a seat of her size | a measure `seat`: from the hip joint down to what one sits on |
-| `sit` on a seat of a house | the feet stay on the floor, so legs that are too short hold the hips down: 9 cm into a chair of 0.45 m | feet that leave the floor when the seat is higher than the legs |
-| `body.ts`: hands on the thighs | arms have to reach a thigh and the belly must not be in the way; a stout puppet has its hands in its belly | arms that are too short rest beside the hips |
+| `hips.ts`, `actor.ts`, `body.ts`: seats | the hip joint was put 0.085 · leg length / 0.8 over the seat: the thickness of GNM's thigh. Anna's puppet sank 3 cm into a seat of her size | **solved:** the optional measure `seat`, from the hip joint down to what one sits on |
+| `sit` on a seat of a house | the feet stayed on the floor, so legs that are too short held the hips down: 9 cm into a chair of 0.45 m | **solved:** the feet leave the floor when the seat is higher than the legs reach, for people of the GNM body too |
+| `body.ts`: hands on the thighs | arms had to reach a thigh and the belly must not be in the way; a stout puppet had its hands in its belly | **solved** for arms that are too short: they rest beside the hips. Nobody looks at the belly itself |
 | `gestures.ts`: keys as directions | `wave` and `arms-up` do not know how wide the head is: a hand goes into the hair | a radius for the head, or gestures of the style's own |
 | `gestures.ts`, `pose.ts`: fingers by name | throws without them | skip what is not there |
 | `figure-object.ts`: `joint(name)` | looks the number up in GNM's list, not in the figure: another order of joints gives another joint | look it up in `figure.skeleton` |

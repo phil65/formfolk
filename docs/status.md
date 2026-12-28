@@ -5,7 +5,7 @@ trial (`version: 0`): the format and the API may still change. 0.7.0 is on npm (
 that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look better, long hair and trousers are new;
 0.4.0: starts and stops, the foot's roll, feet on slopes; 0.5.0: a way that takes the seconds it is given;
 0.6.0: tops that hang, long hair that stays whole when the head or the trunk turns;
-0.7.0: steps back and aside, a turn on the spot in four steps).
+0.7.0: steps back and aside, a turn on the spot in four steps). Not on npm yet: puppets, legs that hang from a high seat.
 
 ## What works
 
@@ -24,7 +24,7 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   lashes that follow the face shapes; blush, lips, iris with rim and pupil. Sheets: `hair-*.png`, `looks-*.png`.
 - **Acting** (`src/act/`, entry `formfolk/act`): `createActor(figure)` with orders as calls or as data (`tell`), a pure
   function of orders and seconds: idle by manner and seed, `look`, `feel`, a walk made by code (four gaits, feet that
-  stay put and roll from heel to toes, on slopes too, starts and stops over several steps, a run with a flight, steps back and aside), turn, sit and stand, gestures, `say`. `scripts/shot.ts --order … --at …` makes
+  stay put and roll from heel to toes, on slopes too, starts and stops over several steps, a run with a flight, steps back and aside), turn, sit (with legs that hang from a high seat) and stand, gestures, `say`. `scripts/shot.ts --order … --at …` makes
   stills, formshot's `--clip` videos. Sheets: `act-*.png`.
 - **Test page** (`demo/`, https://phil65.github.io/formfolk/, every push to `main` deploys it): text on the left with the
   examples and "Another one" (a new seed), the check's messages, sliders made from the schema that write into the text
@@ -88,8 +88,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the
   arms and the loop comes out 27 cm short. The cut itself has to learn where the trunk ends.
 - **Puppets:** from the side the face is little more than a nose and the rim of an eye; a waving hand touches the
-  hair; hands of stout people go into the belly when they sit, and on a chair of a usual height short legs hold them down
-  in the seat; a short flared skirt opens like a bell on somebody who sits, a long one has a corner over the heel behind;
+  hair; getting on a chair of a usual height they float up to it, no hand or foot pushes; a short
+  flared skirt opens like a bell on somebody who sits, a long one has a corner over the heel behind;
   at a bow the bare neck shows between collar and head.
 - **Not there:** children (GNM knows adults only).
 

@@ -7,7 +7,7 @@ import { eyesOf, faceOn } from './face.js'
 import { hairOn } from './hair.js'
 import { Head, headOn } from './head.js'
 import { Bones } from './joints.js'
-import { armsOn, feetOn, legsOn, sleevesOn, trousersOn } from './limbs.js'
+import { armsOn, feetOn, legsOn, sleevesOn, thighUnder, trousersOn } from './limbs.js'
 import { Cut, onRing, type Ring } from './mesh.js'
 import { type Sizes, sizesOf, skinOf } from './sizes.js'
 import { layerOut, ringAt, skirtOn, topOn, trunkOn, wedgeOn } from './trunk.js'
@@ -31,14 +31,14 @@ function girth(ring: Ring): number {
 }
 
 /** The measures of the body that came out, not those of the text: an actor's steps are as long as these legs. */
-function measuresOf(s: Sizes, eyes: number): FigureMeasures {
+function measuresOf(s: Sizes, eyes: number, bottom: Bottom | undefined): FigureMeasures {
   const at = (y: number) => girth(ringAt(s, y, 0))
   const chest = s.waist + 0.55 * (s.shoulder - s.waist)
   return {
     ...{ height: s.height, chest: at(chest), underbust: at((chest + s.waist) / 2), waist: at(s.waist), hip: at(s.hip) },
     ...{ neck: at(s.shoulder), shoulders: 2 * (s.wide.shoulder + s.arm.thick), arm: s.arm.long },
     ...{ upperArm: 2 * Math.PI * s.arm.thick, thigh: 2 * Math.PI * s.leg, inseam: s.crotch },
-    ...{ eyeHeight: eyes, soleHeight: 0 },
+    ...{ eyeHeight: eyes, soleHeight: 0, seat: Math.max(thighUnder(s, bottom), s.hip - s.crotch) },
   }
 }
 
@@ -111,7 +111,7 @@ export function buildPuppet(person: Person): Figure {
   const figure: Figure = {
     ...(person.name !== undefined && { name: person.name }),
     model: PUPPET,
-    measures: measuresOf(sizes, bones.at('left_eye')[1]),
+    measures: measuresOf(sizes, bones.at('left_eye')[1], bottom),
     manner: person.manner ?? USUAL.manner,
     skeleton: bones.skeleton,
     parts: cuts.map((cut) => cut.part()).filter((part): part is Part => part !== undefined),

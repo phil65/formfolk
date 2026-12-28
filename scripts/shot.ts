@@ -18,6 +18,7 @@
  *   --order  what they are told from second 0 on, as YAML: 'go: {to: [0, 0, 3]}'; several times for several orders
  *            (docs/internals.md, "Acting"). With `--at 0,0.25,0.5` each person has a row for each of these seconds:
  *            a walk as stills. Then `--pose` is not used.
+ *   --seat   a plain block that high in metres where `sit` puts them: `--order 'sit: {at: 0, height: 0.45}' --seat 0.45`
  *   --width, --height   of one picture in pixels (400 × 640; face views look best square)
  *   --label  write each person's name or text under its row
  *   --across people side by side, their views below each other
@@ -49,6 +50,7 @@ const { values, positionals } = parseArgs({
     style: { type: 'string', default: 'body' },
     order: { type: 'string', multiple: true, default: [] },
     at: { type: 'string', default: '0' },
+    seat: { type: 'string' },
     width: { type: 'string', default: '400' },
     height: { type: 'string', default: '640' },
     background: { type: 'string', default: '#e8e6e1' },
@@ -151,6 +153,7 @@ const job: Job = {
   background: values.background,
   labels: values.label,
   ...(puppet && { puppet }),
+  ...(values.seat !== undefined && { seat: Number(values.seat) }),
   // Several people who move: a row for each, their seconds side by side.
   across: values.across || (orders.length > 0 && people.length > 1),
   ...(orders.length > 0 && { wrap: seconds.length }),

@@ -28,10 +28,12 @@ function faults({ skeleton, parts, measures }: Figure): string[] {
     const count = part.positions.length / 3
     if (![...part.positions, ...part.normals].every(Number.isFinite)) out.push(`${part.name}: numbers`)
     for (let v = 0; v < count; v++) {
-      const normal = Math.hypot(...part.normals.subarray(v * 3, v * 3 + 3))
+      const [x, y, z] = [part.normals[v * 3]!, part.normals[v * 3 + 1]!, part.normals[v * 3 + 2]!]
+      const normal = Math.sqrt(x * x + y * y + z * z)
       if (Math.abs(normal - 1) > 1e-3) out.push(`${part.name}: normal of ${v}`)
-      const four = part.weights.subarray(v * 4, v * 4 + 4)
-      if (four.reduce((sum, weight) => sum + weight, 0) !== 255) out.push(`${part.name}: weights of ${v}`)
+      let sum = 0
+      for (let k = v * 4; k < v * 4 + 4; k++) sum += part.weights[k]!
+      if (sum !== 255) out.push(`${part.name}: weights of ${v}`)
     }
     if (part.joints.some((bone) => bone >= skeleton.skinning.length)) out.push(`${part.name}: joints`)
     if (part.index.some((v) => v >= count)) out.push(`${part.name}: triangles`)
@@ -62,13 +64,16 @@ test('every example person builds as a puppet, without a body file', () => {
   })
 })
 
-test('every kind of hair and garment builds, at the ends of its fields', () => {
+test('every kind of hair builds, at the ends of its fields', () => {
   for (const style of HAIR_STYLES) {
     for (const share of [0, 1]) {
       const hair = style === 'bald' ? { style } : { style, length: share, volume: share }
       expect(faults(buildPuppet({ hair })), style).toEqual([])
     }
   }
+}, 20_000)
+
+test('every kind of garment builds, on the smallest and the tallest too', () => {
   for (const kind of GARMENT_KINDS) expect(faults(buildPuppet({ wear: [{ kind }] })), kind).toEqual([])
   for (const body of [
     { height: 1.45, waist: 1.3 },

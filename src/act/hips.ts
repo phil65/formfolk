@@ -1,10 +1,11 @@
-import { sub, times, turned } from '../figure/math.js'
+import { add, sub, times, turned } from '../figure/math.js'
 import type { Quat, Vec3 } from '../figure/types.js'
 import { flies, type GaitShape, GAITS } from './gaits.js'
 import type { PlaceNow, Sitting } from './legs.js'
-import { clamp, forward, leftward, lerp, pitch, roll, yaw } from './math.js'
+import { kneeYaw } from './limbs.js'
+import { clamp, forward, leftward, lerp, mix, pitch, roll, slerp, smooth, yaw } from './math.js'
 import { drift, held } from './noise.js'
-import { type Side, SIDES } from './rig.js'
+import { type Rig, type Side, SIDES } from './rig.js'
 import { type FootNow, stepsAt } from './steps.js'
 import type { Told } from './told.js'
 
@@ -57,6 +58,107 @@ function bobOf({ at, gait, going }: Pick<Carried, 'at' | 'gait' | 'going'>, scal
   return -going * fall * (1 - Math.cos(2 * Math.PI * (steps - 0.03))) * 0.5
 }
 
+/** A leg on a seat too high for it: where its ankle comes to, how much it hangs (0: the foot stays), and how far tipped. */
+interface Hanging {
+  ankle: Vec3
+  share: number
+  /** 0 to 1: how far the toes have room to go down. */
+  tip: number
+}
+
+/** The way onto a seat and up from it at a second. */
+interface Seating {
+  /** Height of the hips when they sit, and how far they are back over the seat and up (or down) to it, 0 to 1. */
+  seated: number
+  back: number
+  up: number
+  /** How the legs hang when the feet do not reach the floor. */
+  hanging?: Record<Side, Hanging>
+}
+
+/** Degrees that a hanging foot and its toes point down. */
+const DROOP = { foot: 18, toes: 24 }
+
+/** Where the hips of somebody who sits, sits down or gets up are between standing and the seat. */
+export function seatingOf(told: Told, t: number, seat: Sitting, weight: number): Seating {
+  const { rig, legs, manner } = told
+  const at = legs.at(t)
+  const [root, hipJoint] = [rig.rest[0]!, rig.rest[rig.legs.left.hip]!]
+  const seated = seat.height + root[1] - hipJoint[1] + rig.seat
+  const feet = { left: legs.foot('left', t), right: legs.foot('right', t) }
+  const standing = (at.floor ?? legs.ground(at.x, at.z)) + root[1] - manner.sag * rig.scale
+  const climbs = clamp((seated - standing) / (0.08 * rig.legLength))
+  // As in `carriedAt`: on an askew seat too, body and knees go on facing as they stood.
+  const facing = at.heading + pelvisOf(spreadOf(rig, at, feet))
+  const hangs = (side: Side): Hanging => {
+    const leg = rig.legs[side]
+    const whole = leg.thigh + leg.shin
+    const foot = feet[side]
+    const hip = add([seat.x, seated, seat.z], turned(yaw(facing), sub(rig.rest[leg.hip]!, root)))
+    const far = Math.hypot(foot.ankle[0] - hip[0], foot.ankle[2] - hip[2])
+    const missing = hip[1] - foot.ankle[1] - reachUp(0.996 * whole, far)
+    // A foot that nearly reaches is lifted a little: from a tenth of the leg on it hangs straight down from the knee.
+    const much = clamp(missing / (0.1 * whole))
+    if (much === 0) return { ankle: foot.ankle, share: 0, tip: 0 }
+    const [dx, , dz] = forward(kneeYaw(facing, foot))
+    const [x, z] = [hip[0] + dx * leg.thigh, hip[2] + dz * leg.thigh]
+    // Where there is no room to hang, the foot stands on what is under it.
+    const long = Math.hypot(leg.toeFrom[0], leg.toeFrom[2])
+    const under = [-0.4, 0, 0.5, 1, 1.5].map((share) => legs.ground(x + share * long * dx, z + share * long * dz))
+    const floor = Math.max(foot.ankle[1] - leg.ankle, ...under) + leg.ankle
+    const free = hip[1] - leg.shin
+    return {
+      ankle: [x, Math.max(free, floor), z],
+      share: Math.max(much * (2 - much), climbs),
+      tip: clamp((free - floor) / (0.55 * long)),
+    }
+  }
+  const hanging = { left: hangs('left'), right: hangs('right') }
+  if (hanging.left.share === 0 && hanging.right.share === 0) return { seated, back: weight, up: weight }
+  // On a seat higher than their hips are, they get up first and then back, else they would go through its edge.
+  return {
+    ...{ seated, hanging },
+    back: lerp(weight, smooth((weight - 0.4) / 0.6), climbs),
+    up: lerp(weight, smooth(weight / 0.55), climbs),
+  }
+}
+
+/**
+ * A foot on its way from the floor to where it hangs. It keeps to the hips: from as far under them as it stood to as far
+ * as it hangs, so no leg gets longer than it is, however high the hips go.
+ */
+function lifted(
+  foot: FootNow,
+  { ankle, share, tip }: Hanging,
+  weight: number,
+  from: Vec3,
+  now: Vec3,
+  seat: Vec3,
+): FootNow {
+  if (share * weight === 0) return foot
+  const under = mix(sub(foot.ankle, from), sub(ankle, seat), weight)
+  const by = share * weight
+  return {
+    ...foot,
+    ankle: mix(foot.ankle, add(now, under), share),
+    on: slerp(foot.on, yaw(foot.yaw), by),
+    pitch: lerp(foot.pitch, DROOP.foot * tip, by),
+    toes: lerp(foot.toes, DROOP.toes * tip, by),
+  }
+}
+
+/** How far the left foot is before the right one, in leg lengths, and degrees the hips turn with that. */
+function spreadOf(rig: Rig, at: PlaceNow, feet: Record<Side, FootNow>): number {
+  const [ax, , az] = forward(at.heading)
+  const ahead = ({ ankle }: FootNow) => (ankle[0] - at.x) * ax + (ankle[2] - at.z) * az
+  return clamp((ahead(feet.left) - ahead(feet.right)) / rig.legLength, -1.2, 1.2)
+}
+const pelvisOf = (spread: number): number => -7 * spread
+
+/** How high a hip can be over the ankle of a leg that long, `far` beside it. */
+const reachUp = (reach: number, far: number): number =>
+  Math.sqrt(Math.max(reach * reach - far * far, (0.45 * reach) ** 2))
+
 /** Degrees somebody leans into what makes them faster or slower, for a metre a second each second. */
 const LEANING = 2.2
 
@@ -68,27 +170,23 @@ export function carriedAt(told: Told, t: number): Carried {
   const going = way ? clamp(at.speed / way.pace.speed) : 0
   const slant = way?.slant ?? 1
   const sitting = legs.sitting(t)
-  const feet = { left: legs.foot('left', t), right: legs.foot('right', t) }
+  let feet = { left: legs.foot('left', t), right: legs.foot('right', t) }
   // Nobody shifts their weight for ease while a foot is about to leave.
   const both = clamp((Math.min(feet.left.load, feet.right.load) - 0.3) / 0.7)
   const still = told.idle ? (1 - going) * (1 - sitting.weight) * both : 0
   const ahead = forward(at.heading)
   const aside = leftward(at.heading)
-  const seen = (foot: FootNow) => {
-    const [dx, dz] = [foot.ankle[0] - at.x, foot.ankle[2] - at.z]
-    return { ahead: dx * ahead[0] + dz * ahead[2], aside: dx * aside[0] + dz * aside[2] }
-  }
-  const left = seen(feet.left)
-  const right = seen(feet.right)
-  const spread = clamp((left.ahead - right.ahead) / rig.legLength, -1.2, 1.2)
+  const beside = ({ ankle }: FootNow) => (ankle[0] - at.x) * aside[0] + (ankle[2] - at.z) * aside[2]
+  const spread = spreadOf(rig, at, feet)
   // In a flight no foot carries, and the hips are over the way.
   const load = feet.left.load + feet.right.load
-  const over = (left.aside * feet.left.load + right.aside * feet.right.load) / (load + 0.2 * (1 - clamp(load)))
+  const over =
+    (beside(feet.left) * feet.left.load + beside(feet.right) * feet.right.load) / (load + 0.2 * (1 - clamp(load)))
 
   // Hips: over the foot that carries, turned with the leg in front, hanging to the side of the leg in the air.
   // Somebody who stands shifts their weight from one leg to the other.
   const shift = still * held(t, manner.shift, 1.8, seed, 'shift')
-  const pelvis = -7 * spread
+  const pelvis = pelvisOf(spread)
   const list = -3.5 * (feet.left.air - feet.right.air) * (0.4 + 0.6 * going) + 2.4 * shift
   // Against the push that gets them going, and against the one that stops them.
   const uphill = going * at.rise * slant
@@ -107,10 +205,16 @@ export function carriedAt(told: Told, t: number): Carried {
     bob
   if (sitting.on) {
     const seat = sitting.on
-    x = lerp(x, seat.x, sitting.weight)
-    z = lerp(z, seat.z, sitting.weight)
-    const seated = seat.height + rig.rest[0]![1] - rig.rest[rig.legs.left.hip]![1] + 0.085 * rig.scale
-    free = lerp(free, seated, sitting.weight)
+    const { seated, back, up, hanging } = seatingOf(told, t, seat, sitting.weight)
+    const from: Vec3 = [x, free, z]
+    x = lerp(x, seat.x, back)
+    z = lerp(z, seat.z, back)
+    free = lerp(free, seated, up)
+    if (hanging) {
+      const lift = (side: Side) =>
+        lifted(feet[side], hanging[side], sitting.weight, from, [x, free, z], [seat.x, seated, seat.z])
+      feet = { left: lift('left'), right: lift('right') }
+    }
   }
 
   const heights = [free]
@@ -120,9 +224,8 @@ export function carriedAt(told: Told, t: number): Carried {
     const out = turned(hips, sub(rig.rest[leg.hip]!, rig.rest[0]!))
     const reach = lerp(0.996, gait.reach, going) * (leg.thigh + leg.shin)
     const far = Math.hypot(foot.ankle[0] - x - out[0], foot.ankle[2] - z - out[2])
-    const up = Math.sqrt(Math.max(reach * reach - far * far, (0.45 * reach) ** 2))
     // A foot in the air holds nobody down.
-    heights.push(foot.ankle[1] + up - out[1] + 0.15 * rig.scale * foot.air)
+    heights.push(foot.ankle[1] + reachUp(reach, far) - out[1] + 0.15 * rig.scale * foot.air)
   }
   const short = free - lowest(heights)
   return { at, gait, going, sitting, feet, ahead, aside, spread, pelvis, list, lean, bow, hips, x, z, free, short }

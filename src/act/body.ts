@@ -3,11 +3,11 @@ import type { Pose, Quat, Vec3 } from '../figure/types.js'
 import { SHAPES } from '../model/names.js'
 import { shapeIndex } from './feelings.js'
 import { gestureAt } from './gestures.js'
-import { carriedAt, heightAt } from './hips.js'
+import { carriedAt, heightAt, seatingOf } from './hips.js'
 import { armAt, armTo, blendArm, setLeg } from './limbs.js'
 import { clamp, lerp, mix, near, pitch, RAD, roll, slerp, smooth, yaw } from './math.js'
 import { blink, drift, held } from './noise.js'
-import { Frame, SIDES } from './rig.js'
+import { Frame, ON_THIGH, SIDES, thighOf } from './rig.js'
 import { speak } from './say.js'
 import { feltAt, following, type Look, lookedAt, shown, type Told } from './told.js'
 
@@ -33,9 +33,12 @@ export function headBy(told: Told, t: number): Vec3 {
   let [x, y, z] = [at.x, (at.floor ?? legs.ground(at.x, at.z)) + eyes, at.z]
   if (sitting.on) {
     const hips = rig.rest[0]![1]
-    x = lerp(x, sitting.on.x, sitting.weight)
-    z = lerp(z, sitting.on.z, sitting.weight)
-    y = lerp(y, sitting.on.height + eyes - hips + 0.11 * rig.scale, sitting.weight)
+    const { seat } = rig.figure.measures
+    const over = seat === undefined ? 0.11 * rig.scale : seat + hips - rig.rest[rig.legs.left.hip]![1]
+    const { back, up } = seatingOf(told, t, sitting.on, sitting.weight)
+    x = lerp(x, sitting.on.x, back)
+    z = lerp(z, sitting.on.z, back)
+    y = lerp(y, sitting.on.height + eyes - hips + over, up)
   }
   return [x, y, z]
 }
@@ -110,18 +113,27 @@ export function poseOf(told: Told, t: number): Pose {
   // Legs last among the limbs that carry: the feet are where the steps put them.
   for (const side of SIDES) setLeg(frame, rig.legs[side], feet[side], at.heading + pelvis)
 
-  // Sitting: hands on the thighs, from early on, so that a thigh comes up under a hand and not through it.
+  // Sitting: hands on the thighs, from early on, so that a thigh comes up under a hand and not through it. Arms too
+  // short for that go down beside the hips.
   if (sitting.weight > 0) {
     const laid = smooth(sitting.weight / 0.35)
     for (const side of SIDES) {
       const leg = rig.legs[side]
-      const thick = rig.figure.measures.thigh / (2 * Math.PI)
-      const on = mix(frame.place(leg.hip), frame.place(leg.knee), 0.55)
+      const thick = thighOf(rig.figure)
+      const hip = frame.place(leg.hip)
+      const on = mix(hip, frame.place(leg.knee), ON_THIGH.along)
       const front = turned(frame.world(leg.hip), [0, 0, 1])
       const out = side === 'left' ? 1 : -1
       const pole: Vec3 = [aside[0] * out * 0.4 - ahead[0], -0.3, aside[2] * out * 0.4 - ahead[2]]
-      const over = add(on, add(scaled(front, 0.75 * thick + 0.03), scaled(aside, 0.45 * out * thick)))
-      blendArm(frame, rig.arms[side], armTo(frame, rig.arms[side], over, pole), laid)
+      const over = add(on, add(scaled(front, ON_THIGH.over * thick + 0.03), scaled(aside, ON_THIGH.out * out * thick)))
+      const wide = 1.15 * Math.abs(rig.rest[rig.arms[side].arm]![0]) - Math.abs(rig.rest[leg.hip]![0])
+      // The wrist stays over the seat by about a palm: the fingers point down.
+      const by = add(
+        add(hip, [0, 0.25 * rig.arms[side].fore, 0]),
+        add(scaled(aside, out * wide), scaled(ahead, 0.3 * leg.thigh)),
+      )
+      const to = rig.beside > 0 ? mix(over, by, rig.beside) : over
+      blendArm(frame, rig.arms[side], armTo(frame, rig.arms[side], to, pole), laid)
     }
   }
 

@@ -20,11 +20,13 @@ function middle(from: Vec3, to: Vec3, first: number, second: number, pole: Vec3)
   }
 }
 
+/** Where a knee points: between where the hips face and where the toes point. */
+export const kneeYaw = (heading: number, foot: FootNow): number => lerp(heading, nearest(heading, foot.yaw), 0.5)
+
 /** A leg from the hip to where the foot is: knee forward, the foot as it stands or swings. */
 export function setLeg(frame: Frame, leg: Leg, foot: FootNow, heading: number): void {
   const hip = frame.place(leg.hip)
-  // The knee points between where the hips face and where the toes point.
-  const facing = lerp(heading, nearest(heading, foot.yaw), 0.5)
+  const facing = kneeYaw(heading, foot)
   const { middle: knee, end } = middle(hip, foot.ankle, leg.thigh, leg.shin, forward(facing))
   const base = yaw(facing)
   const thigh = times(between(turned(base, leg.thighRest), sub(knee, hip)), base)

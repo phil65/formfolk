@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Legs too short for a seat hang from it. `sit` pulled the hips down into a seat until the feet stood; now the hips are on
+  the seat and the lower legs hang from the knees: a person on a bar stool, a puppet on a chair. Whose feet reach the floor
+  sits as before, but with arms so short that they do not come near the thighs (a man of 1.9 m with arms of 0.5 m) the hands
+  now rest beside the hips instead of in the air. A figure may say in `measures.seat` how far its
+  hip joints are over what it sits on; one without it sits as before.
 - Experimental: `buildPuppet(person)` makes a puppet, a simple round figure (large head, small body, plain colours), from the
   same text, without a body file. It acts, packs and draws like any figure; `puppetNotes`, as the `judge` of
   `checkPerson`, warns about fields that do not show in it.

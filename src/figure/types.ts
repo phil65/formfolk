@@ -22,6 +22,11 @@ export type FigureMeasures = Record<MeasureName, number> & {
   eyeHeight: number
   /** What it stands on, 0 for bare feet. */
   soleHeight: number
+  /**
+   * From the joints of the hips down to a seat under them, when the thighs lie level on it: as thick as thigh and
+   * trousers are below the joint. Without it an actor takes that of a grown person with legs as long.
+   */
+  seat?: number
 }
 
 export interface Skeleton {
