@@ -243,12 +243,19 @@ function topOf(s: Sizes, top: Top, layer: number): Form[] {
   })
   const open = top.kind === 'jacket' && top.open === true
   const forms: Form[] = [
-    { kind: 'cloth', from: s.shoulder, to: low, out: out(), ...(open && { gap: 46.8 }), color },
+    { kind: 'cloth', from: s.shoulder, to: low, out: out(), ...(open && { gap: 46.8 }), on: 'tail', color },
     ...neckOf(s, neck, color, out(), open),
   ]
   // The band at the hem and at the cuffs, darker, as if cut from another sheet.
   if (!open && top.kind !== 'shirt') {
-    forms.push({ kind: 'cloth', from: low + 0.018 * h, to: low, out: out(0.003 * h), color: darker(color, 0.16) })
+    forms.push({
+      kind: 'cloth',
+      from: low + 0.018 * h,
+      to: low,
+      out: out(0.003 * h),
+      on: 'tail',
+      color: darker(color, 0.16),
+    })
   }
   if (!open && top.kind === 'jacket') {
     const [first, last] = [s.shoulder - 0.085 * h, Math.max(low, s.hip)]

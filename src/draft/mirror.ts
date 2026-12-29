@@ -2,7 +2,7 @@
 import type { ShapeName } from '../model/names.js'
 import type { JointName, Vec3 } from '../figure/types.js'
 import { across } from './joints.js'
-import type { Base, FlatForm, Form, Joints, Move, On } from './types.js'
+import type { Base, FlatForm, Form, Joints, LinePoint, Move, On } from './types.js'
 
 const flip = ([x, y, z]: Vec3): Vec3 => [-x + 0, y, z]
 /** A turn seen in a mirror: about x it stays. */
@@ -14,7 +14,7 @@ const jointsAcross = (joints: Joints): Joints =>
     : Object.fromEntries(Object.entries(joints).map(([name, share]) => [across(name as JointName), share]))
 
 function onAcross(on: On): On {
-  if (on === 'trunk' || on === 'cloth') return on
+  if (on === 'trunk' || on === 'cloth' || on === 'tail') return on
   if (typeof on === 'string' || !('stops' in on)) return jointsAcross(on as Joints)
   const stops = (on.stops as [number, Joints][]).map(([at, joints]): [number, Joints] => [
     on.axis === 'x' ? -at : at,
@@ -34,14 +34,26 @@ const moveAcross = ({ by, size, turn }: Move): Move => ({
   ...(size && { size }),
   ...(turn && { turn: turnedRound(turn) }),
 })
-const baseAcross = (base: Base): Base => (typeof base === 'string' ? across(base) : { ...base, turn: -base.turn })
+function baseAcross(base: Base): Base {
+  if (typeof base === 'string') return across(base)
+  if ('turn' in base) return { ...base, turn: -base.turn }
+  const [from, to] = base.between
+  return { ...base, between: [across(from), across(to)] }
+}
+/** A place and what it hangs on, for a form as for a point of a line. */
+const placeAcross = ({ at, base, on }: { at?: Vec3; base?: Base; on?: On }) => ({
+  ...(at && { at: flip(at) }),
+  ...(base !== undefined && { base: baseAcross(base) }),
+  ...(on !== undefined && { on: onAcross(on) }),
+})
+const isPlace = (point: LinePoint): point is Vec3 => Array.isArray(point)
+const pointAcross = (point: LinePoint): LinePoint => (isPlace(point) ? flip(point) : placeAcross(point))
 
 export function mirrored<F extends Form>(form: F): F {
   const { base, on, moves, turn } = form as Extract<Form, { kind: 'ball' }>
   const shared = {
     ...form,
-    ...(base !== undefined && { base: baseAcross(base) }),
-    ...(on !== undefined && { on: onAcross(on) }),
+    ...placeAcross({ ...(base !== undefined && { base }), ...(on !== undefined && { on }) }),
     ...(turn && { turn: turnedRound(turn) }),
     ...(moves && {
       moves: Object.fromEntries(
@@ -54,6 +66,7 @@ export function mirrored<F extends Form>(form: F): F {
 
 function placesAcross(form: Form): Form {
   if (form.kind === 'rings') return { ...form, rings: form.rings.map((ring) => ({ ...ring, at: flip(ring.at) })) }
+  if (form.kind === 'line') return { ...form, points: form.points.map(pointAcross) }
   if (form.kind === 'tube') return { ...form, joints: form.joints.map(across) }
   if (form.kind === 'flat') return flatAcross(form)
   if (form.kind === 'ball' || form.kind === 'box') return { ...form, ...(form.at && { at: flip(form.at) }) }

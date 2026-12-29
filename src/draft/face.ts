@@ -6,7 +6,7 @@ import { rgb } from '../figure/colors.js'
 import { add, scaled } from '../figure/math.js'
 import type { Vec3 } from '../figure/types.js'
 import type { ShapeName } from '../model/names.js'
-import { Cut, disc, type Hang, loft, patch, type Ring, strip } from './mesh.js'
+import { Cut, disc, type Flat, type Hang, loft, patch, type Ring, strip } from './mesh.js'
 import type { Head } from './surfaces.js'
 import { clamp, lerp, smooth } from './tools.js'
 import type { FaceDraft } from './types.js'
@@ -29,6 +29,12 @@ const changed = <State extends object>(rest: State, changes: Changes<State>, sha
 const namesOf = (changes: object) => Object.keys(changes) as ShapeName[]
 
 type Eyes = NonNullable<FaceDraft['eyes']>
+/** A round piece of radius 1, or a square one as wide. */
+const plate = (square: boolean | undefined, segments: number): Flat => {
+  if (!square) return disc(segments, 1)
+  const { points, ...rest } = strip(1, 1)
+  return { ...rest, points: points.map(([u, v]) => [u, 1 - 2 * v] as const) }
+}
 const PUPIL = '#15120f'
 
 /** A place on the plane an eye lies in: it is flat, so that a pupil can slide over it. */
@@ -90,7 +96,7 @@ function eyeOn(eyes: Cut, lids: Cut, lashes: Cut, head: Head, eye: Eyes, side: S
     const raised = eye.lids ? ([`upper_lid_raiser_${side}`] as ShapeName[]) : namesOf(flat)
     patch(
       eyes,
-      disc(24, 1),
+      plate(eye.square, 24),
       (u, v, over, shape) => {
         const { size } = eye.lids ? changed(rest, changes, shape) : rest
         return plane(u * half * size, v * high * size * tallOf(shape), over)
@@ -106,20 +112,25 @@ function eyeOn(eyes: Cut, lids: Cut, lashes: Cut, head: Head, eye: Eyes, side: S
     [`eyes_look_up_${side}`]: { y: 0.95 * far * high },
     [`eyes_look_down_${side}`]: { y: -0.95 * far * high },
   }
-  const iris = 0.6595 * half
+  // A square iris is as high as its eye allows, not only as wide.
+  const iris = (eye.square ? 0.6 : 0.6595) * half
+  const spot = 0.22 * Math.min(half, high)
   const pupil = rgb(eye.color ?? PUPIL)
   // Each a round piece: how wide and high, how far over the plate, its colour, and where from the middle of the eye.
   const layers = eye.white
     ? [
         ...(eye.iris ? [[iris, iris, 0.005, rgb(eye.iris), 0, 0] as const] : []),
         [0.62 * iris, 0.62 * iris, 0.009, pupil, 0, 0] as const,
-        [0.22 * iris, 0.22 * iris, 0.013, rgb(eye.white), 0.32 * iris, 0.36 * iris] as const,
+        [0.22 * iris, 0.22 * iris, 0.013, rgb(eye.light ?? eye.white), 0.32 * iris, 0.36 * iris] as const,
       ]
-    : [[half, high, 0, pupil, 0, 0] as const]
+    : [
+        [half, high, 0, pupil, 0, 0] as const,
+        ...(eye.light ? [[spot, spot, 0.004, rgb(eye.light), 0.36 * half, 0.42 * high] as const] : []),
+      ]
   for (const [wide, tall, over, color, dx, dy] of layers) {
     patch(
       eyes,
-      disc(18, 1),
+      plate(eye.square, 18),
       (u, v, up, shape) => {
         const { x, y } = changed({ x: eye.white ? -sign * 0.06 * half : 0, y: 0 }, slide, shape)
         return plane(x + dx + u * wide, y + (dy + v * tall) * tallOf(shape), up)
@@ -131,7 +142,7 @@ function eyeOn(eyes: Cut, lids: Cut, lashes: Cut, head: Head, eye: Eyes, side: S
 
   const edge = 1.07
   /** The outline of the eye over or under a place across it, with a margin that covers the white. */
-  const arc = (u: number, size: number) => Math.sqrt(Math.max(0, 1 - u * u)) * high * edge * size
+  const arc = (u: number, size: number) => (eye.square ? 1 : Math.sqrt(Math.max(0, 1 - u * u))) * high * edge * size
   const lineAt = (u: number, state: Lids): number => {
     // `u` goes to the person's left: that is the outer corner of the left eye only.
     const share = lerp(state.inner, state.outer, smooth((sign * u + 1) / 2))
@@ -186,8 +197,10 @@ function browOn(cut: Cut, head: Head, brow: NonNullable<FaceDraft['brows']>, sid
     (u, v, over, shape) => {
       const { inner, outer, inward } = changed(rest, changes, shape)
       const share = (sign * u + 1) / 2
-      const bow = 0.045 * (1 - u * u) + (brow.tilt ?? 0) * (share - 0.5)
-      const half = thick * (0.45 + 0.55 * Math.sqrt(Math.max(0, 1 - u * u))) * (1.12 - 0.3 * share)
+      const bow = (brow.square ? 0 : 0.045 * (1 - u * u)) + (brow.tilt ?? 0) * (share - 0.5)
+      const half = brow.square
+        ? thick
+        : thick * (0.45 + 0.55 * Math.sqrt(Math.max(0, 1 - u * u))) * (1.12 - 0.3 * share)
       const y = brow.at[1] + lerp(inner, outer, share) + bow + lerp(half, -half, v)
       return head.face(sign * (brow.at[0] - inward) + u * wide, y, over)
     },
@@ -265,6 +278,7 @@ function mouthOn(cut: Cut, head: Head, mouth: NonNullable<FaceDraft['mouth']>, h
     ...{ cornerLeft: 0.03, cornerRight: 0.03, up: 0, open: 0.006, lip: mouth.lips },
   }
   const shapes = namesOf(MOUTH)
+  const { square } = mouth
   /**
    * `v` from the upper edge of the opening (0) to the lower (1); `out`: so many lips beyond it. `shut`: how far it is open at
    * rest, for what must not show then (teeth, tongue).
@@ -273,15 +287,16 @@ function mouthOn(cut: Cut, head: Head, mouth: NonNullable<FaceDraft['mouth']>, h
     const now = changed(rest, MOUTH, shape)
     const open = now.open - shut
     const x = u * (now.wide + (u > 0 ? now.left : now.right)) + now.aside
-    const bow = u * u
+    // With corners: level in the middle half, then straight up or down to each end, and as open there.
+    const bow = square ? Math.max(0, 2 * Math.abs(u) - 1) : u * u
     const line = lerp(now.up, u > 0 ? now.cornerLeft : now.cornerRight, bow)
-    const round = Math.sqrt(Math.max(0, 1 - bow))
+    const round = square ? 1 : Math.sqrt(Math.max(0, 1 - bow))
     const lip = now.lip * out * (0.35 + 0.65 * round)
     // What is open bulges a little: between closed and open a point goes straight, and the head is round.
     const high = over + 0.05 * (now.open - rest.open)
     return head.face(
       x * (1 + 0.12 * out * now.lip),
-      mouth.y + line + lip - v * (open * (0.45 * round + 0.55 * (1 - bow)) + 2 * lip),
+      mouth.y + line + lip - v * (open * (square ? 1 - 0.5 * bow : 0.45 * round + 0.55 * (1 - bow)) + 2 * lip),
       high,
     )
   }
@@ -292,15 +307,21 @@ function mouthOn(cut: Cut, head: Head, mouth: NonNullable<FaceDraft['mouth']>, h
     ...{ color: rgb(mouth.inside ?? mouth.color), hang, over: 0.026, shapes },
   })
   if (mouth.teeth) {
-    patch(cut, strip(12, 1), (u, v, over, shape) => place(0.72 * u, 0.24 * v, 0, over, shape, rest.open), {
-      ...{ color: rgb(mouth.teeth), hang, over: 0.031, shapes },
-    })
+    patch(
+      cut,
+      strip(12, 1),
+      (u, v, over, shape) => place((square ? 0.82 : 0.72) * u, 0.24 * v, 0, over, shape, rest.open),
+      {
+        ...{ color: rgb(mouth.teeth), hang, over: 0.031, shapes },
+      },
+    )
   }
   if (!mouth.tongue) return
   patch(
     cut,
     strip(10, 2),
-    (u, v, over, shape) => place(0.62 * u, 1 - 0.36 * (1 - v) * (1 - u * u), 0, over, shape, rest.open),
+    (u, v, over, shape) =>
+      place((square ? 0.48 : 0.62) * u, 1 - 0.36 * (1 - v) * (square ? 1 : 1 - u * u), 0, over, shape, rest.open),
     { color: rgb(mouth.tongue), hang, over: 0.031, shapes },
   )
 }

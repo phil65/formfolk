@@ -48,7 +48,11 @@ export const known = <T>(table: Record<string, T>, word: string): T | undefined 
 export function got(value: unknown): string {
   if (value === undefined) return 'nothing'
   try {
-    return (JSON.stringify(value) ?? String(value)).slice(0, 60)
+    // JSON has no NaN and writes null for it: say what it is.
+    const named = (_: string, one: unknown) =>
+      typeof one === 'number' && !Number.isFinite(one) ? `\u0000${one}\u0000` : one
+    const text = JSON.stringify(value, named) ?? String(value)
+    return text.replace(/"\\u0000(-?\w+)\\u0000"/g, '$1').slice(0, 60)
   } catch {
     // It contains itself, or a number JSON doesn't have.
     return 'something no file can hold'
@@ -206,6 +210,9 @@ export const color = test(
 
 // ── Words, seeds, texts ─────────────────────────────────────────────────────
 
+/** More words than these are not listed when one of them is near. */
+const MANY = 24
+
 /** One of some words; `also` are words people use for them. */
 export function oneOf(values: readonly string[], also: Record<string, string> = {}): Test {
   const all = values.map((value) => `"${value}"`).join(', ')
@@ -216,7 +223,8 @@ export function oneOf(values: readonly string[], also: Record<string, string> = 
     (name, v) => {
       if (typeof v !== 'string') return undefined
       const like = known(also, v.toLowerCase()) ?? nearest(v, values)
-      return like ? `${name}: there is no "${v}"; did you mean "${like}"? There are ${all}` : undefined
+      const others = values.length > MANY ? '' : ` There are ${all}`
+      return like ? `${name}: there is no "${v}"; did you mean "${like}"?${others}` : undefined
     },
   )
 }

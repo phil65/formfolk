@@ -73,7 +73,10 @@ export interface TrunkDraft {
   deep?: number
   /** Over how many metres it closes at the top and at the bottom. */
   round?: readonly [top: number, bottom: number]
-  color: Color
+  /** 0.05 an oval, 0.4 almost a rectangle: for a trunk that is a block. */
+  square?: number
+  /** Left out: it is not drawn, and only there for cloth and flat pieces to lie on. */
+  color?: Color
 }
 
 /** Where things are in the face: x and y from the middle of the head, 1 is the crown, -1 the chin. Sizes are in the same. */
@@ -97,8 +100,19 @@ export interface FaceDraft {
     /** Lids that come over it, and the line at the upper one. Without lids the eye itself gets flat when it closes. */
     lids?: Color
     lash?: Color
+    /** A small light in the pupil. Left out: `white`, and none in a dot. */
+    light?: Color
+    /** Rectangles instead of round pieces. */
+    square?: boolean
   }
-  brows?: { at: FacePoint; size: readonly [wide: number, thick: number]; tilt?: number; color: Color }
+  /** `square`: a bar instead of a bow. */
+  brows?: {
+    at: FacePoint
+    size: readonly [wide: number, thick: number]
+    tilt?: number
+    color: Color
+    square?: boolean
+  }
   /** `y`: its middle. It gets wider and deeper to its tip. */
   nose?: { y: number; wide: number; long: number; deep: number; color: Color }
   mouth?: {
@@ -111,6 +125,8 @@ export interface FaceDraft {
     inside?: Color
     teeth?: Color
     tongue?: Color
+    /** With corners instead of bows. */
+    square?: boolean
   }
 }
 
@@ -130,17 +146,27 @@ export type CurvePoints = readonly (readonly [at: number, value: number])[]
 /** One joint, or several with their shares. */
 export type Joints = JointName | Partial<Record<JointName, number>>
 /**
- * What a form hangs on. `trunk`: hips and spine by height. `cloth`: the trunk, and below the hips free cloth over the legs.
+ * What a form hangs on. `trunk`: hips and spine by height. `cloth`: the trunk, and below the hips free cloth over the legs,
+ * on which one sits. `tail`: the same, but only its front goes with the legs, its sides and back hang from the hips: a coat.
  * `stops`: places along an axis, each with what it hangs on, and between them it goes over from one to the other.
  */
-export type On = Joints | 'trunk' | 'cloth' | { axis: 'x' | 'y' | 'z'; stops: readonly (readonly [number, Joints])[] }
+export type On =
+  | Joints
+  | 'trunk'
+  | 'cloth'
+  | 'tail'
+  | { axis: 'x' | 'y' | 'z'; stops: readonly (readonly [number, Joints])[] }
 
 /**
  * What a form is measured from. A joint: then x, y and z are from there, and on an arm or a hand they are those of an
- * arm that hangs straight down. A place on the head: `turn` degrees to the left of its front, `high` from -1 to 1, `over`
- * metres off the surface.
+ * arm that hangs straight down. A place between two joints, `share` of the way from the first to the second, with the axes
+ * of the first. A place on the head: `turn` degrees to the left of its front, `high` from -1 to 1, `over` metres off the
+ * surface.
  */
-export type Base = JointName | { turn: number; high: number; over?: number }
+export type Base =
+  | JointName
+  | { between: readonly [JointName, JointName]; share: number }
+  | { turn: number; high: number; over?: number }
 
 /** What a face shape does to a form: slides it, scales and turns it about its middle. */
 export interface Move {
@@ -153,7 +179,10 @@ interface Common {
   color: Color
   /** Left out: the floor under the middle of the figure. */
   base?: Base
-  /** Left out: the joint of its base, the head for what is on the head, else the trunk. */
+  /**
+   * Left out: the joint of its base, the head for what is on the head, else the trunk. Between two joints: the first where
+   * the second hangs on it (a forearm), else both by their share.
+   */
   on?: On
   /** The same again on the other side: x, left and right are swapped. */
   both?: boolean
@@ -184,9 +213,28 @@ export interface BoxForm extends Common {
   kind: 'box'
   at?: Vec3
   size: Vec3
+  /** How wide and how deep it is at its upper end; `size` is then that of its lower one. */
+  top?: readonly [wide: number, deep: number]
   turn?: Vec3
   /** The radius of its edges. */
   round?: number
+  /** Into how many strips a round edge is cut: 1 a bevel. Fewer are fewer vertices. Left out: 8. */
+  steps?: 1 | 2 | 4 | 8
+}
+
+/** A place of a line: metres from the base of the line, or from one of its own, with what it hangs on. */
+export type LinePoint = Vec3 | { at?: Vec3; base?: Base; on?: On }
+
+/** A line through free points with round ends: a limb of a stick figure, a lock, a strap, a tail. */
+export interface LineForm extends Common {
+  kind: 'line'
+  /** Each follows what it hangs on, so the line bends with the body. */
+  points: readonly LinePoint[]
+  /** Its diameter, from 0 at the first point to 1 at the last, all stretches counted alike. */
+  thick: Curve
+  /** With a corner at each point. Left out: a curve through them. */
+  straight?: boolean
+  sides?: number
 }
 
 /** A limb or a sleeve: round, from joint to joint, bending where they do. */
@@ -211,7 +259,7 @@ export interface ClothForm extends Omit<Common, 'base' | 'both'> {
   to: number
   /** How far off the trunk it is at a height. */
   out: Curve
-  /** Open in front, that many degrees wide at the hem. */
+  /** Open in front, that many degrees wide at the hem. It then hangs as a `tail` unless `on` says otherwise. */
   gap?: number
   /** It closes with the trunk instead, as the seat of trousers does. */
   closed?: boolean
@@ -244,5 +292,5 @@ export interface CapForm extends Omit<Common, 'base' | 'both'> {
   hangs?: number
 }
 
-export type Form = RingsForm | BallForm | BoxForm | TubeForm | ClothForm | FlatForm | CapForm
+export type Form = RingsForm | BallForm | BoxForm | LineForm | TubeForm | ClothForm | FlatForm | CapForm
 export type FormKind = Form['kind']

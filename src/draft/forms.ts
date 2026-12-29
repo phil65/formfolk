@@ -4,7 +4,8 @@ import { add, cross, length, scaled, sub, turned, unit } from '../figure/math.js
 import type { ShapeName } from '../model/names.js'
 import type { Vec3 } from '../figure/types.js'
 import { boxOn } from './box.js'
-import { Bones, type Frame, lengthsOf, placed, turnBy } from './joints.js'
+import { Bones, type Frame, lengthsOf, onOfBase, placed, turnBy } from './joints.js'
+import { lineOn, ROUND } from './line.js'
 import { ball, type Cut, disc, type Hang, loft, onRing, patch, type Ring, strip } from './mesh.js'
 import { Head, Trunk, wayTo } from './surfaces.js'
 import { around, clamp, lerp, pointsOf, smooth, valueAt } from './tools.js'
@@ -17,6 +18,7 @@ import type {
   Draft,
   FlatForm,
   Form,
+  LineForm,
   Move,
   RingsForm,
   TubeForm,
@@ -58,7 +60,13 @@ function solidOn(cut: Cut, form: BallForm | BoxForm, frame: Frame, hang: (at: Ve
   const [x, y, z] = scaled(form.size, 0.5)
   const way = (axis: Vec3) => turned(frame.turn, turned(own, axis))
   if (form.kind === 'box') {
-    boxOn(cut, [x, y, z], form.round ?? 0, (at) => add(middle, way(at)), rgb(form.color), hang)
+    const { top = [form.size[0], form.size[2]], round = 0, steps = 8 } = form
+    /** From `size` at its lower end to `top` at its upper one. */
+    const tapered = (at: Vec3): Vec3 => {
+      const share = (at[1] / y + 1) / 2
+      return [at[0] * lerp(1, top[0] / (2 * x), share), at[1], at[2] * lerp(1, top[1] / (2 * z), share)]
+    }
+    boxOn(cut, [x, y, z], round, (at) => add(middle, way(form.top ? tapered(at) : at)), rgb(form.color), hang, steps)
     return
   }
   ball(cut, middle, [way([x, 0, 0]), way([0, 0, z]), way([0, y, 0])], rgb(form.color), hang, form.sides ?? 14)
@@ -66,7 +74,6 @@ function solidOn(cut: Cut, form: BallForm | BoxForm, frame: Frame, hang: (at: Ve
 
 /** Shares of a limb of two bones where it gets a ring; with more bones each has as many. */
 const ALONG = [0.08, 0.2, 0.32, 0.4, 0.45, 0.5, 0.55, 0.6, 0.68, 0.8, 0.92]
-export const ROUND = [0.03, 0.14, 0.28, 0.4]
 
 /** Where a tube over so many joints gets rings between its two ends. */
 export function betweenOf(joints: number, from: number, to: number): number[] {
@@ -246,12 +253,11 @@ function movesOn(cut: Cut, first: number, about: Frame, moves: Partial<Record<Sh
   }
 }
 
-const onOf = (form: Exclude<Form, TubeForm>) => {
+const onOf = (form: Exclude<Form, TubeForm | LineForm>) => {
   if (form.on !== undefined) return form.on
   if (form.kind === 'cap' || (form.kind === 'flat' && form.lies === 'face')) return 'head'
-  if (form.kind === 'cloth') return form.closed ? 'trunk' : 'cloth'
-  if (form.kind === 'flat' || form.base === undefined) return 'trunk'
-  return typeof form.base === 'string' ? form.base : 'head'
+  if (form.kind === 'cloth') return form.closed ? 'trunk' : form.gap ? 'tail' : 'cloth'
+  return form.kind === 'flat' ? 'trunk' : onOfBase(form.base)
 }
 
 export function formOn(cut: Cut, form: Form, body: Body): void {
@@ -259,6 +265,7 @@ export function formOn(cut: Cut, form: Form, body: Body): void {
   const first = cut.count
   const frame = bones.frame('base' in form ? form.base : undefined)
   if (form.kind === 'tube') tubeOn(cut, form, body)
+  else if (form.kind === 'line') lineOn(cut, form, bones)
   else {
     const hang = bones.hang(onOf(form), frame)
     if (form.kind === 'rings') ringsOn(cut, form, frame, hang)

@@ -494,7 +494,11 @@ lifted by it. In the face x and y go from the middle of the head, 1 is the crown
 - `face`: where eyes, brows, nose and mouth are, how large and in which colours. The motion for the shapes of an actor is
   built in. An eye without `white` is a dot, one without `lids` gets flat when it closes. With eyes and a mouth all 46 of
   `ACTED_SHAPES` move something.
-- `trunk`: a bell, as wide at each height as a curve says. Cloth and flat pieces lie on it. A figure may be without one.
+  `square` makes eyes, brows and mouth angular; they move for the same shapes. `light` is the small light in a pupil, and
+  the only way to one in a dot.
+- `trunk`: a bell, as wide at each height as a curve says; `square: 0.4` makes it almost a block. Cloth and flat pieces lie
+  on it. Without a `color` it is not drawn and only there for that. A figure may be without one: then it has no `cloth` and
+  no `flat` on the trunk, but rings, boxes and lines.
 - `parts`: a name, a material and a list of forms.
 - `measures`: only those the look knows better. Without a trunk `chest`, `waist` and `hip` are 0.
 
@@ -504,7 +508,8 @@ lifted by it. In the face x and y go from the middle of the head, 1 is the crown
 | --- | --- | --- |
 | `rings` | `rings` (each `at`, `wide`, `deep`, `tip`), `square`, `sides` | a skin over outlines: a shoe, a mitten, a tail |
 | `ball` | `at`, `size`, `turn`, `sides` | an egg with three sizes: an ear, a curl, a bun |
-| `box` | `at`, `size`, `turn`, `round` | a block with sharp or round edges |
+| `box` | `at`, `size`, `top`, `turn`, `round`, `steps` | a block with sharp or round edges; `top` is how wide and deep it is above |
+| `line` | `points`, `thick`, `straight`, `sides` | a curve through free places with round ends: the limb of a stick figure, a lock, a strap |
 | `tube` | `joints`, `thick`, `from`, `to`, `round`, `sides` | a limb, a sleeve, a trouser leg; it bends at its joints |
 | `cloth` | `from`, `to`, `out`, `gap`, `closed` | a sheet around the trunk: a shirt, an open jacket, a skirt, the seat of trousers |
 | `flat` | `lies` on `trunk` or `face`, `corners` or `at` and `size`, `out`, `over` | a collar, a button, a cheek |
@@ -513,18 +518,29 @@ lifted by it. In the face x and y go from the middle of the head, 1 is the crown
 Each has a `color`, and most of them:
 
 - `base`: what it is measured from. A joint: on an arm or a hand the axes are those of an arm that hangs straight down, so
-  `[0, -0.1, 0]` is 10 cm further along it. Or a place on the head, `{ turn: 180, high: 0.5 }`.
+  `[0, -0.1, 0]` is 10 cm further along it. A place between two joints, `{ between: ['left_arm', 'left_elbow'], share: 0.5 }`.
+  Or a place on the head, `{ turn: 180, high: 0.5 }`. Each point of a `line` may have its own `base` and `on`.
 - `on`: what it hangs on. A joint; several with shares, `{ head: 0.3, spine_3: 0.7 }`; `trunk` (hips and spine by height);
-  `cloth` (the trunk, and free cloth over the legs below the hips); or `stops`, places along an axis with a joint each. Left out it is the
+  `cloth` (the trunk, and free cloth over the legs below the hips); `tail` (the same, but its sides and back hang from the hips:
+  a coat, and what `cloth` with a `gap` is anyway); or `stops`, places along an axis with a joint each. Left out it is the
   joint of `base`, the head, or the trunk.
 - `both`: the same on the other side, with left and right swapped in every name.
 - `moves`: what a face shape does to it, `{ jaw_drop: { by: [0, -0.02, 0] } }`: slide (`by`), scale (`size`), turn (`turn`)
   about its middle.
 
+**Who sits, sits on their skirt.** Free cloth turns with the legs, and a wide skirt turned so by 90° stood up around them
+like a hoop. So `src/draft/lap.ts` measures on the drawn cloth how far it is from the bones in front and behind, and gives its
+skinning joints a `lies` (`Drape`): from a lift of 0.6 rad on the cloth comes down to the thickness of the thighs and to the
+seat, and nothing changes in a walk. Boxes and rings `on: 'cloth'` do the same.
+
+**Vertices.** A box with round edges has 488 of them; with `steps` 4 it has 152, with 2 56 and with 1, a bevel, 24, as many as
+a sharp one. A line has 11 vertices in an outline (`sides` + 1), 8 outlines for its ends and 3 from point to point (1 if
+`straight`), with up to 4 more around a joint.
+
 A curve (`thick`, `out`, `line`, `trunk.wide`) is a number, points `[at, value]` with straight lines between them, or
 `{ eased: points }`, which goes slowly at each point.
 
-`src/draft/tools.ts` has the few sums a look wants (`lerp`, `smooth`, `blend` of two colours, `sampled` for a curve from
+`src/draft/tools.ts` has the few sums a look inside of formfolk wants (`lerp`, `smooth`, `blend` of two colours, `sampled` for a curve from
 a function): pure, and with the same digits in every engine. `diceOf(person, look)` gives named dice: `dice.chance('curl', 7)` from
 0 to 1, `dice.normal('height')` 0 on average and always 0 for a person without a seed, `dice.body` and `dice.face` for
 those with seeds of their own.
@@ -540,7 +556,12 @@ those with seeds of their own.
 - **Joints** lie at least 1 mm from the one they hang on, also those from `bones.places`.
 - **Measures:** those the look gives, the girths of the trunk and the height of the eyes have to be what `checkFigure` allows.
   What is worked out from the forms (`thigh`, `upperArm`, `shoulders`, `seat`) is a guess and is cut to that.
-- `sides` is a whole number; points of a curve and rows of `thick` go up.
+- `sides` is a whole number; points of a curve and rows of `thick` go up; two points of a line that follow each other are
+  1 mm apart.
+
+**What it says** is meant for a program's writer: all numbers that are `NaN` or `Infinity` are one problem with the first places,
+the same mistake in more than three forms is one line with a count, and a name that is near no other gets the list of those
+there are.
 
 A test changes one field at a time to values that are nothing, tiny, huge or of another kind, and builds what passes.
 

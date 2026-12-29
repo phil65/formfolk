@@ -169,9 +169,9 @@ const job: Job = {
   background: values.background,
   labels: values.label,
   ...(values.seat !== undefined && { seat: Number(values.seat) }),
-  // Several people who move: a row for each, their seconds side by side.
+  // Several people who move: a row for each, their seconds side by side. At one second they are side by side themselves.
   across: values.across || (orders.length > 0 && people.length > 1),
-  ...(orders.length > 0 && { wrap: seconds.length }),
+  ...(orders.length > 0 && several(seconds) && { wrap: seconds.length }),
 }
 
 /** The newest headless shell that playwright has put on this computer. */

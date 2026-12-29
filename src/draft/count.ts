@@ -1,5 +1,6 @@
 /** How many vertices a draft asks for, worked out from its numbers before any is made: at most so many. */
-import { betweenOf, FALL, ROUND } from './forms.js'
+import { betweenOf, FALL } from './forms.js'
+import { LINE_SIDES, ROUND, stepsOf } from './line.js'
 import type { Draft, Form } from './types.js'
 
 /** Most vertices of a figure: a puppet has about 9,000. A face shape names a vertex in two bytes, so no part may have more than 65,536. */
@@ -14,7 +15,14 @@ const skin = (rings: number, sides: number) => rings * sides + 2 * (sides + 1)
 /** A flat piece in columns and rows, with a front, and sides that go down. */
 const sheet = (columns: number, rows: number) => (columns + 1) * (rows + 1) + 4 * (columns + rows)
 
-function once(form: Form): number {
+/**
+ * A box with round edges, by its `steps`: the corners of a grid of so many and two on each edge, without those inside of
+ * it. A bevel has three for each corner of the box.
+ */
+export const ROUND_BOX = { 1: 24, 2: 4 ** 3 - 2 ** 3, 4: 6 ** 3 - 4 ** 3, 8: 10 ** 3 - 8 ** 3 }
+
+/** Vertices of a form for one side, at most. */
+export function once(form: Form): number {
   switch (form.kind) {
     case 'rings':
       return skin(form.rings.length, form.sides ?? 20)
@@ -23,8 +31,9 @@ function once(form: Form): number {
       return skin(Math.max(4, Math.round(sides / 2)) + 1, sides)
     }
     case 'box':
-      // The corners of a grid of ten on each edge, without those inside of it.
-      return form.round ? 10 ** 3 - 8 ** 3 : 24
+      return form.round ? ROUND_BOX[form.steps ?? 8] : 24
+    case 'line':
+      return skin(stepsOf(form).length + 2 * ROUND.length, form.sides ?? LINE_SIDES)
     case 'tube': {
       const { joints, from = 0, to = 1, round, sides = 16 } = form
       const ends = (from === 0 ? ROUND.length : 0) + (round ? ROUND.length : 0)

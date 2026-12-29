@@ -9,6 +9,12 @@
   figure that passes `checkFigure`. `diceOf(person, look)` gives a look its named dice.
 - The puppet is made of such data: `puppetDraft(person, dice)`. It looks the same, its bytes are others: `PUPPET` is now
   `puppet-1`.
+- Drafts have a `line` through free points, boxes that taper (`top`) and that cost less (`steps`), a `base` between two
+  joints, angular faces (`square`), a light in a dot of an eye (`light`), an angular trunk, and one that is not drawn.
+- A skirt or a coat of a draft lies on the lap of who sits instead of standing around their legs like a hoop, and its back
+  hangs over the seat: also a puppet's. `on: 'tail'` hangs only the front on the legs. A `Drape` may have `lies` for it.
+- `checkDraft` says a mistake once: all numbers that are none (`NaN`) are one problem, the same mistake in many forms is
+  one line with a count, and an unknown name in `moves` gets the list of those there are.
 - `checkFigure(figure)` checks a built figure as data, for whoever builds figures another way than `buildFigure`: the 64
   joints in the order of `JOINTS` with parents first, joints of free cloth, parts whose arrays fit each other, a known
   material, corners and skinning joints that exist, weights that sum to 255, face shapes, measures in metres, the manner.

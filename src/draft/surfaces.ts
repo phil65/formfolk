@@ -132,7 +132,7 @@ export class Trunk {
     const deep = wide * (this.draft.deep ?? 0.76)
     // What lies inside of it stays inside, and never comes out on the other side.
     const half = (size: number) => Math.max(size + out, THIN) * round
-    return { at: [0, y, 0], u: [half(wide), 0, 0], v: [0, 0, half(deep)], square: SQUARE }
+    return { at: [0, y, 0], u: [half(wide), 0, 0], v: [0, 0, half(deep)], square: this.draft.square ?? SQUARE }
   }
 
   /** A place on its front at a height, as seen from there. */

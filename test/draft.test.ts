@@ -15,7 +15,8 @@ import { ACTED_SHAPES, createActor } from '../src/act'
 import { diceOf } from '../src/draft'
 import { countOf } from '../src/draft/count'
 import { shapeAcross } from '../src/draft/mirror'
-import { posed } from '../src/figure'
+import { jointsOf, posed, POSES } from '../src/figure'
+import { JOINTS } from '../src/model'
 
 /** A person of a few boxes: nothing of the puppet, no trunk to lay cloth on. */
 const block: Draft = {
@@ -219,7 +220,7 @@ test('what does not fit together is told when each field is right', () => {
   expect(problems[1]).toBe('parts.1.name | parts[0] and parts[1] are both called "skin": put their forms in one')
   expect(problems[2]).toMatch(/^parts\.2\.name \| parts\[2\] is called mouth, a part that is made from face/)
   expect(problems[3]).toMatch(
-    /^parts\.2\.forms\.0 \| .*lies on the trunk, and there is none: give the draft a trunk, or take rings/,
+    /^parts\.2\.forms\.0 \| .*lies on the trunk, and there is none: give the draft a trunk \(without a color it is not drawn\), or take rings/,
   )
   expect(problems[4]).toMatch(/^parts\.2\.forms\.1 \| .*either four corners, or at and size/)
   expect(problems[5]).toMatch(/^parts\.2\.forms\.2\.joints \| .*goes to the joint left_leg twice/)
@@ -376,6 +377,64 @@ const all: Draft = {
   ],
 }
 
+/** One with the forms and fields that came later: lines, boxes that taper, angular faces, a trunk that is not drawn. */
+const angular: Draft = {
+  id: 'angular-1',
+  height: 1.6,
+  head: { kind: 'box', wide: 0.3, tall: 0.34, deep: 0.28, round: 0.02, color },
+  trunk: { wide: 0.3, deep: 0.6, round: [0, 0], square: 0.4 },
+  face: {
+    eyes: { at: [0.4, 0.05], size: [0.2, 0.26], color, light: '#ffffff', square: true },
+    brows: { at: [0.4, 0.4], size: [0.3, 0.08], color, square: true },
+    mouth: { y: -0.5, wide: 0.5, lips: 0.03, color, inside: color, teeth: color, tongue: color, square: true },
+  },
+  parts: [
+    {
+      name: 'skin',
+      material: 'skin',
+      forms: [
+        {
+          ...{ kind: 'line', thick: { eased: [[0, 0.05]] }, sides: 7, both: true, color },
+          points: [
+            { base: 'left_shoulder' },
+            { base: 'left_arm' },
+            { base: { between: ['left_arm', 'left_elbow'], share: 0.5 }, at: [0, 0, 0.01] },
+            { base: 'left_elbow' },
+            { base: 'left_hand', at: [0, 0.02, 0], on: { left_elbow: 0.5, left_hand: 0.5 } },
+          ],
+        },
+        {
+          ...{ kind: 'line', thick: [[0, 0.04]], base: 'head', on: { head: 0.5, spine_3: 0.5 }, straight: true, color },
+          points: [
+            [0, 0, -0.2],
+            [0, -0.2, -0.2],
+            [0, -0.3, -0.25],
+          ],
+          moves: { jaw_drop: { by: [0, 0.01, 0] } },
+        },
+      ],
+    },
+    {
+      name: 'skirt',
+      material: 'cloth',
+      forms: [
+        {
+          kind: 'box',
+          at: [0, 0.7, 0],
+          size: [0.5, 0.3, 0.4],
+          top: [0.3, 0.2],
+          round: 0.02,
+          steps: 1,
+          on: 'cloth',
+          color,
+        },
+        { kind: 'box', at: [0.1, 0.4, 0], size: [0.1, 0.1, 0.1], round: 0.02, steps: 2, on: 'tail', color },
+        { kind: 'cloth', from: 1.2, to: 0.6, out: 0.02, gap: 40, color },
+      ],
+    },
+  ],
+}
+
 type Way = (string | number)[]
 /** The ways to everything in some data. */
 const ways = (at: unknown, way: Way = []): Way[] =>
@@ -428,6 +487,10 @@ test('whatever is put into a draft, it is refused with its place or gives a whol
   // Every number of the body itself at nothing and next to nothing: what is worked out from it divides by it.
   const skirt: Form = { kind: 'cloth', from: 1.4, to: 0.5, out: 0.02, color }
   const body: Draft = { ...all, parts: [{ name: 'skirt', material: 'cloth', forms: [skirt] }] }
+  for (const way of numbersOf(angular)) {
+    run(angular, way, 0)
+    run(angular, way, 1e-320)
+  }
   for (const way of numbersOf(body)) {
     if (way[0] !== 'face') run(body, way, 0)
     if (way[0] !== 'parts') run(body, way, 1e-320)
@@ -437,6 +500,7 @@ test('whatever is put into a draft, it is refused with its place or gives a whol
     [block, 120],
     [stick, 60],
     [all, 60],
+    [angular, 120],
     [puppet, 8],
   ] as const) {
     const numbers = numbersOf(draft)
@@ -550,5 +614,170 @@ test('a cone from its tip looks out, and cloth that closes keeps its wall', () =
 test('a figure that came out broken is not handed out', () => {
   expect(() => buildDraft(block, { manner: 'sideways' as never })).toThrow(
     /^The draft block-1 has no mistake that checkDraft knows, and no whole figure came of it.*\n- manner is sideways/,
+  )
+})
+
+// ── Lines, boxes, angular faces, cloth on a lap ─────────────────────────────
+
+const drawnOf = (form: Form, draft: Partial<Draft> = {}) =>
+  buildDraft({
+    ...{ id: 'one-1', height: 1.7, head: { wide: 0.2, tall: 0.3, deep: 0.2, color }, ...draft },
+    parts: [
+      { name: 'skin', material: 'skin', forms: [] },
+      { name: 'it', material: 'cloth', forms: [form] },
+    ],
+  })
+/** What a closed skin holds, in litres: below 0 when it is inside out. */
+function volumeOf({ positions: p, index }: Part): number {
+  let sum = 0
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3]
+    sum += p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!)
+    sum += p[a + 1]! * (p[b + 2]! * p[c]! - p[b]! * p[c + 2]!)
+    sum += p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!)
+  }
+  return (sum / 6) * 1000
+}
+
+test('a box with fewer strips on its edges, and one that tapers', () => {
+  const box = { kind: 'box', at: [0, 1, 0], size: [0.2, 0.3, 0.1], round: 0.02, color } as const
+  const of = (more: object) => drawnOf({ ...box, ...more } as Form).parts.at(-1)!
+  const [bevel, two, four, eight] = [1, 2, 4, 8].map((steps) => of({ steps })) as [Part, Part, Part, Part]
+  expect([bevel, two, four, eight].map(({ positions }) => positions.length / 3)).toEqual([24, 56, 152, 488])
+  expect(of({})).toEqual(eight)
+  // All of them as large, looking out, and nearly as full as the box of 6 litres.
+  for (const part of [bevel, two, four, eight]) {
+    expect(span(part, 0)).toEqual([expect.closeTo(-0.1, 6), expect.closeTo(0.1, 6)])
+    expect(volumeOf(part)).toBeGreaterThan(5.5)
+    expect(volumeOf(part)).toBeLessThan(6)
+    for (let v = 0; v < part.normals.length; v += 3) {
+      const [x, y, z] = [part.positions[v]!, part.positions[v + 1]! - 1, part.positions[v + 2]!]
+      expect(x * part.normals[v]! + y * part.normals[v + 1]! + z * part.normals[v + 2]!).toBeGreaterThan(0)
+    }
+  }
+  const boot = of({ top: [0.1, 0.05], round: 0 })
+  const wide = (up: boolean) =>
+    Math.max(...[...boot.positions].filter((_, i, all) => i % 3 === 0 && all[i + 1]! > 1 === up))
+  expect([wide(false), wide(true)]).toEqual([expect.closeTo(0.1, 6), expect.closeTo(0.05, 6)])
+  expect(said(put(angular, ['parts', 1, 'forms', 0, 'steps'], 3))[0]).toMatch(/must be 1, 2, 4, 8, the strips .*got 3$/)
+})
+
+test('a line goes through its points with round ends, and bends where its joints do', () => {
+  const thick = 0.04
+  const rope = drawnOf({
+    ...{ kind: 'line', thick, color },
+    points: [
+      [0, 1, 0],
+      [0.1, 1.2, 0],
+      [0, 1.4, 0.1],
+    ],
+  }).parts.at(-1)!
+  expect(volumeOf(rope)).toBeGreaterThan(0.4)
+  const [low, high] = span(rope, 1)
+  expect([low, high]).toEqual([expect.closeTo(0.98, 1.9), expect.closeTo(1.42, 1.9)])
+  const arm: Form = {
+    ...{ kind: 'line', thick, color },
+    points: [{ base: 'left_arm' }, { base: 'left_elbow' }, { base: 'left_hand' }],
+  }
+  const figure = drawnOf(arm)
+  const pose = POSES.sit(figure)
+  const [part, joints] = [figure.parts.at(-1)!, jointsOf(figure, pose)]
+  const at = posed(figure, part, pose)
+  // In a bent arm it still goes along both bones: near the middle of each there is some of it all around.
+  const place = (name: string) => {
+    const j = figure.skeleton.joints.findIndex((joint) => joint.name === name) * 3
+    return [joints[j]!, joints[j + 1]!, joints[j + 2]!]
+  }
+  const [shoulder, elbow, hand] = ['left_arm', 'left_elbow', 'left_hand'].map(place) as [number[], number[], number[]]
+  const off = (p: number[], a: number[], b: number[]) => {
+    const [way, to] = [b.map((x, i) => x - a[i]!), p.map((x, i) => x - a[i]!)]
+    const t = Math.min(1, Math.max(0, way.reduce((s, x, i) => s + x * to[i]!, 0) / way.reduce((s, x) => s + x * x, 0)))
+    return Math.hypot(...to.map((x, i) => x - t * way[i]!))
+  }
+  for (let v = 0; v < at.length; v += 3) {
+    const p = [at[v]!, at[v + 1]!, at[v + 2]!]
+    expect(Math.min(off(p, shoulder, elbow), off(p, elbow, hand))).toBeLessThan(0.6 * thick)
+  }
+  // The other side is its mirror, and a point between two joints lies there.
+  const [left] = drawnOf({ ...arm, both: true }).parts.slice(-1)
+  expect(span(left!, 0)[0]).toBeCloseTo(-span(left!, 0)[1], 6)
+  const twice = put(angular, ['parts', 0, 'forms', 1, 'points', 1], [0, 0, -0.2])
+  expect(said(twice)).toEqual([
+    'parts.0.forms.1.points.1 | parts[0].forms[1]: its points 0 and 1 are in the same place, a line has no way between them: leave one out',
+  ])
+})
+
+test('an angular face moves with all 46 shapes too, and a trunk without a color is not drawn', () => {
+  const made = buildDraft(angular)
+  expect(checkFigure(made).filter(({ severity }) => severity === 'error')).toEqual([])
+  const moved = new Set(made.parts.flatMap(({ shapes }) => shapes.map(({ shape }) => SHAPES[shape])))
+  expect(ACTED_SHAPES.filter((name) => !moved.has(name))).toEqual([])
+  expect(made.measures.waist).toBeGreaterThan(0.8)
+  // The dot of an eye is a rectangle: four vertices, and four of its light.
+  expect(made.parts.find(({ name }) => name === 'eyes')!.positions.length / 3).toBe(2 * 8)
+  const drawn = buildDraft({ ...angular, trunk: { ...angular.trunk!, color } })
+  expect(sizeOf(drawn) - sizeOf(made)).toBe(12 * 28 + 2 * 29)
+})
+
+test('cloth lies down on the legs of who sits; the back of a tail hangs', () => {
+  const legs: Form = { kind: 'tube', joints: ['left_leg', 'left_knee', 'left_foot'], thick: 0.12, both: true, color }
+  const dressed = (cloth: Form) =>
+    buildDraft({
+      ...{ id: 'one-1', height: 1.7, head: { wide: 0.2, tall: 0.3, deep: 0.2, color }, trunk: { wide: 0.3, color } },
+      parts: [
+        { name: 'skin', material: 'skin', forms: [legs] },
+        { name: 'it', material: 'cloth', forms: [cloth] },
+      ],
+    })
+  const cone = [
+    [0.55, 0.15],
+    [0.95, 0.01],
+  ] as const
+  const skirt: Form = { kind: 'cloth', from: 0.95, to: 0.55, out: cone, color }
+  /** How far the hem is over and under the joints of the hips when they sit. */
+  const seated = (figure: ReturnType<typeof dressed>) => {
+    const pose = POSES.sit(figure)
+    const at = posed(figure, figure.parts.at(-1)!, pose)
+    const hip = jointsOf(figure, pose)[JOINTS.indexOf('left_leg') * 3 + 1]!
+    const rest = figure.parts.at(-1)!.positions
+    const hem = [...at].filter((_, i) => i % 3 === 1 && rest[i]! < 0.56).map((y) => y - hip)
+    return [Math.min(...hem), Math.max(...hem)] as const
+  }
+  const [low, high] = seated(dressed(skirt))
+  // It stood 0.26 m around the leg; a thigh is 0.06 thick to each side.
+  expect(high).toBeLessThan(0.13)
+  expect(high).toBeGreaterThan(0.06)
+  expect(low).toBeGreaterThan(-0.13)
+  const [tail] = seated(dressed({ ...skirt, on: 'tail' }))
+  expect(tail).toBeLessThan(-0.25)
+  // Standing, both are the same.
+  const [a, b] = [dressed(skirt), dressed({ ...skirt, on: 'tail' })]
+  expect(a.parts.at(-1)!.positions).toEqual(b.parts.at(-1)!.positions)
+})
+
+test('one number that is none is told once, and the same mistake everywhere is one line', () => {
+  const problems = said(
+    changed(
+      ['height', NaN],
+      ['bones.hip', NaN],
+      ['parts.0.forms.0.at', [NaN, 0, 0]],
+      ['parts.1.forms.0.colour', '#fff'],
+    ),
+  )
+  expect(problems).toHaveLength(2)
+  expect(problems[0]).toMatch(
+    /^height \| 3 numbers are NaN: height, bones\.hip, parts\[0\]\.forms\[0\]\.at\[0\]; a sum with something that is not there/,
+  )
+  expect(problems[1]).toMatch(/no field is called "colour"/)
+  expect(said(changed(['height', 1 / 0]))).toEqual([
+    expect.stringMatching(/^height \| height is Infinity; .*divided by 0/),
+  ])
+  const boxes = Array.from({ length: 9 }, () => ({ kind: 'box', size: [0.1, 0.1], color }))
+  expect(said(changed(['parts.1.forms', boxes]))).toEqual([
+    'parts.1.forms.0.size | parts[1].forms[0].size must be [x, y, z], each from 0.001 to 4 (metres from edge to edge), got [0.1,0.1] (and the same in 8 more places: parts[1].forms[1].size, parts[1].forms[2].size, parts[1].forms[3].size, …)',
+  ])
+  // A name that is near no other: those there are.
+  expect(said(changed(['parts.0.forms.1.moves', { grin: { by: [0, 0, 0] } }]))[0]).toMatch(
+    /there is no "grin"; there are .*jaw_drop.*lip_corner_puller_l\/_r/,
   )
 })

@@ -3,12 +3,13 @@ import { checkFigure } from '../figure/check.js'
 import type { Figure, MaterialKind, Part, Vec3 } from '../figure/types.js'
 import type { Problem } from '../person/problem.js'
 import { USUAL } from '../person/shapes.js'
-import type { Person } from '../person/types.js'
+import type { Color, Person } from '../person/types.js'
 import { boxOn } from './box.js'
 import { checkDraft } from './check.js'
 import { faceOn, noseOn } from './face.js'
 import { type Body, bodyOf, formOn } from './forms.js'
 import type { Bones } from './joints.js'
+import { layDown } from './lap.js'
 import { measuresOf } from './measures.js'
 import { Cut, type Hang, loft, type Ring } from './mesh.js'
 import { mirrored } from './mirror.js'
@@ -47,12 +48,12 @@ function headOn(cut: Cut, head: Head, hang: Hang): void {
 }
 
 /** The bare trunk, a little inside of itself, so that cloth lies over it. */
-function trunkOn(cut: Cut, trunk: Trunk, bones: Bones): void {
+function trunkOn(cut: Cut, trunk: Trunk, bones: Bones, color: Color): void {
   const { top, bottom } = trunk
   const rings = [0, 0.03, 0.07, 0.14, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 0.93, 1].map((t) =>
     trunk.ring(top + (bottom - top) * t, -0.002 * bones.sizes.height),
   )
-  loft(cut, rings, { color: rgb(trunk.draft.color), hang: ([, y]) => bones.trunk(y), segments: 28 })
+  loft(cut, rings, { color: rgb(color), hang: ([, y]) => bones.trunk(y), segments: 28 })
 }
 
 /** The part of a form and of what it mirrors; the first ones are those that move with the face. */
@@ -121,14 +122,16 @@ function drawn(draft: Draft, person: Pick<Person, 'name' | 'manner'>): Figure {
     headOn(cut, head, onHead)
     if (draft.face?.nose) noseOn(cut, head, draft.face.nose, onHead)
   })
-  if (trunk) trunkOn(own, trunk, bones)
+  if (trunk?.draft.color) trunkOn(own, trunk, bones, trunk.draft.color)
   const cuts = [own, ...faceOn(head, draft.face ?? {}, onHead), ...rest.map((part) => cutOf(part, body))]
   const parts = cuts.map((cut) => cut.part()).filter((part): part is Part => part !== undefined)
+  const measures = measuresOf(draft, body, parts)
+  layDown(bones, parts, measures.seat ?? 0)
 
   const figure: Figure = {
     ...(person.name !== undefined && { name: person.name }),
     model: draft.id,
-    measures: measuresOf(draft, body, parts),
+    measures,
     manner: person.manner ?? USUAL.manner,
     skeleton: bones.skeleton,
     parts,

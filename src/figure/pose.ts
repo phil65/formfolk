@@ -62,6 +62,8 @@ export function pivotOf(skeleton: Skeleton, d: number): Vec3 {
 
 /** Lines within about this many metres of the furthest one share a joint of free cloth. */
 const SHARED = 0.04
+/** Cloth begins to lie down when its line has swung this far forward, in radians, and lies when it has swung so far. */
+const LYING = [0.6, 1.3] as const
 
 /**
  * How a joint of free cloth is turned under the joint it follows, as nine numbers: as the line that is furthest out
@@ -138,6 +140,16 @@ function drapeTurn(
   }
   const angle = length(swing)
   matrixOf(angle < 1e-9 ? IDENTITY : about(swing, (angle * 180) / Math.PI), 0, out, 0)
+  if (drape.lies) {
+    const t = Math.min(1, Math.max(0, (-swing[0] - LYING[0]) / (LYING[1] - LYING[0])))
+    const level = t * t * (3 - 2 * t)
+    // Nearer to the joint in the axes of the A-pose, and as long as before.
+    const [across, near] = drape.lies.map((share) => 1 + (share - 1) * level) as [number, number]
+    for (let r = 0; r < 9; r += 3) {
+      out[r]! *= across
+      out[r + 2]! *= near
+    }
+  }
   if (Math.abs(long - 1) < 1e-6) return
   // Shorter along the line, as wide as before: (turn) · (1 + (long - 1) · along alongᵀ).
   for (let r = 0; r < 3; r++) {

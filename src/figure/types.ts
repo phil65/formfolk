@@ -63,6 +63,11 @@ export interface Drape {
   on: number
   /** A level direction it never leans towards: a tail hangs when the legs go forward, a skirt goes with them. */
   never?: Vec3
+  /**
+   * How far from the joint cloth still is once the legs lie level, to its side and to its front or back, as shares: a wide
+   * skirt lies down on a lap instead of standing off it. Without it, it stays as wide as it is.
+   */
+  lies?: readonly [across: number, out: number]
 }
 
 /** A line between two joints. The cloth turns as it is swung from where it is in the A-pose. */

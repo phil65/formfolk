@@ -19,7 +19,7 @@ export function plainMeasures({ bones, trunk }: Body) {
 }
 
 /** Places of the vertices that follow a joint more than any other, free cloth left out. */
-function follow(parts: readonly Part[], { skinning }: Skeleton, name: string): Vec3[] {
+export function follow(parts: readonly Part[], { skinning }: Skeleton, name: string): Vec3[] {
   const wanted = skinning.map(({ follows, drape }) => !drape && JOINTS[follows] === name)
   return parts.flatMap(({ positions, joints }) =>
     Array.from(positions.subarray(0, positions.length / 3), (_, v) => v)
@@ -27,9 +27,9 @@ function follow(parts: readonly Part[], { skinning }: Skeleton, name: string): V
       .map((v): Vec3 => [positions[v * 3]!, positions[v * 3 + 1]!, positions[v * 3 + 2]!]),
   )
 }
-const lowest = (places: readonly Vec3[], a: number, start = Infinity) =>
+export const lowest = (places: readonly Vec3[], a: number, start = Infinity) =>
   places.reduce((low, at) => Math.min(low, at[a]!), start)
-const highest = (places: readonly Vec3[], a: number, start = -Infinity) =>
+export const highest = (places: readonly Vec3[], a: number, start = -Infinity) =>
   places.reduce((high, at) => Math.max(high, at[a]!), start)
 const span = (places: readonly Vec3[], a: number) => (places.length ? highest(places, a) - lowest(places, a) : 0)
 

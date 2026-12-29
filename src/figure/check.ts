@@ -81,11 +81,12 @@ function skinningProblems({ joints, skinning }: Skeleton): Problem[] {
       return
     }
     if (!drape) return
-    const { on, rest, toward, never = [0, 0, 0], lines } = drape
+    const { on, rest, toward, never = [0, 0, 0], lies = [1, 1], lines } = drape
     const wrong: string[] = []
     if (!Number.isInteger(on) || on < -1 || on >= d)
       wrong.push(`it hangs on ${on}, which is -1 or a skinning joint before it`)
-    if (!finite(...rest, ...toward, ...never)) wrong.push('a number of its rest, toward or never is none')
+    if (!finite(...rest, ...toward, ...never, ...lies))
+      wrong.push('a number of its rest, toward, never or lies is none')
     if (!lines.length) wrong.push('it has no lines that push it')
     for (const { from, to, by, less } of lines) {
       if (!inJoints(from) || !inJoints(to) || !inJoints(by) || !finite(less)) {

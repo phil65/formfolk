@@ -1,6 +1,6 @@
 /** The joints of a draft, all 64 by their names: an actor turns fingers too, though a mitten has none. */
 import { add, scaled, sub, times, turned, unit } from '../figure/math.js'
-import type { DrapeLine, JointName, Quat, Skeleton, SkinJoint, Vec3 } from '../figure/types.js'
+import type { Drape, DrapeLine, JointName, Quat, Skeleton, SkinJoint, Vec3 } from '../figure/types.js'
 import { JOINTS } from '../model/names.js'
 import type { Hang } from './mesh.js'
 import { type Head, wayTo } from './surfaces.js'
@@ -15,7 +15,7 @@ const HANGS_ON: Record<string, string> = {
 }
 const SIDE = /^(left|right)_/
 
-function parentOf(name: JointName): number {
+function parentOf(name: string): number {
   const [side = ''] = SIDE.exec(name) ?? []
   const own = name.slice(side.length)
   const [, finger, n] = /^(hand_\w+_)(\d)$/.exec(own) ?? []
@@ -78,6 +78,19 @@ function placesOf(s: Lengths, head: Head, eye: Vec3): Map<string, Vec3> {
 export const across = (name: JointName): JointName =>
   name.replace(SIDE, (side) => (side === 'left_' ? 'right_' : 'left_')) as JointName
 
+/** The joint that carries another; none for the hips. */
+export const carriedBy = (name: string): JointName | undefined => JOINTS[parentOf(name)]
+
+/** What something hangs on that only says where it is. */
+export function onOfBase(base: Base | undefined): On {
+  if (base === undefined) return 'trunk'
+  if (typeof base === 'string') return base
+  if (!('between' in base)) return 'head'
+  const [from, to] = base.between
+  if (carriedBy(to) === from || base.share <= 0) return from
+  return base.share >= 1 ? to : { [from]: 1 - base.share, [to]: base.share }
+}
+
 /** What a form is measured in: a place, and how its axes are turned. */
 export interface Frame {
   at: Vec3
@@ -102,6 +115,8 @@ export class Bones {
   readonly #places: Map<string, Vec3>
 
   readonly #given: BonesDraft['places']
+  /** The joints of free cloth above the knees, those of skirts and those of tails; `z`: above 0 in front. */
+  readonly free: Record<'cloth' | 'tail', { bone: number; z: number }[]> = { cloth: [], tail: [] }
 
   constructor(
     readonly sizes: Lengths,
@@ -158,12 +173,15 @@ export class Bones {
     ]
   }
 
-  /** Free cloth on one side of the legs, above the knees or below them: it lies over the leg furthest out there. */
-  #drape(k: number, shin: boolean): number {
-    const key = `drape ${k} ${shin}`
+  /**
+   * Free cloth on one side of the legs, above the knees or below them: it lies over the leg furthest out there. A tail
+   * does so in front only: at the sides and behind it hangs from the hips when the legs go forward.
+   */
+  #drape(k: number, shin: boolean, tail: boolean): number {
+    const key = `${tail ? 'tail' : 'cloth'} ${k} ${shin}`
     const known = this.#bones.get(key)
     if (known !== undefined) return known
-    const on = shin ? this.#drape(k, false) : -1
+    const on = shin ? this.#drape(k, false, tail) : -1
     const [x, z] = AROUND[k]!
     const back = z < 0
     const j = (name: string) => JOINTS.indexOf(name as JointName)
@@ -180,12 +198,17 @@ export class Bones {
       : [...line('leg', 'knee', 'knee'), ...spans]
     const [ax, ay, az] = this.at(shin ? 'left_knee' : 'left_leg')
     const far = Math.sqrt(x * x + z * z)
-    const drape = { rest: [x * ax, ay, az] as Vec3, toward: [x / far, 0, z / far] as Vec3, lines, on }
-    return this.#add(key, { follows: j('hips'), driver: -1, fraction: 0, drape })
+    const drape: Drape = {
+      ...{ rest: [x * ax, ay, az] as Vec3, toward: [x / far, 0, z / far] as Vec3, lines, on },
+      ...(tail && z <= 0 && { never: [0, 0, 1] as Vec3 }),
+    }
+    const made = this.#add(key, { follows: j('hips'), driver: -1, fraction: 0, drape })
+    if (!shin) this.free[tail ? 'tail' : 'cloth'].push({ bone: made, z })
+    return made
   }
 
   /** What cloth around the legs follows at a place: the trunk above them, free cloth below. */
-  cloth([x, y, z]: Vec3): Hang {
+  cloth([x, y, z]: Vec3, tail = false): Hang {
     const free = smooth(this.sizes.hip + 0.02 * this.sizes.height - y, 0, 0.05 * this.sizes.height)
     const held = this.trunk(y)
     if (free === 0) return held
@@ -206,8 +229,8 @@ export class Bones {
         share === 0
           ? []
           : [
-              [this.#drape(k, false), free * share * (1 - shin)] as const,
-              ...(shin > 0 ? [[this.#drape(k, true), free * share * shin] as const] : []),
+              [this.#drape(k, false, tail), free * share * (1 - shin)] as const,
+              ...(shin > 0 ? [[this.#drape(k, true, tail), free * share * shin] as const] : []),
             ],
       ),
     ]
@@ -224,7 +247,7 @@ export class Bones {
   /** What each place of a form follows. */
   hang(on: On, frame: Frame): (at: Vec3) => Hang {
     if (on === 'trunk') return ([, y]) => this.trunk(y)
-    if (on === 'cloth') return (at) => this.cloth(at)
+    if (on === 'cloth' || on === 'tail') return (at) => this.cloth(at, on === 'tail')
     if (typeof on === 'string' || !('stops' in on)) {
       const all = this.joints(on as Joints)
       return () => all
@@ -245,6 +268,11 @@ export class Bones {
   /** Where a form is measured from. */
   frame(base: Base | undefined): Frame {
     if (base === undefined) return { at: [0, 0, 0], turn: STRAIGHT }
+    if (typeof base !== 'string' && 'between' in base) {
+      const [from, to] = base.between
+      const [a, b] = [this.at(from), this.at(to)]
+      return { at: add(a, scaled(sub(b, a), base.share)), turn: this.frame(from).turn }
+    }
     if (typeof base !== 'string') {
       const way = wayTo(base.turn, base.high)
       return { at: add(this.head.at(way), scaled(this.head.out(way), base.over ?? 0)), turn: STRAIGHT }

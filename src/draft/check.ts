@@ -1,7 +1,9 @@
 /** What is wrong with a figure as data, with the place in it and what to write instead. */
+import { ACTED_SHAPES } from '../act/shapes.js'
 import { JOINTS, SHAPES } from '../model/names.js'
 import { nearest } from '../person/find.js'
 import { nameOf, type Problem } from '../person/problem.js'
+import { asked, grouped, noNumbers } from './told.js'
 import { boolean, color, got, isRecord, MEASURE_NAMES, metres, oneOf, type Test } from '../person/shapes.js'
 import { MATERIAL_KINDS } from '../figure/pack.js'
 import { measureRange } from '../figure/check.js'
@@ -10,10 +12,11 @@ import type { JointName } from '../figure/types.js'
 import { countOf, MOST_MOVED, MOST_VERTICES } from './count.js'
 import { type Body, bodyOf } from './forms.js'
 import { across, lengthsOf } from './joints.js'
+import { placesOf } from './line.js'
 import { plainMeasures } from './measures.js'
 import { Trunk } from './surfaces.js'
 import { pointsOf } from './tools.js'
-import type { Curve, Draft, Form, FormKind } from './types.js'
+import type { BoxForm, Curve, Draft, Form, FormKind } from './types.js'
 
 type Path = Problem['path']
 type Check = (value: unknown, path: Path) => Problem[]
@@ -137,13 +140,14 @@ function object(fields: Fields, needed: readonly string[], like: string): Check 
 
 /** Names with something for each. */
 const named =
-  (names: readonly string[], one: Check, what: string): Check =>
+  (names: readonly string[], one: Check, what: string, there = names): Check =>
   (value, path) => {
     if (!isRecord(value) || !Object.keys(value).length) return [wrong(path, what, value)]
     return Object.entries(value).flatMap(([key, item]) => {
       if (names.includes(key)) return one(item, [...path, key])
       const near = nearest(key, names)
-      return [error(`${nameOf(path)}: there is no "${key}"${near ? `; did you mean "${near}"?` : ''}`, [...path, key])]
+      const instead = near ? `did you mean "${near}"?` : `there are ${asked(there)}`
+      return [error(`${nameOf(path)}: there is no "${key}"; ${instead}`, [...path, key])]
     })
   }
 
@@ -161,7 +165,7 @@ const stop: Check = (value, path) =>
     ? joints(value[1], [...path, 1])
     : [wrong(path, 'a stop [place, joint]', value)]
 const on: Check = (value, path) => {
-  if (value === 'trunk' || value === 'cloth') return []
+  if (value === 'trunk' || value === 'cloth' || value === 'tail') return []
   if (!isRecord(value) || !('stops' in value || 'axis' in value)) return joints(value, path)
   const stops = { axis: by(oneOf(['x', 'y', 'z'])), stops: list(stop, 1, 16, 'stops [place, joint]') }
   return object(
@@ -170,22 +174,31 @@ const on: Check = (value, path) => {
     '{ axis: "y", stops: [[0, "left_hand"], [0.1, "left_hand_index_1"]] }',
   )(value, path)
 }
-const base: Check = (value, path) =>
-  typeof value === 'string'
-    ? joint(value, path)
-    : object(
-        {
-          turn: number(-360, 360, 'degrees to the left of the front'),
-          high: number(-1, 1),
-          over: number(-1, 1, 'metres'),
-        },
-        ['turn', 'high'],
-        '{ turn: 180, high: 0.5 }, a place on the head, or a joint like "left_hand"',
-      )(value, path)
+const onHead = object(
+  { turn: number(-360, 360, 'degrees to the left of the front'), high: number(-1, 1), over: number(-1, 1, 'metres') },
+  ['turn', 'high'],
+  '{ turn: 180, high: 0.5 }, a place on the head, or { between: ["left_leg", "left_knee"], share: 0.5 }, or a joint like "left_hand"',
+)
+const betweenTwo = object(
+  { between: (value, path) => list(joint, 2, 2, 'joints')(value, path), share },
+  ['between', 'share'],
+  '{ between: ["left_leg", "left_knee"], share: 0.5 }',
+)
+const base: Check = (value, path) => {
+  if (typeof value === 'string') return joint(value, path)
+  return (isRecord(value) && 'between' in value ? betweenTwo : onHead)(value, path)
+}
+/** A place of a line. */
+const linePoint: Check = (value, path) =>
+  Array.isArray(value)
+    ? place(value, path)
+    : object({ at: place, base, on }, [], '[0, 1, 0], or { base: "left_hand", at: [0, -0.1, 0] }')(value, path)
 const moves = named(
   SHAPES,
   object({ by: place, size: numbers('x, y, z', 0, 10, 'factors'), turn }, [], '{ by: [0, 0.01, 0] }'),
   'face shapes with what they do, like { jaw_drop: { by: [0, -0.02, 0] } }',
+  // Those an actor moves: the others are there for a hand only.
+  ACTED_SHAPES,
 )
 
 // ── The kinds of forms ──────────────────────────────────────────────────────
@@ -194,6 +207,11 @@ const thickness = curveOf(length)
 const shared = { kind: () => [], color: tone, on, moves } satisfies Fields
 const flag = by(boolean)
 const sides = whole(3, 64)
+const STEPS: readonly NonNullable<BoxForm['steps']>[] = [1, 2, 4, 8]
+const steps: Check = (value, path) =>
+  STEPS.includes(value as never)
+    ? []
+    : [wrong(path, `${STEPS.join(', ')}, the strips of a round edge (1 a bevel)`, value)]
 const ring = object(
   { at: place, wide: length, deep: length, tip: number(-360, 360, 'degrees') },
   ['at', 'wide', 'deep'],
@@ -231,9 +249,17 @@ const KINDS: Record<FormKind, Kind> = {
     like: '{ kind: "ball", color: "#d9a07e", base: "left_hand", size: [0.08, 0.1, 0.08] }',
   },
   box: {
-    fields: { ...solid, round: length },
+    fields: { ...solid, round: length, steps, top: numbers('wide, deep', LEAST, FAR, 'metres from edge to edge') },
     needed: ['size', 'color'],
     like: '{ kind: "box", color: "#3b4a5e", base: "left_leg", at: [0, -0.2, 0], size: [0.12, 0.4, 0.12] }',
+  },
+  line: {
+    fields: {
+      ...{ ...shared, base, both: flag, sides, thick: thickness, straight: flag },
+      points: list(linePoint, 2, 100, 'points'),
+    },
+    needed: ['points', 'thick', 'color'],
+    like: '{ kind: "line", color: "#4a3b32", points: [[0, 1, 0], [0, 1.2, 0.1], { base: "head" }], thick: 0.03 }',
   },
   tube: {
     fields: {
@@ -284,6 +310,9 @@ const kindTest = oneOf(KIND_NAMES, {
   sphere: 'ball',
   cube: 'box',
   cylinder: 'tube',
+  path: 'line',
+  curve: 'line',
+  capsule: 'line',
   limb: 'tube',
   hair: 'cap',
   patch: 'flat',
@@ -302,7 +331,7 @@ const form: Check = (value, path) => {
 const eyes = object(
   {
     ...{ at: facePoint, size: faceSize, tilt: number(-1, 1), color: tone, white: tone, rim: tone, iris: tone },
-    ...{ lids: tone, lash: tone },
+    ...{ lids: tone, lash: tone, light: tone, square: flag },
   },
   ['at', 'size'],
   '{ at: [0.3, 0.05], size: [0.1, 0.16], color: "#1c1c1c" }',
@@ -311,7 +340,7 @@ const face = object(
   {
     eyes,
     brows: object(
-      { at: facePoint, size: faceSize, tilt: number(-1, 1), color: tone },
+      { at: facePoint, size: faceSize, tilt: number(-1, 1), color: tone, square: flag },
       ['at', 'size', 'color'],
       '{ at: [0.3, 0.35], size: [0.35, 0.06], color: "#4a3324" }',
     ),
@@ -321,7 +350,10 @@ const face = object(
       '{ y: -0.1, wide: 0.17, long: 0.26, deep: 0.26, color: "#c08a6c" }',
     ),
     mouth: object(
-      { y: number(-1, 1), wide: inFace, lips: number(0, 0.5), color: tone, inside: tone, teeth: tone, tongue: tone },
+      {
+        ...{ y: number(-1, 1), wide: inFace, lips: number(0, 0.5), square: flag },
+        ...{ color: tone, inside: tone, teeth: tone, tongue: tone },
+      },
       ['y', 'wide', 'lips', 'color'],
       '{ y: -0.5, wide: 0.5, lips: 0.03, color: "#7c2430" }',
     ),
@@ -376,9 +408,9 @@ const draft = object(
           deep: number(0.05, 5, 'a share of its width'),
           color: tone,
         },
-        round: numbers('top, bottom', 0, 1, 'metres'),
+        ...{ round: numbers('top, bottom', 0, 1, 'metres'), square: number(0, 0.4) },
       },
-      ['wide', 'color'],
+      ['wide'],
       '{ wide: [[0.8, 0.3], [1.3, 0.35]], color: "#d9a07e" }',
     ),
     measures: named(
@@ -501,6 +533,14 @@ function jointErrors({ bones = {}, parts }: Draft, { bones: laid }: Body): Probl
   }
   return parts.flatMap(({ forms }, p) =>
     forms.flatMap((form, f) => {
+      if (form.kind === 'line') {
+        const places = placesOf(form, laid)
+        const i = places.findIndex((at, n) => n > 0 && far(sub(at, places[n - 1]!)) < LEAST)
+        if (i < 0) return []
+        const path = ['parts', p, 'forms', f]
+        const say = `${nameOf(path)}: its points ${i - 1} and ${i} are in the same place, a line has no way between them: leave one out`
+        return [error(say, [...path, 'points', i])]
+      }
       if (form.kind !== 'tube') return []
       const i = form.joints.findIndex((name, n) => n > 0 && near(name, form.joints[n - 1]!))
       if (i < 0) return []
@@ -557,7 +597,7 @@ function formErrors(form: Form, path: Path, given: Draft): Problem[] {
   if ((form.kind === 'cloth' || (form.kind === 'flat' && form.lies === 'trunk')) && !given.trunk) {
     const instead = form.kind === 'cloth' ? 'take rings or boxes' : 'take a thin box'
     return say(
-      `${form.kind === 'cloth' ? 'cloth' : 'a flat piece'} lies on the trunk, and there is none: give the draft a trunk, or ${instead}`,
+      `${form.kind === 'cloth' ? 'cloth' : 'a flat piece'} lies on the trunk, and there is none: give the draft a trunk (without a color it is not drawn), or ${instead}`,
     )
   }
   if (form.kind === 'cloth' && form.from - form.to < 0.01) {
@@ -574,6 +614,8 @@ function formErrors(form: Form, path: Path, given: Draft): Problem[] {
     if (twice) return say(`it goes to the joint ${twice} twice`, 'joints')
     if (most(form.thick) < LEAST) return say('it is 0 thick: give its diameter in metres', 'thick')
   }
+  if (form.kind === 'line' && most(form.thick) < LEAST)
+    return say('it is 0 thick: give its diameter in metres', 'thick')
   if (form.kind === 'rings' && form.rings.every(({ wide, deep }) => Math.min(wide, deep) < LEAST)) {
     return say('no ring of it is wide and deep: give one of them a size in metres', 'rings')
   }
@@ -596,6 +638,9 @@ function formErrors(form: Form, path: Path, given: Draft): Problem[] {
  * Experimental, as the data itself.
  */
 export function checkDraft(given: unknown): Problem[] {
-  const errors = draft(given, [])
-  return errors.length ? errors : togetherErrors(given as Draft)
+  // One number that is none makes many: what it came from is told once.
+  const none = noNumbers(given)
+  const errors = draft(given, []).filter(({ message }) => !none || !/\b(NaN|Infinity)\b/.test(message))
+  if (none || errors.length) return [...(none ? [none] : []), ...grouped(errors)]
+  return grouped(togetherErrors(given as Draft))
 }
