@@ -8,6 +8,8 @@ import { clamp, lerp } from './tools.js'
 const OFF = 0.006
 /** Of what stands off beside the legs so much stays: there it hangs in folds. */
 const BESIDE = 0.3
+/** Of cloth that ends above the knees this share of that stays: its front lies nearly level. */
+const FLAT = 0.25
 /** Its outline is read in so many rows. */
 const ROWS = 8
 
@@ -24,7 +26,9 @@ const hung = (parts: readonly Part[], bones: ReadonlySet<number>): Vec3[] =>
 /**
  * Tells the joints of free cloth how near to a level leg it lies (`Drape.lies`): the cone of a skirt, as wide around a
  * leg that lies level as it was around one that stands, would be a hoop. What is behind the belly's front does not
- * count: there the lap is not to be seen. `seat`: from the joint of the hip down to what one sits on, and the cloth too.
+ * count: there the lap is not to be seen. Cloth that ends above the knees lies nearly flat: a cone that is only so much
+ * flatter still rises towards its hem, and one would look into it from the front. `seat`: from the joint of the hip down
+ * to what one sits on, and the cloth too.
  */
 export function layDown({ free, skeleton, sizes }: Bones, parts: readonly Part[], seat: number): void {
   const thigh = follow(parts, skeleton, 'left_leg')
@@ -37,28 +41,43 @@ export function layDown({ free, skeleton, sizes }: Bones, parts: readonly Part[]
     const cloth = hung(parts, new Set(joints.map(({ bone }) => bone)))
     if (!cloth.length) continue
     const deep = hipY - lowest(cloth, 1)
-    /** Of how far cloth is from the joint, what is left when it lies `leg` and a little from it at its nearest. */
-    const share = (leg: number, far: (at: Vec3) => number): number => {
+    const ends = !skeleton.skinning.some(({ drape }) => joints.some(({ bone }) => drape?.on === bone))
+    /** How far cloth is from the joint in the rows that count: its furthest place in each. */
+    const seen = (far: (at: Vec3) => number): number[] => {
       const rows = Array.from({ length: ROWS }, () => 0)
       for (const at of cloth) {
         const row = clamp(Math.floor(((hipY - at[1]) / deep) * ROWS), 0, ROWS - 1)
         rows[row] = Math.max(rows[row]!, far(at))
       }
       const belly = rows.find((one) => one > 0) ?? 0
-      const seen = rows.filter((one, i) => one > 0 && (i === ROWS - 1 || ((i + 1) / ROWS) * deep > belly))
-      return seen.length ? clamp(Math.max(...seen.map((one) => (leg + off) / one))) : 1
+      return rows.filter((one, i) => one > 0 && (i === ROWS - 1 || ((i + 1) / ROWS) * deep > belly))
     }
-    const front = share(highest(thigh, 2) - hipZ, (at) => at[2] - hipZ)
-    const back = share(seat - off, (at) => hipZ - at[2])
-    const beside = lerp(
-      share(highest(thigh, 0) - hipX, (at) => Math.abs(at[0]) - hipX),
-      1,
-      BESIDE,
+    /** What is left of that when it lies `leg` and a little from the joint at its nearest. */
+    const share = (leg: number, rows: number[]): number =>
+      rows.length ? clamp(Math.max(...rows.map((far) => (leg + off) / far))) : 1
+    /** The same for cloth that ends above the knees: much less is left of it, and it comes so far to that side. */
+    const flat = (leg: number, rows: number[]): [share: number, up: number] => {
+      const left = share(leg, rows) * (ends ? FLAT : 1)
+      return [left, ends ? Math.max(0, ...rows.map((far) => leg + off - left * far)) : 0]
+    }
+    const [front, up] = flat(
+      highest(thigh, 2) - hipZ,
+      seen((at) => at[2] - hipZ),
     )
+    const [back, down] = flat(
+      seat - off,
+      seen((at) => hipZ - at[2]),
+    )
+    const wide = share(
+      highest(thigh, 0) - hipX,
+      seen((at) => Math.abs(at[0]) - hipX),
+    )
+    const beside = lerp(wide, 1, BESIDE)
     for (const { bone, z } of joints) {
       const joint = skeleton.skinning[bone]!
       const out = z > 0 ? front : z < 0 ? back : (front + back) / 2
-      skeleton.skinning[bone] = { ...joint, drape: { ...joint.drape!, lies: [beside, out] } }
+      const by = z > 0 ? up : z < 0 ? 0 - down : (up - down) / 2
+      skeleton.skinning[bone] = { ...joint, drape: { ...joint.drape!, lies: [beside, out, by] } }
     }
   }
 }

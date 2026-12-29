@@ -69,7 +69,7 @@ const LYING = [0.6, 1.3] as const
  * How a joint of free cloth is turned under the joint it follows, as nine numbers: as the line that is furthest out
  * in the joint's direction is swung from its rest direction, and as much shorter along it as that line now is (a
  * bent leg from hip to ankle), so a hem stays where the line ends. Swings are an axis times its angle, so lines can
- * share.
+ * share. `lift`: how far the joint itself moves from its place then, when the cloth lies.
  */
 function drapeTurn(
   skeleton: Skeleton,
@@ -78,7 +78,9 @@ function drapeTurn(
   turns: Float32Array,
   follows: number,
   out: Float32Array,
+  lift: [number, number, number],
 ): void {
+  lift.fill(0)
   const w = follows * 9
   /** A way in the world, in the axes of the joint it follows: by the transpose of how that is turned. */
   const within = (a: number, b: number): Vec3 => {
@@ -144,8 +146,10 @@ function drapeTurn(
     const t = Math.min(1, Math.max(0, (-swing[0] - LYING[0]) / (LYING[1] - LYING[0])))
     const level = t * t * (3 - 2 * t)
     // Nearer to the joint in the axes of the A-pose, and as long as before.
-    const [across, near] = drape.lies.map((share) => 1 + (share - 1) * level) as [number, number]
+    const [across, near] = drape.lies.map((share) => 1 + (share - 1) * level) as [number, number, number]
+    const up = drape.lies[2] * level
     for (let r = 0; r < 9; r += 3) {
+      lift[r / 3] = up * out[r + 2]!
       out[r]! *= across
       out[r + 2]! *= near
     }
@@ -182,9 +186,10 @@ export function placed(skeleton: Skeleton, pose: Pose): Placed {
   const skin = new Float32Array(skinning.length * 9)
   const spots = new Float32Array(skinning.length * 3)
   const twist = new Float32Array(9)
+  const lift: [number, number, number] = [0, 0, 0]
   skinning.forEach(({ follows, driver, fraction, drape }, d) => {
     if (drape) {
-      drapeTurn(skeleton, drape, places, turns, follows, twist)
+      drapeTurn(skeleton, drape, places, turns, follows, twist, lift)
       multiply(turns, follows * 9, twist, 0, skin, d * 9)
       // Carried by what it hangs on: that one's place, and its turn of the way from there to here.
       const on = drape.on
@@ -193,8 +198,10 @@ export function placed(skeleton: Skeleton, pose: Pose): Placed {
       const place = on < 0 ? places.subarray(follows * 3, follows * 3 + 3) : spots.subarray(on * 3, on * 3 + 3)
       const way = sub(drape.rest, from)
       for (let r = 0; r < 3; r++) {
+        const w = follows * 9 + r * 3
         spots[d * 3 + r] =
           place[r]! + carried[r * 3]! * way[0] + carried[r * 3 + 1]! * way[1] + carried[r * 3 + 2]! * way[2]
+        if (drape.lies) spots[d * 3 + r]! += turns[w]! * lift[0] + turns[w + 1]! * lift[1] + turns[w + 2]! * lift[2]
       }
       return
     }

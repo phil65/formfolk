@@ -748,6 +748,14 @@ test('cloth lies down on the legs of who sits; the back of a tail hangs', () => 
   expect(high).toBeLessThan(0.13)
   expect(high).toBeGreaterThan(0.06)
   expect(low).toBeGreaterThan(-0.13)
+  // One that ends above the knees lies nearly flat: its hem does not stand up to be looked into.
+  const short = POSES.sit(dressed(skirt))
+  const mini = dressed({ ...skirt, from: 0.95, to: 0.7 })
+  const [rest, at] = [mini.parts.at(-1)!.positions, posed(mini, mini.parts.at(-1)!, short)]
+  const front = [...at].filter((_, i) => i % 3 === 1 && rest[i]! < 0.71 && rest[i + 1]! > 0.05)
+  const hip = jointsOf(mini, short)[JOINTS.indexOf('left_leg') * 3 + 1]!
+  expect(Math.max(...front) - hip).toBeGreaterThan(0.06)
+  expect(Math.max(...front) - hip).toBeLessThan(0.09)
   const [tail] = seated(dressed({ ...skirt, on: 'tail' }))
   expect(tail).toBeLessThan(-0.25)
   // Standing, both are the same.
