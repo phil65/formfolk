@@ -89,7 +89,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
   Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the
   arms and the loop comes out 27 cm short. The cut itself has to learn where the trunk ends.
-- **Puppets:** from the side the face is little more than a nose and the rim of an eye; a waving hand touches the
+- **Puppets:** told to sit in the middle of a deep seat, the lower legs are inside it (the thighs are short: `sit` could
+  move them forward or take the seat's depth; until then sit near the front edge); from the side the face is little more than a nose and the rim of an eye; a waving hand touches the
   hair; getting on a chair of a usual height they float up to it, no hand or foot pushes; a short
   flared skirt opens like a bell on somebody who sits, a long one has a corner over the heel behind;
   at a bow the bare neck shows between collar and head.
@@ -118,7 +119,9 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 
 ## Open questions
 
-- None at the moment. Settled on 2026-12-29:
+- **The runner's leg behind:** should it fold more at an easy pace? Codex found the high knee and the trailing leg a
+  little strong in the second motion round (2026-12-28); asked, not answered.
+- Settled on 2026-12-29:
   - **Clips or code:** motion stays with code for now; clips are for another day. What is known about them: the free
     Quaternius Universal Animation Library has 45 clips (CC0), the larger libraries cost money (CC0 as well). Clips
     would give a better run and more gestures, at the price of a retarget and more bytes, and feet stay planned by

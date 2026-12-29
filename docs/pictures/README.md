@@ -57,7 +57,7 @@ way a pose is made: `docs/internals.md`, "Acting".
 | `act-idle.png` | two seeds only standing: glances, blinks, small moves of the head | `'{name: "seed 1", seed: 1}' '{name: "seed 2", seed: 2}' --order 'look: null' --at 0,2,4,6,8,10 --view bust --label --width 230 --height 260` |
 
 What to look for: in `act-step.png` the planted foot stays where it is while the other passes; in `act-run.png` the
-arms are held too far forward; in `act-turn.png` the legs cross a little at 1.2 s.
+arms are held too far forward; in `act-turn.png` one foot opens and the other follows, twice, and no leg crosses the other.
 
 ## Clothes
 
