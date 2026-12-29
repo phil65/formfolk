@@ -1,10 +1,11 @@
-import { add, dot, inverse, length, scaled, sub, times, turned } from '../figure/math.js'
+import { add, between, dot, inverse, length, scaled, sub, times, turned } from '../figure/math.js'
 import type { Pose, Quat, Vec3 } from '../figure/types.js'
 import type { Carry, Grasp } from './grasp.js'
 import type { Carried } from './hips.js'
 import { armTo, blendArm } from './limbs.js'
 import { clamp, forward, headingOf, leftward, mix, near, pitch, slerp, smooth, span, yaw } from './math.js'
 import type { Frame, Rig, Side } from './rig.js'
+import { kept } from './swing.js'
 import type { Told } from './told.js'
 
 /** A place where a thing stands, upright, and how it is turned there in degrees. */
@@ -63,10 +64,55 @@ export function putAt(told: Told, hold: Hold): Spot {
   return { at: to, facing: comes(told, hold, down, to) + askew(told, hold) }
 }
 
-/** Where a thing is that a hand holds, by where the wrist is and how the hand stands. */
-export function thingIn(told: Told, hold: Hold, wrist: Vec3, hand: Quat): { at: Vec3; turn: Quat } {
-  const turn = times(times(hand, hold.grasp.mount), yaw(askew(told, hold)))
-  return { at: sub(add(wrist, turned(hand, hold.grasp.at)), turned(turn, hold.by)), turn }
+/** The point between the closed fingers of a pose, where a thing is held. */
+export function gripIn({ rig }: Told, { side, grasp }: Hold, pose: Pose): Vec3 {
+  const wrist = jointIn(rig, pose, rig.arms[side].hand)
+  return add(wrist.at, turned(wrist.turn, grasp.at))
+}
+
+/** Where a chest faces, from where its left is: one that is bent all the way down has its front to the floor or behind it. */
+function facingOf(chest: Quat): number {
+  const [x, , z] = turned(chest, [1, 0, 0])
+  return headingOf(-z, x)
+}
+
+/**
+ * What hangs from a hand has its y up, however a gesture turns the hand: the shortest way back from how the hand has it.
+ * That way is any way for a hand that points up, so from there on the thing is turned as the chest is.
+ */
+function upright(told: Told, hold: Hold, pose: Pose, held: Quat): Quat {
+  const up = turned(held, [0, 1, 0])
+  const turn = times(between(up, [0, 1, 0]), held)
+  if (up[1] > 0.5) return turn
+  const chest = facingOf(jointIn(told.rig, pose, told.rig.joint.spine_3).turn)
+  return slerp(yaw(chest + askew(told, hold)), turn, smooth(span(up[1], 0, 0.5)))
+}
+
+/** How far a thing swings under the hand: metres along x and z, and how far below the hand it hangs. */
+export interface Swung {
+  by: [x: number, z: number]
+  long: number
+  /** 0 to 1. */
+  share: number
+}
+
+/** The turn a swing gives a thing that hangs: about the hand, less towards the leg beside it. */
+function tilted({ rig }: Told, { side }: Hold, pose: Pose, { by: [x, z], long, share }: Swung): Quat {
+  const facing = facingOf(jointIn(rig, pose, rig.joint.spine_3).turn)
+  const [ahead, out] = [forward(facing), scaled(leftward(facing), side === 'left' ? 1 : -1)]
+  const slope: Vec3 = [x / long, 0, z / long]
+  const [a, o] = kept(dot(slope, ahead), dot(slope, out))
+  const to = add(scaled(ahead, a * share), scaled(out, o * share))
+  return between([0, 1, 0], [-to[0], 1, -to[2]])
+}
+
+/** Where a thing is that a hand holds in a pose: turned with the hand, or hanging from it. */
+export function thingIn(told: Told, hold: Hold, pose: Pose, swung?: Swung): { at: Vec3; turn: Quat } {
+  const hand = jointIn(told.rig, pose, told.rig.arms[hold.side].hand).turn
+  let turn = times(times(hand, hold.grasp.mount), yaw(askew(told, hold)))
+  if (hold.carry === 'hanging') turn = upright(told, hold, pose, turn)
+  if (swung) turn = times(tilted(told, hold, pose, swung), turn)
+  return { at: sub(gripIn(told, hold, pose), turned(turn, hold.by)), turn }
 }
 
 /** Where a joint of a pose is and how it stands in the world. */
@@ -211,9 +257,7 @@ export function carryThings(frame: Frame, told: Told, t: number, { sitting }: Ca
     const weight = carries(hold, t)
     if (weight === 0) continue
     const arm = rig.arms[hold.side]
-    // From where its left is: a chest that is bent all the way down has its front to the floor or behind it.
-    const [x, , z] = turned(frame.world(rig.joint.spine_3), [1, 0, 0])
-    const facing = headingOf(-z, x)
+    const facing = facingOf(frame.world(rig.joint.spine_3))
     const [ahead, out] = [forward(facing), scaled(leftward(facing), hold.side === 'left' ? 1 : -1)]
     const shoulder = frame.place(arm.arm)
     let to: Vec3

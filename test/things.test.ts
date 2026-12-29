@@ -345,3 +345,116 @@ test('take and put need the second as a number', () => {
   expect(() => tell(who, { take: { thing: 'bag', at: NaN } })).toThrow('needs at as a number')
   expect(who.thingAt('bag', 9)!.hand).toBe('right')
 })
+
+/** Degrees something leans: its lower end forward, and away from a body on whose left it hangs. */
+function leaning(who: Actor, t: number): { ahead: number; out: number } {
+  const [x, y, z] = turned(who.thingAt('bag', t)!.turn, [0, 1, 0])
+  const facing = (who.placeAt(t).facing * Math.PI) / 180
+  const [sin, cos] = [Math.sin(facing), Math.cos(facing)]
+  const degrees = (away: number) => (Math.atan2(-away, y) * 180) / Math.PI
+  return { ahead: degrees(x * sin + z * cos), out: degrees(x * cos - z * sin) }
+}
+const withBag = (at = 0): Actor => {
+  const who = createActor(anna)
+  who.take('bag', { at, hand: 'left', carry: 'hanging' })
+  return who
+}
+
+test('a bag swings with a walk, forward and back, little towards the leg, and hangs still again after it', () => {
+  const who = withBag()
+  const there = who.go({ at: 1, to: [0, 0, 4] })
+  expect(Math.abs(leaning(who, 0.9).ahead)).toBeLessThan(0.5)
+  const all = Array.from({ length: 200 }, (_, i) => leaning(who, 1 + (i / 200) * (there - 1)))
+  const most = (list: number[]) => Math.max(...list)
+  expect(most(all.map(({ ahead }) => ahead))).toBeGreaterThan(6)
+  expect(most(all.map(({ ahead }) => -ahead))).toBeGreaterThan(6)
+  expect(most(all.map(({ ahead }) => Math.abs(ahead)))).toBeLessThan(20)
+  expect(most(all.map(({ out }) => -out))).toBeLessThan(5)
+  // It goes on a little when they stand, and no longer than two seconds or so.
+  expect(most([0, 0.1, 0.2, 0.3, 0.4, 0.5].map((s) => Math.abs(leaning(who, there + s).ahead)))).toBeGreaterThan(1.5)
+  for (const s of [2.2, 2.5, 3, 4]) expect(Math.abs(leaning(who, there + s).ahead)).toBeLessThan(0.7)
+  // From one frame to the next it goes on without a jump.
+  for (let t = 1; t < there + 1; t += 1 / 60) {
+    expect(Math.abs(leaning(who, t + 1 / 60).ahead - leaning(who, t).ahead)).toBeLessThan(2.5)
+  }
+})
+
+test('a swing is the same to the last bit whatever was asked before, also of people who look at each other', () => {
+  const both = () => {
+    const [one, two] = [withBag(), createActor(bruno, { at: [2, 0, 3], facing: 200 })]
+    two.take('sack', { at: 0, hand: 'right', carry: 'hanging', by: [0, 0.5, 0] })
+    one.go({ at: 1, to: [0, 0, 4] })
+    two.go({ at: 1.5, to: [2, 0, 0], gait: 'run' })
+    one.look((t) => two.thingAt('sack', t)!.at, { at: 2 })
+    two.look((t) => one.thingAt('bag', t)!.at, { at: 1 })
+    return { one, two }
+  }
+  const now = ({ one, two }: ReturnType<typeof both>, t: number) => [
+    one.thingAt('bag', t),
+    two.thingAt('sack', t),
+    one.poseAt(t),
+  ]
+  const seconds = [0, 1.2, 2.01, 2.04, 3.337, 4.1, 5, 7.5]
+  const people = both()
+  const first = seconds.map((t) => now(people, t))
+  const others = both()
+  const back = seconds.toReversed().map((t) => now(others, t))
+  expect(back.toReversed()).toEqual(first)
+  // Again, and alone: a second that nobody else was asked for before.
+  seconds.forEach((t, i) => {
+    expect(now(people, t)).toEqual(first[i]!)
+    expect(now(both(), t)).toEqual(first[i]!)
+  })
+})
+
+test('an order told later counts for a swing that was asked for before, whoever it is told to', () => {
+  const lamp = createActor(bruno, { at: [3, 0, 2] })
+  const told = (asks: boolean) => {
+    const other = createActor(bruno, { at: [3, 0, 2] })
+    const who = withBag()
+    who.reach((t) => other.headAt(t), { at: 0, hand: 'left' })
+    if (asks) who.thingAt('bag', 3)
+    other.go({ at: 1, to: [-2, 0, 2] })
+    if (asks) who.thingAt('bag', 3)
+    who.go({ at: 1, to: [0, 0, 1] })
+    return who.thingAt('bag', 3)
+  }
+  expect(told(true)).toEqual(told(false))
+  // An order that is refused changes nothing.
+  const who = withBag()
+  who.go({ at: 1, to: [0, 0, 3] })
+  const before = who.thingAt('bag', 2.5)
+  expect(() => who.take('cup', { at: 2, from: lamp.headAt(0) })).toThrow('farther than')
+  expect(who.thingAt('bag', 2.5)).toEqual(before)
+})
+
+test('a swing begins when the thing is in the hand and ends where it is put', () => {
+  // Taken in the middle of a walk it hangs still at first.
+  const late = withBag(2.5)
+  late.go({ at: 1, to: [0, 0, 5] })
+  expect(leaning(late, 2.5).ahead).toBeCloseTo(0, 5)
+  expect(Math.max(...[2.8, 3, 3.2, 3.4, 3.6].map((t) => Math.abs(leaning(late, t).ahead)))).toBeGreaterThan(4)
+
+  const who = createActor(anna)
+  const by: Vec3 = [0, 0.34, 0]
+  const from: Vec3 = [0.25, 0, 0.3]
+  const has = who.take('bag', { at: 0, from, by, carry: 'hanging', thick: 0.02 })
+  expect(far(who.thingAt('bag', has)!.at, from)).toBeLessThan(0.01)
+  const there = who.go({ at: has, to: [0, 0, 3] })
+  const to: Vec3 = [0.25, 0, 3.3]
+  const down = who.put('bag', { at: there, to })
+  const last = who.thingAt('bag', down - 1e-4)!
+  expect(far(last.at, to)).toBeLessThan(0.01)
+  expect(turned(last.turn, [0, 1, 0])[1]).toBeGreaterThan(0.99999)
+})
+
+test('a bag hangs down from a hand that is raised, and does not spin there', () => {
+  const who = withBag()
+  who.gesture('wave', { at: 1, hand: 'left' })
+  who.point([0.3, 1.4, 3], { at: 5, hand: 'left' })
+  const ahead = (t: number) => turned(who.thingAt('bag', t)!.turn, [0, 0, 1])
+  for (let t = 0.9; t < 8; t += 1 / 60) {
+    expect(turned(who.thingAt('bag', t)!.turn, [0, 1, 0])[1]).toBeGreaterThan(0.9)
+    expect(far(ahead(t), ahead(t + 1 / 60))).toBeLessThan(0.15)
+  }
+})

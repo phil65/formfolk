@@ -98,8 +98,9 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   walk of more than about 2 m/s and a run of more than 6 only get quicker), and a swinging foot may cut its way short
   by 3 cm at such speeds. Arms stop when the feet do; they do not swing out.
 - **Things in a hand:** around something thicker than about 3 cm the thumb stands up along it instead of going round; open
-  fingers on their way to a mug's handle pass through the mug; a bag hangs still, it does not swing, and nothing stops an arm or a
-  thing from passing through a table.
+  fingers on their way to a mug's handle pass through the mug; nothing stops an arm or a
+  thing from passing through a table. A bag swings with the hand, as one stiff piece: its handles do not give, the hand and the arm do
+  not feel its weight, its middle is guessed from `by`, and a long stick carried `hanging` nods like a bag.
 - **Coarse body:** `chest` and `underbust` are cut 2 cm lower than on the fine body (each mesh searches its own widest
   chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
   Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the

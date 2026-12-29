@@ -2,9 +2,10 @@ import { length, sub } from '../figure/math.js'
 import type { Pose, Quat, Vec3 } from '../figure/types.js'
 import { poseOf } from './body.js'
 import { type Carry, graspOf } from './grasp.js'
-import { type Hold, jointIn, putAt, PUTTING, type Spot, TAKING, thingIn } from './holding.js'
+import { gripIn, type Hold, putAt, PUTTING, type Spot, type Swung, TAKING, thingIn } from './holding.js'
 import { forward, headingOf, yaw } from './math.js'
 import type { Side } from './rig.js'
+import { freely, hangsBy, looksAt, swungBy } from './swing.js'
 import type { Told } from './told.js'
 import type { Where } from './types.js'
 
@@ -20,7 +21,7 @@ export interface TakeOptions {
   facing?: number
   /** The point of the thing that the fingers close round, in the thing's own axes: a handle. Default its zero point. */
   by?: Vec3
-  /** `upright` before them (default), or `hanging` at the end of the arm, like a bag. */
+  /** `upright` before them (default), or `hanging` at the end of the arm, like a bag: there it swings as the hand moves. */
   carry?: Carry
   /** How thick it is where the fingers close round it, in metres; default 0.03, at most 0.09. */
   thick?: number
@@ -87,8 +88,15 @@ export function thingBy(told: Told, thing: string, t: number): ThingNow | undefi
   const standing = ({ at, facing }: Spot, since: number): ThingNow => ({ at, turn: yaw(facing), since })
   if (t >= endOf(hold)) return standing(putAt(told, hold), endOf(hold))
   if (t < hold.taken) return hold.from && standing(hold.from, -Infinity)
-  const wrist = jointIn(told.rig, poseBy(told, t), told.rig.arms[hold.side].hand)
-  return { ...thingIn(told, hold, wrist.at, wrist.turn), hand: hold.side, since: hold.taken }
+  return { ...thingIn(told, hold, poseBy(told, t), swungAt(told, hold, t)), hand: hold.side, since: hold.taken }
+}
+
+/** How a thing that hangs from a hand swings at a second; nothing for one that is carried upright. */
+function swungAt(told: Told, hold: Hold, t: number): Swung | undefined {
+  if (hold.carry !== 'hanging') return undefined
+  const long = hangsBy(hold.by)
+  const hand = looksAt(hold, making ? 'alone' : 'whole', (then) => gripIn(told, hold, poseBy(told, then)))
+  return { by: swungBy(long, hold.taken, t, hand), long, share: freely(hold, t) }
 }
 
 function checkSecond(order: 'take' | 'put', thing: string, at: number): void {
@@ -148,8 +156,7 @@ function handFor(told: Told, thing: string, start: number, asked: Side | undefin
 function checkReach(told: Told, hold: Hold, t: number, to: Vec3, order: 'take' | 'put'): void {
   const { rig, legs } = told
   const { x, z, heading } = legs.at(t)
-  const wrist = jointIn(rig, poseBy(told, t), rig.arms[hold.side].hand)
-  const missing = length(sub(thingIn(told, hold, wrist.at, wrist.turn).at, to))
+  const missing = length(sub(thingIn(told, hold, poseBy(told, t)).at, to))
   const [dx, dz] = [to[0] - x, to[2] - z]
   const far = Math.hypot(dx, dz)
   const [fx, , fz] = forward(heading)

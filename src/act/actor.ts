@@ -10,6 +10,7 @@ import { headingOf, leftward, near } from './math.js'
 import { rigOf, seatHeight, type Side } from './rig.js'
 import { speechOf } from './say.js'
 import { poseBy, putBy, takeBy, type TakeOptions, thingBy, type ThingNow, thingsOf } from './things.js'
+import { ordered } from './swing.js'
 import { keepTaken } from './taken.js'
 import { keepTold, type Told } from './told.js'
 import type { ActorOptions, Direction, Seat, Span, Where } from './types.js'
@@ -102,6 +103,25 @@ const known = (what: string, name: string, names: readonly string[]): void => {
   if (!names.includes(name)) throw new Error(`There is no ${what} "${name}". There are: ${names.join(', ')}`)
 }
 const ground2 = (p: Vec3): [number, number] => [p[0], p[2]]
+
+/** What only asks an actor; everything else it can do is an order. */
+const QUESTIONS = ['placeAt', 'headAt', 'thingAt', 'poseAt']
+
+/** After every order, also one that throws, what was kept of how things swing is worked out again. */
+function heeding(actor: Actor): Actor {
+  for (const [name, tell] of Object.entries(actor)) {
+    if (typeof tell !== 'function' || QUESTIONS.includes(name)) continue
+    const heard = (...given: unknown[]): unknown => {
+      try {
+        return tell(...given)
+      } finally {
+        ordered()
+      }
+    }
+    Object.assign(actor, { [name]: heard })
+  }
+  return actor
+}
 
 export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
   const rig = rigOf(figure)
@@ -267,5 +287,5 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
     poseAt: (t) => poseBy(told, t),
   }
   keepTold(actor, told)
-  return actor
+  return heeding(actor)
 }

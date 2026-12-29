@@ -592,6 +592,10 @@ and leave the legs to the walker.
 
 A gesture is data as well (seconds, joints, turns), so a program can yield one later.
 
+**What hangs from a hand swings without a memory.** A pendulum that is computed frame by frame needs the frame before. Here
+its angle at a second is the sum of the pushes the hand gave it in the three seconds before, each died away by its age, and
+the hand's places at those seconds come from the same pose function (`docs/internals.md`, "Things in a hand").
+
 **Conflicts are errors where the order is given**, in words: walking and sitting at once, sitting 2 m from the seat.
 
 ## 10. three.js

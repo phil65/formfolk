@@ -455,12 +455,23 @@ placeThing(cup, 'cup', [anna, bruno], seconds)
 - **How a thing sits in a hand:** model it as it stands, y up, with its zero point where it is held, or say with `by` which
   point that is. This point comes to the middle of the closed fingers. Carried `upright` (the usual way, on a bent arm
   before them) the fingers run around the thing's y axis, little finger below, thumb above. Carried `hanging` (at the end of
-  the arm) they run around its z axis, with y up along the arm: the handle of a bag lies along z. Both ways the thing's z
+  the arm) they run around its z axis, with y up along an arm that hangs: the handle of a bag lies along z. Both ways the thing's z
   points where they face and its x to their left, in either hand. A handle for a grown hand is 9 cm long or more
   and 2 to 3 cm thick; `thick` (0.03 without, 0.09 at most) says how thick it is there, and each finger closes until it lies against that.
 - **How it is turned:** a hand comes to an upright thing from where they stand, whatever `facing` it has there, and the thing
   keeps that turn against the hand from then on. So a mug has its handle towards them when they take it: the mug itself on the +z
   side of the handle, and `facing` the way they face. To a `hanging` handle the hand turns along it.
+- **How it hangs** (`swing.ts`): a `hanging` thing has its y up, not the hand's: a hand that waves or points turns, and the
+  bag still hangs down from it. From there it swings as a pendulum on the point the fingers hold. How far is worked out from
+  where the hand was in the last 3 s, at fixed seconds (30 a second), by adding up what is left of each push (damping 0.25: it
+  hangs still about two seconds after a stop). So any second may be asked for in any order, and the answer is the same to the
+  last bit. The hand's places are kept until anybody is told something new: frames near each other share them, and a frame
+  on its own needs some 90 more poses, about 10 ms in place of 0.1.
+  The pendulum is as long as the thing is from `by` down to its zero point, at least 0.15 m; with the zero point at the handle
+  it is 0.35 m, as nobody says how far down the thing goes. Fingers hold a handle, so 0.6 of the swing shows, and it goes
+  20° forward and back at most, 12° away from the body and 4° towards the leg. It hangs still when it comes into the hand,
+  also in the middle of a walk, and is still again when it is put down. `thingAt` has the swing in it; the pose does not:
+  the arm feels nothing of it, and the handle rocks in the fist. What is carried `upright` does not swing.
 - **Reaching it:** hips and back bend, and the knees for what is low, only as far as the arm needs. A thing should stand about
   0.4 m before them. Who looks at nothing in particular looks at it.
 - **No loop:** a look, a `point` or a `reach` may follow a thing (`(t) => anna.thingAt('cup', t)!.at`), also one in their own hand.
