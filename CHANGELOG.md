@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-29
+
 - People take things of the host's and put them down: `take('cup', { at, from })`, `put('cup', { at, to })`, also as orders
   for `tell`. The body bends as far as it has to, the fingers close round the thing, and it is carried `upright` or `hanging`.
   `thingAt(name, t)` says where it is at any second, `placeThing` (`formfolk/three`) puts an object there.
