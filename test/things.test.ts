@@ -4,6 +4,8 @@ import { type Actor, checkMotion, createActor, type Order, ordersGuide, tell } f
 import { graspOf } from '../src/act/grasp'
 import { buildFigure, type Figure, jointsOf, type Pose, turned, type Vec3 } from '../src/figure'
 import { rigOf } from '../src/act'
+import type { Hold } from '../src/act/holding'
+import { looksAt } from '../src/act/swing'
 import { JOINTS } from '../src/model'
 import { placeThing } from '../src/three'
 import { model } from './body'
@@ -457,4 +459,50 @@ test('a bag hangs down from a hand that is raised, and does not spin there', () 
     expect(turned(who.thingAt('bag', t)!.turn, [0, 1, 0])[1]).toBeGreaterThan(0.9)
     expect(far(ahead(t), ahead(t + 1 / 60))).toBeLessThan(0.15)
   }
+})
+
+test('an order that asks where a swinging thing is gets it as it is by then, whatever was asked before', () => {
+  const going = (asks: boolean) => {
+    const who = withBag()
+    if (asks) who.thingAt('bag', 3)
+    const there = who.go({ at: 1, to: [0, 0, 2], facing: (t) => who.thingAt('bag', t)!.at })
+    return [there, who.placeAt(6)]
+  }
+  expect(going(true)).toEqual(going(false))
+  const watching = (asks: boolean) => {
+    const [who, other] = [withBag(), createActor(bruno, { at: [0.5, 0, 1] })]
+    who.reach((t) => other.headAt(t), { at: 0, hand: 'left' })
+    if (asks) who.thingAt('bag', 4)
+    const there = other.go({ at: 1, to: [0.5, 0, 3], facing: (t) => who.thingAt('bag', t)!.at })
+    return [there, other.placeAt(8)]
+  }
+  expect(watching(true)).toEqual(watching(false))
+})
+
+test('nothing swings before the hand moves, and nobody is asked for a second to come', () => {
+  const who = createActor(anna, { idle: false })
+  who.take('bag', { at: 0, hand: 'left', carry: 'hanging' })
+  who.pose('squat', { at: 1, blend: 0 })
+  for (const t of [0.9, 0.97, 0.99, 0.9999]) expect(Math.abs(leaning(who, t).ahead)).toBeLessThan(1e-6)
+  expect(Math.abs(leaning(who, 1.05).ahead)).toBeGreaterThan(5)
+
+  let latest = 0
+  const reaching = withBag()
+  reaching.reach((t) => ((latest = Math.max(latest, t)), [0.3, 1, 0.3]), { at: 0, hand: 'left' })
+  for (const t of [1, 1.1, 2.01, 2.3, 4.7]) {
+    latest = 0
+    reaching.thingAt('bag', t)
+    expect(latest).toBe(t)
+  }
+})
+
+test('of a long film only the places near the last ones are kept', () => {
+  let made = 0
+  const at = looksAt({} as Hold, 'whole', (t) => (made++, [t, 0, 0]))
+  for (let look = 0; look < 3000; look++) for (const back of [0, 45, 91]) if (look >= back) at(look - back)
+  expect(made).toBe(3000)
+  // The first ones were dropped: they are made again, and are the same.
+  expect(at(0)).toEqual([0, 0, 0])
+  expect(at(2500)).toEqual([2500 / 30, 0, 0])
+  expect(made).toBe(3002)
 })

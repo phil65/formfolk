@@ -465,7 +465,8 @@ placeThing(cup, 'cup', [anna, bruno], seconds)
   bag still hangs down from it. From there it swings as a pendulum on the point the fingers hold. How far is worked out from
   where the hand was in the last 3 s, at fixed seconds (30 a second), by adding up what is left of each push (damping 0.25: it
   hangs still about two seconds after a stop). So any second may be asked for in any order, and the answer is the same to the
-  last bit. The hand's places are kept until anybody is told something new: frames near each other share them, and a frame
+  last bit. Nothing after the second asked for counts. The hand's places are kept, some 12 s of them, until anybody is told
+  something new (`whileTold`, `whileAsked`): frames near each other share them, and a frame
   on its own needs some 90 more poses, about 10 ms in place of 0.1.
   The pendulum is as long as the thing is from `by` down to its zero point, at least 0.15 m; with the zero point at the handle
   it is 0.35 m, as nobody says how far down the thing goes. Fingers hold a handle, so 0.6 of the swing shows, and it goes

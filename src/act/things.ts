@@ -5,7 +5,7 @@ import { type Carry, graspOf } from './grasp.js'
 import { gripIn, type Hold, putAt, PUTTING, type Spot, type Swung, TAKING, thingIn } from './holding.js'
 import { forward, headingOf, yaw } from './math.js'
 import type { Side } from './rig.js'
-import { freely, hangsBy, looksAt, swungBy } from './swing.js'
+import { freely, hangsBy, looksAt, swungBy, whileAsked } from './swing.js'
 import type { Told } from './told.js'
 import type { Where } from './types.js'
 
@@ -63,7 +63,7 @@ const alone = (told: Told): Told => ({
 export function poseBy(told: Told, t: number): Pose {
   making++
   try {
-    return poseOf(making > 1 ? alone(told) : told, t)
+    return whileAsked(() => poseOf(making > 1 ? alone(told) : told, t))
   } finally {
     making--
   }
@@ -88,15 +88,18 @@ export function thingBy(told: Told, thing: string, t: number): ThingNow | undefi
   const standing = ({ at, facing }: Spot, since: number): ThingNow => ({ at, turn: yaw(facing), since })
   if (t >= endOf(hold)) return standing(putAt(told, hold), endOf(hold))
   if (t < hold.taken) return hold.from && standing(hold.from, -Infinity)
-  return { ...thingIn(told, hold, poseBy(told, t), swungAt(told, hold, t)), hand: hold.side, since: hold.taken }
+  return whileAsked(() => {
+    const pose = poseBy(told, t)
+    return { ...thingIn(told, hold, pose, swungAt(told, hold, t, pose)), hand: hold.side, since: hold.taken }
+  })
 }
 
 /** How a thing that hangs from a hand swings at a second; nothing for one that is carried upright. */
-function swungAt(told: Told, hold: Hold, t: number): Swung | undefined {
+function swungAt(told: Told, hold: Hold, t: number, pose: Pose): Swung | undefined {
   if (hold.carry !== 'hanging') return undefined
   const long = hangsBy(hold.by)
   const hand = looksAt(hold, making ? 'alone' : 'whole', (then) => gripIn(told, hold, poseBy(told, then)))
-  return { by: swungBy(long, hold.taken, t, hand), long, share: freely(hold, t) }
+  return { by: swungBy(long, hold.taken, t, gripIn(told, hold, pose), hand), long, share: freely(hold, t) }
 }
 
 function checkSecond(order: 'take' | 'put', thing: string, at: number): void {
