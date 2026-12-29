@@ -7,14 +7,14 @@ import type { Build, Person, Shoes } from '../person/types.js'
 import { wearOf } from '../person/usual.js'
 
 /** What an average adult measures against the height, and how a woman's and a man's body lean from that. */
-const USUAL_SHARES = {
+export const USUAL_SHARES = {
   ...{ chest: 0.6, waist: 0.5, hip: 0.61, shoulders: 0.266, upperArm: 0.17, thigh: 0.35, inseam: 0.45, arm: 0.298 },
 }
 type Shown = keyof typeof USUAL_SHARES
 const SHOWN = Object.keys(USUAL_SHARES) as Shown[]
 /** The measures a puppet's body has a place for; the others are said by the check. */
 export const SHOWN_MEASURES: readonly MeasureName[] = ['height', ...SHOWN]
-const BUILDS: Record<Build, { height: number; shares: Partial<Record<Shown, number>> }> = {
+export const BUILDS: Record<Build, { height: number; shares: Partial<Record<Shown, number>> }> = {
   person: { height: 1.71, shares: {} },
   woman: { height: 1.63, shares: { waist: 0.9, hip: 1.06, shoulders: 0.94, chest: 1 } },
   man: { height: 1.78, shares: { waist: 0.98, hip: 0.93, shoulders: 1.1, chest: 1.03 } },
@@ -49,7 +49,7 @@ export function fieldOf(person: Person, dice: PersonDice): (group: string, field
 }
 
 /** Each measure against that of an average person of this height: 1 is average. */
-function sharesOf({ body = {} }: Person, height: number, dice: PersonDice): Record<Shown, number> {
+export function sharesOf({ body = {} }: Person, height: number, dice: PersonDice): Record<Shown, number> {
   const build = BUILDS[body.build ?? USUAL.build].shares
   const said = (name: Shown) => (body[name] === undefined ? undefined : body[name] / (USUAL_SHARES[name] * height))
   const lean = (name: Shown) => (build[name] ?? 1) * (1 + 0.06 * dice.body.normal(name))

@@ -21,9 +21,17 @@ function entry({ file, text }: ExampleFile): string {
   return `  {\n${lines.join('\n')}\n    text: ${literal(text)},\n  },`
 }
 
+const sorted = (files: ExampleFile[]) => files.toSorted((a, b) => a.file.localeCompare(b.file))
+/** A person on each line. */
+const peopleOf = (files: ExampleFile[]): string =>
+  `[\n${sorted(files)
+    .map(({ text }) => JSON.stringify(Bun.YAML.parse(text)))
+    .join(',\n')}\n]`
+
 export const examplesFile = (
   files: ExampleFile[],
 ): string => `/** Written by \`bun scripts/format.ts\` from examples/*.person.yaml. */
+import type { Person } from './types.js'
 
 export interface Example {
   /** \`anna\`. */
@@ -38,14 +46,41 @@ export interface Example {
 
 /** People that show the format at work, each valid. */
 export const EXAMPLES: readonly Example[] = [
-${files
-  .toSorted((a, b) => a.file.localeCompare(b.file))
-  .map(entry)
-  .join('\n')}
+${sorted(files).map(entry).join('\n')}
 ]
+
+/** The same people as data, in this order. */
+export const EXAMPLE_PEOPLE: readonly Person[] = JSON.parse(${literal(peopleOf(files))})
 `
 
 export async function exampleFiles(root: string): Promise<ExampleFile[]> {
   const names = [...new Bun.Glob('*.person.yaml').scanSync(`${root}/examples`)]
   return Promise.all(names.map(async (file) => ({ file, text: await Bun.file(`${root}/examples/${file}`).text() })))
+}
+
+// ── The guide for writers of figure programs ────────────────────────────────
+
+/** From this line on `src/program/types.ts` is shown. */
+const SHOWN_FROM = '// The guide for writers shows this file from here on.\n'
+
+/** What `src/program/shown.ts` must be: the types and the small program that the guide shows, as they are in their files. */
+export async function shownFile(root: string): Promise<string> {
+  const read = (file: string) => Bun.file(`${root}/${file}`).text()
+  const [draft, program, person, example] = await Promise.all([
+    read('src/draft/types.ts'),
+    read('src/program/types.ts'),
+    read('src/person/types.ts'),
+    read('examples/figures/pegs.figure.ts'),
+  ])
+  const after = (text: string, mark: string) => text.slice(text.indexOf(mark) + mark.length).trim()
+  const worn = person.slice(person.indexOf('export interface Hair {'), person.indexOf('export type Build =')).trim()
+  // Without the head of the file and its imports.
+  const own = draft.slice(draft.indexOf('export interface Draft {')).trim()
+  const constant = (name: string, about: string, text: string) =>
+    `/** ${about} */\nexport const ${name} = ${literal(text)}\n`
+  return `/** Written by \`bun scripts/format.ts\` from the files themselves: what \`figureGuide\` shows of them. */
+
+${constant('DRAFT_TYPES', '`src/draft/types.ts`.', own)}
+${constant('PROGRAM_TYPES', '`src/program/types.ts`, and what it takes from `src/person/types.ts`.', `${after(program, SHOWN_FROM)}\n\n${worn}`)}
+${constant('SMALL_PROGRAM', '`examples/figures/pegs.figure.ts`.', example.trim())}`
 }

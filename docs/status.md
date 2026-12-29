@@ -42,8 +42,10 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   draw like the others, `checkPerson` names the fields that do not show, `scripts/shot.ts --look puppet` draws anybody so,
   and the test page has the choice. What it taught: design §2b. Sheets: `puppet-*.png`.
 - **Looks as data** (`src/draft/`, an experiment): `buildDraft` makes a figure of forms, `checkDraft` checks them, and the
-  puppet is a function that yields such data. Next: such a function as a program that an agent writes, run in a sandbox, tried
-  with block people and stick figures (design §2b, "A look as data").
+  puppet is a function that yields such data (design §2b, "A look as data").
+- **People drawn by a program** (`src/program/`, an experiment): `look: blocks.figure.ts` names a file that a host runs in its
+  sandbox; `runProgram` makes the figure, `tryProgram` tries a program on sixteen people, `figureGuide()` (`docs/figures.md`)
+  tells an agent how to write one.
 - **Build time:** about 0.2 s for a dressed person on a free machine (clothes are most of it), 40 to 100 ms bare.
 - **Reviewed twice** by models of other vendors: the whole source (ten findings, all fixed with tests) and the round
   with cloth joints, pack and builds (seven: two fixed, the rest under "What is weak" or not reachable). The chat

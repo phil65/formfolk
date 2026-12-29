@@ -18,6 +18,8 @@ clothes. The same text always grows the same person, so write only what matters 
   is met, other measures only make it stouter, slimmer or longer in the leg; \`neck\`, \`underbust\`, \`jaw.chin\`,
   \`cheeks.width\` and \`plain\` do not show. A child is a puppet with a small height, from 1 m up: a natural
   person is an adult.
+- **\`look: blocks.figure.ts\`** has that program draw them, or with options
+  \`{ from: blocks.figure.ts, values: { edge: 0.3 } }\`.
 - \`left\` and \`right\` are the person's own.
 - Who somebody is stands here; what they do and feel is said in the film.
 

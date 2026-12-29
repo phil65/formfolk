@@ -3,7 +3,7 @@
  * A `Test` says in words what a value must be; `mistake` knows the ways people and models get it wrong.
  */
 import { nearest } from './find.js'
-import type { Build, GarmentKind, HairStyle, Look, MeasureName, Walk } from './types.js'
+import type { Build, GarmentKind, HairStyle, LookName, MeasureName, Walk } from './types.js'
 
 export type JsonSchema = Record<string, unknown>
 
@@ -248,7 +248,7 @@ export const boolean = test(
 )
 
 export const BUILDS: readonly Build[] = ['person', 'woman', 'man']
-export const LOOKS: readonly Look[] = ['natural', 'puppet']
+export const LOOKS: readonly LookName[] = ['natural', 'puppet']
 export const WALKS: readonly Walk[] = ['calm', 'lively', 'tired', 'proud']
 export const HAIR_STYLES: readonly HairStyle[] = [
   ...(['bald', 'buzz', 'crop', 'side', 'bob'] as const),
@@ -285,6 +285,60 @@ export const USUAL = {
   /** What somebody wears who says nothing about it. */
   wear: [{ kind: 'shirt' }, { kind: 'trousers' }, { kind: 'shoes' }],
 } as const
+
+// ── A look that is a program ────────────────────────────────────────────────
+
+/** A path from the text to its program: relative, only downwards, and written the same on every computer. */
+const DOWNWARDS = String.raw`^(?!/)(?!(?:.*/)?\.\./)[^\\:*?"<>|]*[^/\\:*?"<>|]\.figure\.ts$`
+const FIGURE_FILE = new RegExp(DOWNWARDS)
+const LONGEST_FILE = 200
+const LIKE_LOOK = '{ from: blocks.figure.ts, values: { edge: 0.3 } }'
+
+/** The path of a figure program, or what is wrong with it. */
+export function fileMistake(name: string, v: unknown): string | undefined {
+  if (typeof v !== 'string') return `${name} must be the file of a program like blocks.figure.ts, got ${got(v)}`
+  if (v.length <= LONGEST_FILE && FIGURE_FILE.test(v)) return undefined
+  if (!v.endsWith('.figure.ts')) {
+    const bare = v.replace(/(\.figure)?(\.[cm]?[jt]sx?)?$/, '')
+    return `${name}: a program that draws people is a file that ends in .figure.ts: write ${bare || 'blocks'}.figure.ts`
+  }
+  const file = v.split(/[/\\]/).at(-1)
+  return `${name} must be a path that goes down from where the text is, without a / before it, .. or \\: put the program there and write ${file === '.figure.ts' ? 'blocks.figure.ts' : file}, got ${got(v)}`
+}
+const looksLikeFile = (v: unknown): v is string => typeof v === 'string' && /[/\\]|\.[a-z]+$/i.test(v)
+const lookWords = oneOf(LOOKS, {
+  ...{ real: 'natural', realistic: 'natural', human: 'natural', doll: 'puppet', toy: 'puppet' },
+})
+const fileSchema = { type: 'string', pattern: DOWNWARDS, maxLength: LONGEST_FILE }
+/** Its fields, when it has some, are looked at by the check. */
+const look = test(
+  `${LOOKS.join(', ')}, a file`,
+  {
+    anyOf: [
+      { enum: [...LOOKS] },
+      fileSchema,
+      {
+        type: 'object',
+        properties: {
+          from: { ...fileSchema, description: 'The program.' },
+          values: {
+            type: 'object',
+            additionalProperties: { type: ['string', 'number', 'boolean'] },
+            description: 'Options of the program by their names.',
+          },
+        },
+        required: ['from'],
+        additionalProperties: false,
+      },
+    ],
+  },
+  (v) =>
+    isRecord(v) || (typeof v === 'string' && !lookWords(v)) || (looksLikeFile(v) && !fileMistake('look', v))
+      ? undefined
+      : `${LOOKS.map((one) => `"${one}"`).join(', ')} or a program like blocks.figure.ts`,
+  (name, v) => (looksLikeFile(v) ? fileMistake(name, v) : lookWords.mistake?.(name, v)),
+)
+export const LOOK_FIELDS = { needed: 'from', other: 'values', like: LIKE_LOOK } as const
 
 // ── The table ───────────────────────────────────────────────────────────────
 
@@ -504,7 +558,7 @@ export const PERSON: Shape = {
     usual: 'the most likely person',
   },
   look: {
-    must: oneOf(LOOKS, { real: 'natural', realistic: 'natural', human: 'natural', doll: 'puppet', toy: 'puppet' }),
+    must: look,
     text: '`natural`: a body grown from its measures. `puppet`: a simple round figure, large head, small body.',
     usual: USUAL.look,
   },

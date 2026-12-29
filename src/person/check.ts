@@ -4,6 +4,7 @@ import { nearest } from './find.js'
 import { nameOf, type Problem, type WarningKind } from './problem.js'
 import {
   type Field,
+  fileMistake,
   GARMENT_KINDS,
   got,
   type Group,
@@ -13,6 +14,7 @@ import {
   KIND_WORDS,
   known,
   LATER,
+  LOOK_FIELDS,
   LOOKS,
   MEASURE_NAMES,
   MEASURES,
@@ -26,13 +28,14 @@ import {
   WEAR,
   WEAR_INSTEAD,
 } from './shapes.js'
+import { programOf } from './look.js'
 import type { Garment, GarmentKind, Person } from './types.js'
 
 export interface CheckOptions {
   /**
    * What only the body model can say: measures that no body has together, a face far from the people it knows. Asked
    * for a text without errors; its answer replaces the plain ranges of the measures. Not asked for a puppet
-   * (`look: puppet`), which does not grow from that body: a host may hand it in for everybody.
+   * (`look: puppet`) or for who is drawn by a program: they do not grow from that body. A host may hand it in for everybody.
    */
   judge?: (person: Person) => Problem[]
 }
@@ -235,10 +238,66 @@ function wearErrors(wear: unknown): Problem[] {
   return items.length ? items : orderErrors(wear as Garment[])
 }
 
+// ── A look with fields of its own ───────────────────────────────────────────
+
+const MOST_VALUES = 40
+/** The file is this person's; whether the program has such options is for who runs it to say. */
+function lookErrors(look: unknown): Problem[] {
+  if (!isRecord(look)) return []
+  const { needed, other, like } = LOOK_FIELDS
+  const unknown = Object.keys(look)
+    .filter((key) => key !== needed && key !== other)
+    .map((key) => {
+      const near = nearest(key, [needed, other])
+      const instead = near
+        ? `did you mean "${near}"?`
+        : `what the program is told goes into values: write look: { from: …, values: { ${key}: ${inFile(look[key])} } }`
+      return error(`look: no field is called "${key}"; ${instead}`, ['look', key], key)
+    })
+  if (look.from === undefined)
+    return [...unknown, error(`look needs from, the file of a program: write look: ${like}`, ['look'], 'from')]
+  const file = fileMistake('look.from', look.from)
+  const from = file
+    ? [
+        error(
+          LOOKS.includes(look.from as never) ? `write look: ${look.from}, without from: that is for a file` : file,
+          ['look', 'from'],
+          'from',
+        ),
+      ]
+    : []
+  const { values } = look
+  if (values === undefined) return [...unknown, ...from]
+  if (!isRecord(values) || Object.keys(values).length > MOST_VALUES)
+    return [
+      ...unknown,
+      ...from,
+      error(
+        `look.values must be up to ${MOST_VALUES} options of the program by their names like { edge: 0.3 }, got ${got(values)}`,
+        ['look', 'values'],
+        'values',
+      ),
+    ]
+  const plainValue = (v: unknown) => typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)
+  const wrong = Object.entries(values)
+    .filter(([, value]) => !plainValue(value))
+    .map(([key, value]) =>
+      error(
+        value === null
+          ? `look.values.${key} is empty: in YAML a # starts a comment, write a color in quotes`
+          : `look.values.${key} must be a text, a number, true or false, got ${got(value)}`,
+        ['look', 'values', key],
+        key,
+      ),
+    )
+  return [...unknown, ...from, ...wrong]
+}
+
 // ── The whole text ──────────────────────────────────────────────────────────
 
 function errorsOf(value: unknown): Problem[] {
-  if (isRecord(value)) return [...fieldErrors(value, PERSON, [], INSTEAD), ...wearErrors(value.wear)]
+  if (isRecord(value))
+    return [...fieldErrors(value, PERSON, [], INSTEAD), ...lookErrors(value.look), ...wearErrors(value.wear)]
   if (typeof value === 'string')
     return [error('this is text, not a person yet: read the YAML first and hand in what it holds', [])]
   if (value === null || value === undefined)
@@ -353,6 +412,8 @@ function hairWarnings({ hair }: Person): Problem[] {
 function warningsOf(person: Person, judge: CheckOptions['judge']): Problem[] {
   // What is far from real people is fine for a puppet; what it has no place for is not.
   if (person.look === 'puppet') return [...puppetNotes(person), ...wearWarnings(person), ...hairWarnings(person)]
+  // What a program makes of a measure is its own matter.
+  if (programOf(person)) return [...wearWarnings(person), ...hairWarnings(person)]
   const model = judge?.(person) ?? []
   const errors = model.filter(({ severity }) => severity === 'error')
   if (errors.length) return errors
@@ -362,7 +423,8 @@ function warningsOf(person: Person, judge: CheckOptions['judge']): Problem[] {
 /**
  * What is wrong with a person: its errors, or the warnings of one without any. Takes what a YAML or JSON reader made of
  * the file. `path` leads to the place in the file. With `look: puppet` the warnings are those for a puppet: the fields
- * that do not show on one, and nothing about how likely its measures are.
+ * that do not show on one, and nothing about how likely its measures are. With a look that is a program there are only
+ * those about clothes and hair; whether the program is there and has such options is for who runs it to say.
  */
 export function checkPerson(given: unknown, options: CheckOptions = {}): Problem[] {
   const errors = errorsOf(given)

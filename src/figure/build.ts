@@ -2,6 +2,7 @@ import { brows, hair, lashes } from '../hair/index.js'
 import { GROUPS, type GroupName, JOINTS } from '../model/names.js'
 import { dataOf, type Model, type ModelData, type ModelPart } from '../model/read.js'
 import { type BodySolution, type FaceSolution, solvePerson } from '../model/solve.js'
+import { programOf } from '../person/look.js'
 import { USUAL } from '../person/shapes.js'
 import type { Person, Style } from '../person/types.js'
 import { buildPuppet } from '../puppet/build.js'
@@ -342,16 +343,24 @@ function uncovered(skin: Part, hidden: Uint8Array): Part {
 }
 
 /**
- * Whether somebody grows from the body file: with `look: puppet` it need not be loaded. What is no person yet (an empty
+ * Whether somebody grows from the body file: with `look: puppet` or a program for a look it need not be loaded. What is no person yet (an empty
  * file gives `null`) counts as one who does: `readPerson` then says what is wrong with it.
  */
-export const needsModel = (person: Person | null | undefined): boolean => (person?.look ?? USUAL.look) !== 'puppet'
+export const needsModel = (person: Person | null | undefined): boolean =>
+  (person?.look ?? USUAL.look) !== 'puppet' && !programOf(person)
 
 /**
  * A person as a figure, by their `look`: the same text and model always give the same one. A puppet needs no model, and
  * one that is handed in changes nothing; for everybody else it throws without one. `needsModel(person)` tells before.
  */
 export function buildFigure(person: Person, model?: Model): Figure {
+  const program = programOf(person)
+  if (program)
+    throw new Error(
+      `${person.name ?? 'This person'} is drawn by a program, ${program.from}, which formfolk does not run: read that ` +
+        `file and run it in a sandbox of your own, then await runProgram(program, person) makes the figure (docs/figures.md). ` +
+        `programOf(person) tells before; look: puppet needs no program.`,
+    )
   if (!needsModel(person)) return buildPuppet(person)
   if (!model)
     throw new Error(

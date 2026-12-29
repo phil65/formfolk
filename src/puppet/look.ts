@@ -28,7 +28,7 @@ const LEG = ['left_leg', 'left_knee', 'left_foot'] as const
 // ── The face ────────────────────────────────────────────────────────────────
 
 /** Lips, dark enough to be read from across a stage: about as light as the skin they get darker. */
-function lipsOf(person: Person, skin: Color): Color {
+export function lipsOf(person: Person, skin: Color): Color {
   const said = person.face?.mouth?.color ?? blend(skin, '#7c2430', 0.85)
   const [light, own] = [said, skin].map((color) => {
     const [r, g, b] = rgb(color)

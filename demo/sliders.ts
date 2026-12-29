@@ -1,7 +1,13 @@
 import { MEASURES, PERSON_SCHEMA } from '../src/index.js'
 import { fieldOf, type Path } from './text.js'
 
-type Schema = { [key: string]: unknown; properties?: Record<string, Schema>; enum?: string[]; description?: string }
+type Schema = {
+  [key: string]: unknown
+  properties?: Record<string, Schema>
+  enum?: string[]
+  anyOf?: Schema[]
+  description?: string
+}
 
 interface Control {
   path: Path
@@ -62,10 +68,12 @@ function field(label: string, path: Path, schema: Schema, options: Options): Con
     reset.hidden = written === undefined
   }
 
-  if (schema.enum) {
+  // A look is one of some words or a file: the words are what one can choose here.
+  const words = schema.enum ?? schema.anyOf?.find((one) => one.enum)?.enum
+  if (words) {
     const select = el<HTMLSelectElement>('select')
     select.append(el('option', { value: '', textContent: `(${usual(schema) ?? 'left out'})` }))
-    for (const value of schema.enum) select.append(el('option', { value, textContent: value }))
+    for (const value of words) select.append(el('option', { value, textContent: value }))
     select.addEventListener('change', () => options.set(path, select.value || undefined))
     row.append(name, head, select)
     options.fields.append(row)

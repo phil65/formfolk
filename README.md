@@ -81,6 +81,9 @@ wrong with a figure that was built another way.
 - **Hair and looks:** nine hair styles, brows, lashes, skin, lips, eyes.
 - **Puppets** (experimental): `look: puppet` in a person's text makes a simple round figure with a large head
   ([picture](docs/pictures/puppet-people.png)). The same calls build, pack, draw and move it, without the body file.
+- **Your own kind of people** (experimental): `look: blocks.figure.ts` names a small program that draws them from the same
+  text, and they act like all others. Your app runs the program in its sandbox and hands formfolk what it makes;
+  [docs/figures.md](docs/figures.md) tells an agent how to write one.
 - **Acting:** walk in four gaits, step back and aside, turn, sit, look, feel, gestures, point, reach, speak; idle life by
   manner. `ordersGuide()` lists the orders for an agent, with their fields.
 
@@ -89,6 +92,7 @@ What is weak and what comes next: [docs/status.md](docs/status.md).
 ## More
 
 - [docs/format.md](docs/format.md): a person, field by field
+- [docs/figures.md](docs/figures.md): people drawn by a program of your own
 - [docs/design.md](docs/design.md): why it is built this way, and what was measured
 - [docs/internals.md](docs/internals.md): how the code works, for whoever adds clothes, hair or acting
 - [docs/pictures/](docs/pictures/README.md): sheets of people, clothes, hair and motion

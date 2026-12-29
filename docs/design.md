@@ -228,7 +228,7 @@ body model's judge. What is missing: a kind of warning for a field that does not
 
 **In the text:** not in `style`, whose numbers are dials of the GNM body, but one word at the top, `look: puppet`; left out
 it is `natural`. `buildFigure` goes by it, and `Figure.model` carries the builder's id, `puppet-1`. Still a plan: a block
-of the look's own fields under its name, and looks that a host brings (`growers: { puppet }`).
+of the look's own fields under its name. Looks that a host brings are programs: `look: blocks.figure.ts` (below).
 
 **Size.** Anna as a puppet has about 8,900 vertices and 14,400 triangles in 350 kB packed; from the fine
 body 35,000, 53,400 and 1.86 MB (0.93 MB), from the coarse one 17,400, 26,800 and 0.98 MB (0.50 MB).
@@ -258,11 +258,14 @@ or rings on it; for four of them (`crop`, `side`, `bob`, `long`) the hairline is
 lines gives. Against `puppet-0` no visible place moved more than 2.8 mm (a collar's edge), hair caps, skirts, shoes and faces
 less than 0.3 mm; joints and measures are the same.
 
-**What a program in a sandbox needs from here** (not built):
+**A program in a sandbox** is built since (`src/program/`; `internals.md`, "People drawn by a program"). Two agents wrote a kind of
+people each as one file, blocks and stick figures, and what they stumbled over shaped it:
 
-- The host hands in the person as plain data and `dice`, takes the draft back as JSON and gives it to `checkDraft`. A look needs
-  nothing else of formfolk but `src/draft/tools.ts` and, for what a person does not say, `USUAL`, `wearOf`, `hairOf`.
-- `look` in a person's text would have to name a look that a host brings, and `buildFigure` to be handed the looks there are.
+- The text names the file, `look: blocks.figure.ts`. The host finds and runs it: formfolk has no sandbox and wants none.
+- The person is handed over with every field filled in. A program that reads `person.face` as a few numbers, or has to know
+  what is usual, was the most common mistake. `given` says what the text said itself.
+- Forms that were missing: a line through free points, boxes that taper and cost less, angular faces, cloth that lies on a lap.
+- A program needs its few sums (`lerp`, `clamp`) in its own file: a sandbox loads nothing.
 - What does not show: the puppet's list is written by hand (`notes.ts`). A look could say which fields it read; a proxy
   around the person would know without being asked.
 - Limits: the check has them for lists, sizes and all vertices together, so building takes well under a second. The program that

@@ -1,10 +1,16 @@
 #!/usr/bin/env bun
-/** Writes src/person/examples.ts from examples/*.person.yaml, then docs/format.md: the format as a text for agents. */
+/**
+ * Writes what the guides show, then the guides: src/person/examples.ts from examples/*.person.yaml and docs/format.md,
+ * src/program/shown.ts from the types and a small program, and docs/figures.md.
+ */
 import { resolve } from 'node:path'
-import { exampleFiles, examplesFile } from '../test/format'
+import { exampleFiles, examplesFile, shownFile } from '../test/format'
 
 const root = resolve(import.meta.dir, '..')
 await Bun.write(`${root}/src/person/examples.ts`, examplesFile(await exampleFiles(root)))
-// Only now: the guide shows the examples that were just written.
+await Bun.write(`${root}/src/program/shown.ts`, await shownFile(root))
+// Only now: the guides show what was just written.
 const { personGuide } = await import('../src/person/guide')
 await Bun.write(`${root}/docs/format.md`, personGuide())
+const { figureGuide } = await import('../src/program/guide')
+await Bun.write(`${root}/docs/figures.md`, figureGuide())

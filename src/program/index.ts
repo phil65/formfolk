@@ -1,0 +1,7 @@
+export { figureGuide, type GuidePart, GUIDE_PARTS } from './guide.js'
+export { figureDice, heardOf, type Roll, rollOf } from './hear.js'
+export { TEST_PEOPLE, type TestPerson } from './people.js'
+export { rehearse } from './rehearse.js'
+export { type Drawn, type FigureProgram, type ProgramProblem, runProgram, usualValues } from './run.js'
+export { type Trial, type TrialOptions, type TrialRun, tryProgram } from './trial.js'
+export type * from './types.js'

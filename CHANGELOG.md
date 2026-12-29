@@ -13,6 +13,14 @@
   joints, angular faces (`square`), a light in a dot of an eye (`light`), an angular trunk, and one that is not drawn.
 - A skirt or a coat of a draft lies on the lap of who sits instead of standing around their legs like a hoop, and its back
   hangs over the seat: also a puppet's. `on: 'tail'` hangs only the front on the legs. A `Drape` may have `lies` for it.
+- Experimental: people drawn by a program. `look: blocks.figure.ts` (or `{ from: blocks.figure.ts, values: { edge: 0.3 } }`)
+  in a person's text names a file that draws people its own way; formfolk does not run it, a host does.
+  `programOf(person)` says which file it is and what it is told, and `runProgram(program, person)` makes the figure, or says
+  what is wrong: it hands the host's `make` the person with every field filled in (`heardOf`) and their chance
+  (`rollOf`), then checks and builds the draft. `buildFigure` throws for such a person and names that way.
+- For writers of such programs: `tryProgram(program, { options })` draws sixteen people (`TEST_PEOPLE`) at the usual options and
+  with each option at its ends, lets each act (`rehearse`) and says what is wrong; `figureGuide()` is all an agent needs
+  to write one, also as `docs/figures.md`; types for the file itself: `HeardPerson`, `FigureDice`, `OptionsOf`, `Draft`.
 - `checkDraft` says a mistake once: all numbers that are none (`NaN`) are one problem, the same mistake in many forms is
   one line with a count, and an unknown name in `moves` gets the list of those there are.
 - `checkFigure(figure)` checks a built figure as data, for whoever builds figures another way than `buildFigure`: the 64

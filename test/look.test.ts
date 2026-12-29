@@ -34,7 +34,9 @@ test('a look is natural or puppet, and another word is told so', () => {
   expect(said({ look: 'puppets' })).toEqual([
     'error: look: there is no "puppets"; did you mean "puppet"? There are "natural", "puppet"',
   ])
-  expect(said({ look: 'robot' })).toEqual(['error: look must be one of "natural", "puppet", got "robot"'])
+  expect(said({ look: 'robot' })).toEqual([
+    'error: look must be "natural", "puppet" or a program like blocks.figure.ts, got "robot"',
+  ])
   expect(said({ style: 'puppet' })[0]).toMatch(/^error: style has fields of its own .* write look: puppet$/)
 })
 

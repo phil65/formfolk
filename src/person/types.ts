@@ -1,8 +1,14 @@
 /** `#rrggbb`. */
 export type Color = string
 export type Walk = 'calm' | 'lively' | 'tired' | 'proud'
+/** The kinds of figures formfolk builds by itself. */
+export type LookName = 'natural' | 'puppet'
+/** A program that draws people another way: a file that whoever shows the person runs (`docs/figures.md`). */
+export type FigureFile = `${string}.figure.ts`
+/** What such a program is told besides the person: its own options, each by its name. */
+export type LookValues = Record<string, string | number | boolean>
 /** What kind of figure a person becomes. */
-export type Look = 'natural' | 'puppet'
+export type Look = LookName | FigureFile | { from: FigureFile; values?: LookValues }
 
 /** A person as text. Everything is optional: `{}` is the average person in plain clothes. */
 export interface Person {
@@ -16,7 +22,8 @@ export interface Person {
   seed?: number
   /**
    * `natural`, the default: a body grown from its measures. `puppet` (experimental): a simple round figure with a large
-   * head and a small body, which needs no body file.
+   * head and a small body, which needs no body file. `blocks.figure.ts` (experimental): drawn by that program, which a
+   * host runs; `{ from: blocks.figure.ts, values: { edge: 0.3 } }` sets options of it.
    */
   look?: Look
   body?: Body

@@ -21,12 +21,15 @@ uv run scripts/data.py        # data/body.bin again from Google's GNM files (see
 
 - `src/person/`: the format (`types.ts`), its fields and what may be in them (`shapes.ts`: one table for the check, the
   JSON Schema and `docs/format.md`), what is wrong with a text (`check.ts`), what applies where it says nothing (`USUAL`,
-  `usual.ts`), named dice. `bun scripts/format.ts` writes `examples.ts` and `docs/format.md` again; a test fails when they are stale.
+  `usual.ts`), named dice. `bun scripts/format.ts` writes `examples.ts` and `docs/format.md` again (and `src/program/shown.ts` and `docs/figures.md`);
+  tests fail when they are stale.
 - `src/model/`: `data/body.bin` read (`readModel`), bodies solved from measures, faces from fields, what the model says
   about a person (`judge`).
 - `src/figure/`: a person grown to a `Figure` (skin, eyes, teeth, hair, clothes), and packed.
 - `src/draft/`: a figure as plain data (forms, no vertices), its check and the builder that makes a `Figure` of it. `tools.ts`
-  is for who writes a look: pure functions only.
+  is for who writes a look in here: pure functions only.
+- `src/program/`: people drawn by a program that a host runs (`look: blocks.figure.ts`): what it hears of a person, the route to a
+  figure, trying it out, the guide for its writer. `examples/figures/` has such programs; they load nothing but types.
 - `src/puppet/`: puppets as such data, simple round people without a body file (an experiment, design §2b). `look: puppet`
   in a text leads there from `buildFigure`; `notes.ts` is what `checkPerson` says about such a person.
 - `src/act/`: orders (`go`, `look`, `feel`, …) to a `Pose` at a second. Entry `formfolk/act`.
@@ -44,7 +47,7 @@ uv run scripts/data.py        # data/body.bin again from Google's GNM files (see
 - Bun does everything: install, tests, lint, format, type check, the package build, the test page and scripts. No Node-only
   scripts, no `tsc`. The one exception is `scripts/data.py` (Python through uv), which reads GNM's numpy files.
 
-- `src/person`, `src/model`, `src/figure` and `src/act` never import three.js and touch no page; the library reads no files
+- `src/person`, `src/model`, `src/figure`, `src/draft`, `src/program` and `src/act` never import three.js and touch no page; the library reads no files
   (the host hands in bytes). No runtime dependencies, three.js is an optional peer. No `==` pins.
 - Metres, seconds, degrees in the API, y up, `facing: 0` looks along +z, positive turns to +x. Quaternions `[x, y, z, w]`.
   `left` and `right` are the person's own.

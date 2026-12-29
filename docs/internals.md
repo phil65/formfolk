@@ -565,6 +565,43 @@ there are.
 
 A test changes one field at a time to values that are nothing, tiny, huge or of another kind, and builds what passes.
 
+### People drawn by a program
+
+A look can be a file that is no part of formfolk: `look: blocks.figure.ts` in a person's text, a program whose function gives a
+draft (`src/program/`, experimental). `docs/figures.md` (`figureGuide()`) is for whoever writes one. **formfolk runs no code**:
+a host finds the file, runs it in a sandbox of its own and hands in the result as a `FigureProgram`, a name and a `make`:
+
+```ts
+import { type FigureProgram, programOf, runProgram, usualValues } from 'formfolk'
+
+const look = programOf(person) // { from: 'blocks.figure.ts', name: 'blocks', values: { edge: 0.3 } }, or nothing
+if (look) {
+  const file = sandbox(await read(look.from)) // the host's own: no import, no clock, no files, a time limit
+  const { options } = await file.constants(['options'])
+  const program: FigureProgram = {
+    name: look.name,
+    make: (heard, roll, values) => file.make(heard, roll, { ...usualValues(options), ...values }),
+  }
+  const { figure, problems } = await runProgram(program, person)
+}
+```
+
+- `runProgram` never throws for what a program does. It goes `heardOf` (the person with every field filled in, and `given`: what
+  the text says itself), `make`, `checkDraft`, `buildDraft`. A program that throws is a problem with its `line`, if the error has a
+  numeric `line`.
+- `roll` gives a number from 0 to 1 for a name, by person, program and name (`rollOf`). A sandbox makes `dice` of it, or takes
+  `figureDice(roll)`: `between`, `whole`, `pick`, `chance`.
+- What an option may be and whether a value fits it is for the host to check: formfolk hands on what the text says.
+- `checkPerson` checks the path (relative, only downwards) and that values are texts, numbers or switches. It says nothing about
+  measures there, for only the program knows what it makes of them.
+
+**Trying one out:** `tryProgram(program, { options })` draws `TEST_PEOPLE`, at the usual options and with every option at each end, and
+`rehearse` lets each figure walk, speak, sit and wave. The result has every run with its problems, time, vertices and draft, and a `text`
+for the writer, where the same mistake of many people is said once.
+
+The guide shows the types as they are in the code: `bun scripts/format.ts` copies them into `src/program/shown.ts` and writes
+`docs/figures.md`; a test fails when they are stale.
+
 ## three.js
 
 `figureObject(figure)` (`src/three/figure-object.ts`): one `SkinnedMesh` a part on one `Skeleton` with a bone for every

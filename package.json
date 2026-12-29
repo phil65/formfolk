@@ -48,9 +48,9 @@
   "scripts": {
     "build": "rm -rf dist && bun build src/index.ts src/act/index.ts src/three/index.ts --outdir dist --root src --target browser --format esm --splitting --external three --dts",
     "typecheck": "bun check --no-script",
-    "lint": "bun lint --no-script --max-warnings=0 src test scripts demo",
-    "fmt": "bun fmt --no-script src test scripts demo",
-    "fmt:check": "bun fmt --no-script --check src test scripts demo",
+    "lint": "bun lint --no-script --max-warnings=0 src test scripts demo examples",
+    "fmt": "bun fmt --no-script src test scripts demo examples",
+    "fmt:check": "bun fmt --no-script --check src test scripts demo examples",
     "test": "bun test",
     "site": "bun scripts/site.ts",
     "dev": "bun scripts/site.ts --serve"
