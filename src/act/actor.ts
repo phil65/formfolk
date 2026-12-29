@@ -9,7 +9,7 @@ import { checkSeconds, Legs } from './legs.js'
 import { headingOf, leftward, near } from './math.js'
 import { rigOf, seatHeight, type Side } from './rig.js'
 import { speechOf } from './say.js'
-import type { Told } from './told.js'
+import { keepTold, type Told } from './told.js'
 import type { ActorOptions, Direction, Seat, Span, Where } from './types.js'
 
 export interface GoOptions {
@@ -239,5 +239,6 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
     headAt: (t) => headBy(told, t),
     poseAt: (t) => poseOf(told, t),
   }
+  keepTold(actor, told)
   return actor
 }

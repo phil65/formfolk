@@ -20,6 +20,7 @@
  *   --order  what they are told from second 0 on, as YAML: 'go: {to: [0, 0, 3]}'; several times for several orders
  *            (docs/internals.md, "Acting"). With `--at 0,0.25,0.5` each person has a row for each of these seconds:
  *            a walk as stills. Then `--pose` is not used.
+ *   --check  with `--order`: prints what is wrong in how they move, from second 0 to one after the last order
  *   --seat   a plain block that high in metres where `sit` puts them: `--order 'sit: {at: 0, height: 0.45}' --seat 0.45`
  *   --width, --height   of one picture in pixels (400 × 640; face views look best square)
  *   --grid   so many squares across each picture, numbered and the same in every one: `--grid 8`. What a thigh or an
@@ -64,6 +65,7 @@ const { values, positionals } = parseArgs({
     grid: { type: 'string' },
     under: { type: 'string' },
     mix: { type: 'string', default: '0.5' },
+    check: { type: 'boolean', default: false },
     width: { type: 'string', default: '400' },
     height: { type: 'string', default: '640' },
     background: { type: 'string', default: '#e8e6e1' },
@@ -205,6 +207,7 @@ const job: Job = {
   height: Number(values.height),
   background: values.background,
   labels: values.label,
+  check: values.check,
   ...(values.seat !== undefined && { seat: Number(values.seat) }),
   ...(values.grid !== undefined && { grid: Number(values.grid) }),
   ...(values.under !== undefined && { under: Number(values.mix) }),

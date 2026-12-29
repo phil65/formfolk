@@ -34,7 +34,7 @@ import {
   readModel,
   SHAPES,
 } from '../src/index.js'
-import { createActor, type HandShape, type Order, shapeHand, tell } from '../src/act/index.js'
+import { checkMotion, createActor, type HandShape, type Order, shapeHand, tell } from '../src/act/index.js'
 import { figureObject } from '../src/three/index.js'
 
 /** One person as one row of the sheet. */
@@ -60,6 +60,8 @@ export interface Job {
   height: number
   background: string
   labels: boolean
+  /** Prints what `checkMotion` finds in what they were told. */
+  check?: boolean
   /** People side by side and views below each other, instead of a row for each person. */
   across: boolean
   /** With `across`: so many people in a row, the next ones below; without, all in one row. */
@@ -248,6 +250,10 @@ async function draw(job: Job): Promise<string> {
     if (orders) {
       const actor = createActor(figure)
       for (const order of orders) said.push(tell(actor, order, 0).text)
+      if (job.check) {
+        const { findings, measured } = checkMotion(actor)
+        said.push(measured, ...(findings.length ? findings.map(({ message }) => `- ${message}`) : ['Nothing found.']))
+      }
       pose = actor.poseAt(at ?? 0)
     }
     if (hand) for (const side of ['left', 'right'] as const) shapeHand(figure, pose, side, hand)

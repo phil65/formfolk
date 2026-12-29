@@ -17,6 +17,10 @@
 - An agent can write a gesture: the order `{ gesture: { seconds, keys } }` and `actor.gesture(gesture, { at })` take one
   as data, `checkGesture(data)` says what is wrong with one and what to write instead, and `ordersGuide()` shows how.
 - A new gesture, `stop`: a flat hand held out, the palm forward. Hands that clap have their palms to each other now.
+- `checkMotion(actor, { from, until, step })` (`formfolk/act`) says what looks wrong in how somebody moves, for a host to hand
+  to the agent that wrote the orders: feet that slide or are under the ground, jumps, a hand that does not get where it was
+  told (and how many cm are missing), a hand in the own head or trunk, two orders for the same arm. Each finding has its
+  part, its seconds, an amount and a message that says what to do. `scripts/shot.ts` prints them with `--check`.
 
 ## [0.9.1] - 2026-12-29
 

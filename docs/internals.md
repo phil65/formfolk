@@ -323,6 +323,15 @@ for an agent's prompt.
 | `pose` | one of `POSES` by name, blended in and out |
 | `say` | the mouth moves a syllable at a time for a text; no sound |
 
+**Checking.** `checkMotion(anna, { from: 0, until: 12 })` looks at an actor sixty times a second and answers
+`{ ok, findings, measured }`, for a host to hand to the agent that wrote the orders. A finding has `kind` (`slide`,
+`ground`, `jump`, `reach`, `inside`, `clash`), `part` (`left foot`), `from` and `until`, `amount` with its `unit`, and a
+`message` that says what to do. It measures the pose (`moments.ts`) and reads the orders (`clashes.ts`), so it wants the
+actor itself, not a copy. Ways, turns, seats and gestures of its own are silent on the example people; a named pose is
+not when it is blended in or lies over a walk, as its feet do slide then. Head and trunk are simple forms as large as
+their vertices (`forms.ts`): only a hand 3 cm deep in the head or 6 cm in the trunk counts. A foot that swings, and one
+across the edge of a stair, is left out: steps know nothing of edges, and nobody who writes orders can change that.
+
 **Two passes.** The first (`legs.ts`, `steps.ts`, `way.ts`) knows only ways, turns and seats: where the person is,
 where they face, and every footprint with four times (heel off, toes off, heel lands, flat). `placeAt` and `headAt`
 answer from it alone, so one actor can look at another without a loop. The second (`body.ts`) makes the pose for a

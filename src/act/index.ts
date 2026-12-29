@@ -1,4 +1,5 @@
 export { type Actor, createActor, type GoOptions } from './actor.js'
+export { checkMotion, type CheckOptions, type MotionFinding, type MotionPart, type MotionReport } from './check.js'
 export { type Feeling, FEELING_NAMES, FEELINGS, type FeelingShape } from './feelings.js'
 export { type Gait, GAITS, type GaitShape, MANNERS, type MannerShape } from './gaits.js'
 export {

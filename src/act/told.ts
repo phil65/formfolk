@@ -39,6 +39,14 @@ export interface Told {
   speeches: Speech[]
 }
 
+/** What `checkMotion` reads of it: of the legs only where the feet are planned, and the ground. */
+export type Heard = Omit<Told, 'legs'> & { legs: Pick<Legs, 'foot' | 'ground'> }
+
+/** What each actor was told, for `checkMotion`: an `Actor` itself does not show it to who writes a film. */
+const TOLD = new WeakMap<object, Told>()
+export const keepTold = (actor: object, told: Told): void => void TOLD.set(actor, told)
+export const toldOf = (actor: object): Heard | undefined => TOLD.get(actor)
+
 /** How much of something shows that comes within `rise` seconds and goes within `fall`. */
 export const shown = (t: number, { at, until }: Timed, rise: number, fall: number): number =>
   until <= at || t < at || t > until + fall
