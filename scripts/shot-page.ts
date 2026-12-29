@@ -36,7 +36,7 @@ import {
   SHAPES,
 } from '../src/index.js'
 import { checkMotion, createActor, type HandShape, type Order, shapeHand, tell } from '../src/act/index.js'
-import { figureObject, type FigureObjectOptions, placeThing } from '../src/three/index.js'
+import { type FigureObject, figureObject, type FigureObjectOptions, placeThing } from '../src/three/index.js'
 
 export type Shading = NonNullable<FigureObjectOptions['shading']>
 
@@ -308,6 +308,7 @@ async function draw(job: Job): Promise<string> {
   const tallest = Math.max(...cast.map(({ body }) => body.max.y))
   const widest = Math.max(...cast.map(({ body }) => Math.max(body.max.x - body.min.x, body.max.z - body.min.z)))
 
+  let last: FigureObject | undefined
   cast.forEach(({ figure, pose, built, shading, things, body }, row) => {
     const thing = figureObject(figure, { shading, material: (part) => material(part, shading) })
     thing.applyPose(pose)
@@ -385,9 +386,11 @@ async function draw(job: Job): Promise<string> {
       scene.remove(seat)
       seat.geometry.dispose()
     }
-    // The materials of `toon` are the figure's own: kept, the next one's are not compiled again.
-    if (shading !== 'toon') thing.dispose()
+    // Freed when the next one is drawn: the shaders they share are not compiled again then.
+    last?.dispose()
+    last = thing
   })
+  last?.dispose()
   console.log(notes.join('; '))
   return sheet.toDataURL('image/png')
 }
