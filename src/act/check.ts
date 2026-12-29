@@ -198,17 +198,19 @@ function checkReaches(checked: Checked): void {
     const there = (t: number) => shown(t, reach, REACHING, REACHING) > 0.999 && !covered(told, side, reach, t)
     const looks = frames.map((frame, i) => (there(second(i)) ? measured(frame, second(i)) : undefined))
     const missing = looks.map((one) => (one && one.far > long && one.missing > MISSING ? one.missing : 0))
-    for (const held of joined(runsOf(missing, second), GAP)) {
-      const { to, far } = looks[missing.indexOf(held.amount)]!
+    const held = joined(runsOf(missing, second), GAP)
+    for (const one of held) {
+      const { to, far } = looks[missing.indexOf(one.amount)]!
       const leaves = reach.until === Infinity ? ', or an until if they let go before' : ''
       say(
         'reach',
         part,
-        held,
-        `The ${part} does not get to ${place(to)} ${when(held)}, up to ${cm(held.amount)} cm are missing: the place is ${cm(far)} cm from the shoulder, and the arm is ${cm(long)} cm long. Have them go nearer before, or write a place within the arm's length${leaves}.`,
+        one,
+        `The ${part} does not get to ${place(to)} ${when(one)}, up to ${cm(one.amount)} cm are missing: the place is ${cm(far)} cm from the shoulder, and the arm is ${cm(long)} cm long. Have them go nearer before, or write a place within the arm's length${leaves}.`,
       )
     }
-    if (reach.until - reach.at >= 0.8 * REACHING || reach.until <= reach.at) continue
+    // A reach shorter than the hand's way is looked at where it ends: no moment above had it all the way there.
+    if (held.length || reach.until - reach.at >= REACHING || reach.until <= reach.at) continue
     if (reach.at < from || reach.until > until) continue
     const last = measured(stanceAt(actor, rig, reach.until), reach.until)
     if (last.missing <= MISSING) continue
@@ -216,7 +218,7 @@ function checkReaches(checked: Checked): void {
       'reach',
       part,
       { from: reach.at, until: reach.until, amount: last.missing },
-      `The ${part} is still ${cm(last.missing)} cm from ${place(last.to)} when its reach ends at ${s(reach.until)} s: it takes ${REACHING} s to get there. Write until: ${s(reach.at + 2 * REACHING)} or later.`,
+      `The ${part} is still ${cm(last.missing)} cm from ${place(last.to)} when its reach ends at ${s(reach.until)} s: it takes ${REACHING} s to get there. Write until: ${s(reach.at + 2 * REACHING)} or later${last.far > long ? `, and a place within the arm's length: this one is ${cm(last.far)} cm from the shoulder, and the arm is ${cm(long)} cm long` : ''}.`,
     )
   }
 }

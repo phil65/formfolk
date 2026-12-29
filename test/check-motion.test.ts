@@ -153,6 +153,10 @@ test('a reach that ends before the hand is there', () => {
   const [short] = checked((actor) => actor.reach([0.3, 1.2, 0.35], { at: 1, until: 1.2 }))
   expect(short).toMatchObject({ kind: 'reach', part: 'left hand' })
   expect(short!.message).toMatch(/when its reach ends at 1.2 s: .* Write until: 2 or later/)
+  // Just short of the half second a hand takes, and far out of reach: still said, with both reasons.
+  const [far] = checked((actor) => actor.reach([0.3, 1.2, 10], { at: 1, until: 1.45 }))
+  expect(far).toMatchObject({ kind: 'reach', part: 'left hand' })
+  expect(far!.message).toMatch(/Write until: 2 or later, and a place within the arm's length/)
 })
 
 test('a hand in the own head or trunk', () => {
