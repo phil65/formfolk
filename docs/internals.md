@@ -373,7 +373,8 @@ they cannot reach, the chest for what is far to the side or behind. Each layer h
 how the foot leaves and lands, lean, how the arms are held and swing, and how straight a leg gets. A gait whose toes
 leave before the other heel lands is a run (`flies`: jog, run, sprint): longer steps are longer flights then, as a leg can
 only carry so far. A runner leans into a bend (`bankOf` in `hips.ts`) and, unless a speed or seconds were asked for, is as
-slow on the way as its tightest bend needs (`bendOf`, `GRIP`). The person's `manner` (`calm`, `lively`, `tired`, `proud`) scales step length, swing, carriage, breath, blinks and
+slow on the way as its tightest bend needs (`bendOf`, `GRIP`). Told to be slower than a brisk walk (`SLOWEST_RUN`), a runner
+walks. The person's `manner` (`calm`, `lively`, `tired`, `proud`) scales step length, swing, carriage, breath, blinks and
 restlessness, in standing as in walking. The usual speed follows the legs (`1.25 · √(inseam / 0.8)` m/s), and a way is
 cut into a whole number of steps that end with the feet together.
 

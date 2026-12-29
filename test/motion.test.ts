@@ -1,8 +1,10 @@
 // How a run, a turn and sitting down move, in numbers: what one sees in a video (formshot's `--clip`) and measures here.
 import { expect, test } from 'bun:test'
-import { type Actor, createActor, GAITS, type Gait, MANNERS, rigOf, tell } from '../src/act'
+import { type Actor, checkMotion, createActor, GAITS, type Gait, MANNERS, rigOf, tell } from '../src/act'
 import { Legs } from '../src/act/legs'
 import { footGap, footRoom, planWay, standing, standWidth } from '../src/act/steps'
+import { toldOf } from '../src/act/told'
+import { bendOf, pathThrough } from '../src/act/way'
 import { buildFigure, type Figure, jointsOf } from '../src/figure'
 import { times, turned } from '../src/figure/math'
 import type { Quat } from '../src/figure/types'
@@ -154,6 +156,108 @@ test('jog, run and sprint: no leg gets longer than it is, from the start to the 
         }
       }
     }
+  }
+})
+
+/** The most metres that a foot is from where its steps have it, and metres a second the hips change from frame to frame. */
+function strained(actor: Actor, there: number) {
+  const { legs } = toldOf(actor)!
+  const roots: Float32Array[] = []
+  let [missing, jerk] = [0, 0]
+  for (let t = 0; t < there; t += FRAME) {
+    const at = seen(actor, t)
+    for (const side of SIDES) missing = Math.max(missing, long(minus(at(`${side}_foot`), legs.foot(side, t).ankle)))
+    roots.push(Float32Array.from(actor.poseAt(t).root))
+    const [a, b, c] = roots.slice(-3)
+    if (c) jerk = Math.max(jerk, Math.hypot(...[0, 1, 2].map((axis) => (c[axis]! - 2 * b![axis]! + a![axis]!) / FRAME)))
+  }
+  return { missing, jerk }
+}
+
+test('runners at their limits: small people, the least seconds and downhill overstretch no leg', () => {
+  const small = buildFigure({ name: 'Small', body: { build: 'woman', height: 1 } }, model)
+  for (const [figure, go, ground] of [
+    [small, { to: [0, 0, 20], seconds: 5.18 }, () => 0],
+    [people[0]!, { to: [0, 0, 20], seconds: 5.18 }, () => 0],
+    [people[0]!, { to: [0, 0, 15] }, (_x: number, z: number) => -0.25 * z],
+  ] as const) {
+    const actor = createActor(figure, { idle: false, ground })
+    expect(strained(actor, actor.go({ at: 0, gait: 'sprint', ...go })).missing).toBeLessThan(0.02)
+  }
+})
+
+test('a run slower than a brisk walk is walked: one foot after the other, and none jumps', () => {
+  for (const gait of RUNS) {
+    for (const how of [{ seconds: 25 }, { speed: 0.1 }, { speed: 0.2 }, { speed: 1.4 }]) {
+      const actor = createActor(people[0]!, { idle: false })
+      const there = actor.go({ at: 0, to: [0, 0, 5], gait, ...how })
+      if ('seconds' in how) expect(there).toBeCloseTo(25, 6)
+      expect(checkMotion(actor).findings).toEqual([])
+      const { swings } = toldOf(actor)!.legs as Legs
+      const steps = [...swings.left, ...swings.right].sort((a, b) => a.times[2] - b.times[2])
+      for (const [k, step] of steps.slice(1).entries()) expect(step.times[1]).toBeGreaterThan(steps[k]!.times[2])
+    }
+  }
+})
+
+test('round a hairpin the hips of a runner go no less evenly than those of a walker', () => {
+  const jerk = (gait: Gait) => {
+    const actor = createActor(people[0]!, { idle: false })
+    return strained(
+      actor,
+      actor.go({
+        at: 0,
+        to: [0.5, 0, 0],
+        via: [
+          [0, 0, 6],
+          [0.5, 0, 6],
+        ],
+        gait,
+      }),
+    ).jerk
+  }
+  const walk = jerk('walk')
+  for (const gait of RUNS) expect(jerk(gait)).toBeLessThan(1.4 * walk)
+})
+
+test('a bend counts as much near the ends of a way and on a short one', () => {
+  // A quarter turn within the first 0.9 m, and one on a way of half a metre.
+  expect(
+    bendOf(
+      pathThrough(
+        [
+          [0, 0],
+          [0, 0.4],
+          [10, 0.4],
+        ],
+        0,
+      ),
+    ),
+  ).toBeGreaterThan(2)
+  expect(
+    bendOf(
+      pathThrough(
+        [
+          [0, 0],
+          [0, 0.25],
+          [0.25, 0.25],
+        ],
+        0,
+      ),
+    ),
+  ).toBeGreaterThan(3)
+})
+
+test('the faster gait that an error names keeps the seconds, after a turn too', () => {
+  for (const seconds of [5.7, 6.2, 6.45, 6.8, 7]) {
+    const go = (gait: Gait) => createActor(people[0]!).go({ at: 0, to: [0, 0, -10], gait, seconds })
+    let named: string | undefined
+    try {
+      go('walk')
+    } catch (error) {
+      named = /gait: "(\w+)"/.exec(String(error))?.[1]
+    }
+    expect(go(named as Gait)).toBeCloseTo(seconds, 6)
   }
 })
 

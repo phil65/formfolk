@@ -211,6 +211,9 @@ const STANCE = 0.84
 /** Leg lengths a runner's hips are before a foot at most when its toes leave. */
 const BEHIND = 0.52
 
+/** Seconds from step to step for which a runner's foot has all the time it needs to come up and down; quicker is less. */
+const BEAT = 0.33
+
 /** The times of a step (`GaitShape.phases`) for its length in leg lengths: long steps of a run are longer flights. */
 function phasesFor(shape: GaitShape, length: number): GaitShape['phases'] {
   const { phases } = shape
@@ -225,19 +228,21 @@ const shorter = (share: number): number => lerp(0.35, 1, share)
 
 /**
  * Metres at which the feet land one after the other: shorter steps where somebody is slower, the last one at the end.
- * `lengthAt` says how long a step is whose middle is so many metres on the way, `stride` how long the longest is.
+ * `lengthAt` says how long a step is whose middle is so many metres on the way, `stride` how long the longest is, and
+ * `half` how far on that middle is about, from where the step begins.
  */
 export function marksOver(
   pace: Pace,
   stride: number,
   lengthAt = (metres: number) => stride * shorter(speedIn(pace, whenDone(pace, metres)).speed / pace.speed),
+  half: (from: number) => number = () => 0.4 * stride,
 ): number[] {
   const { total } = pace
   const marks = [0]
   while (marks.at(-1)! < total) {
     const from = marks.at(-1)!
     // As fast as they are in the middle of the step.
-    marks.push(from + lengthAt(Math.min(from + 0.4 * stride, (from + total) / 2)))
+    marks.push(from + lengthAt(Math.min(from + half(from), (from + total) / 2)))
   }
   // One step less when the last one would be a small part of a step, and all of them a little longer or shorter.
   const last = marks.at(-1)! - marks.at(-2)!
@@ -251,6 +256,8 @@ const LEAD = 0.5
 
 /** The slowest speed there is, and the fastest that still looks like its gait, in usual walking speeds: 2 m/s for a walk. */
 const SLOWEST = 0.05
+/** Slower than this against a usual walk nobody runs: who is told to walks at that speed. */
+const SLOWEST_RUN = 1.2
 const briskest = (shape: GaitShape): number => (flies(shape) ? 1.25 * shape.speed : 1.6)
 const round = (n: number) => String(Math.round(n * 100) / 100)
 
@@ -316,7 +323,7 @@ export function climbsOver(path: Path, marks: readonly number[], ground: Ground)
 
 /** A way and the steps along it. */
 export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, order: WayOrder): Planned<WayMove> {
-  const { shape, manner, ground, from } = order
+  const { manner, ground, from } = order
   const path = pathThrough([[start.x, start.z], ...order.through], start.heading)
   if (order.unturned) path.headings.fill(start.heading)
   const total = path.total
@@ -325,36 +332,38 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
   const steep = steepness(path, ground)
   const size = Math.sqrt(rig.scale)
   // Nobody is at full speed at once, nor stands at once: it takes one or two steps, more when they run.
-  const paceAt = (speed: number): Pace => {
+  const paceAt = (speed: number, running = flies(order.shape)): Pace => {
     const [up, down] = [0.85 + 0.4 * (speed / usual), 1.45 + 0.35 * (speed / usual)]
     const least = size * (0.9 + 0.4 * Math.min(1, total / inseam))
     // Out of a turn a walker is on their feet already and gets going at once.
     return paceOver(
       total,
       speed,
-      size * Math.min(2.6, up) * (order.stays && !flies(shape) ? 0.7 : 1),
+      size * Math.min(2.6, up) * (order.stays && !running ? 0.7 : 1),
       size * Math.min(3.2, down),
       least,
     )
   }
-  const runs = flies(shape)
-  const natural = (usual * shape.speed * manner.speed) / (1 + 1.2 * steep)
+  const natural = (usual * order.shape.speed * manner.speed) / (1 + 1.2 * steep)
   /** The fastest that somebody gets round the tightest bend of the way; an easy jog gets round any. */
-  const cornering = runs ? Math.max(1.4 * usual, Math.sqrt(GRIP / Math.max(bendOf(path), 1e-6))) : Infinity
+  const cornering = flies(order.shape)
+    ? Math.max(1.4 * usual, Math.sqrt(GRIP / Math.max(bendOf(path), 1e-6)))
+    : Infinity
   const wanted =
     order.seconds === undefined
       ? (order.speed ?? Math.min(natural, cornering))
       : speedFor(
           {
             ...{ seconds: order.seconds, turned: order.turned ?? 0 },
-            fastest: usual * briskest(shape),
+            fastest: usual * briskest(order.shape),
             what: `A way of ${round(total)} m at a ${order.gait}`,
             // A faster gait helps only where the way is long enough to get going.
             faster: (seconds) => {
               const swifter = (Object.keys(GAITS) as Gait[]).find(
                 (gait) =>
-                  GAITS[gait].speed > shape.speed &&
-                  quickestOf(usual * briskest(GAITS[gait]), paceAt).seconds <= seconds,
+                  GAITS[gait].speed > order.shape.speed &&
+                  quickestOf(usual * briskest(GAITS[gait]), (speed) => paceAt(speed, flies(GAITS[gait]))).seconds <=
+                    seconds,
               )
               return swifter ? `, a faster gait (gait: "${swifter}")` : ''
             },
@@ -362,6 +371,8 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
           paceAt,
         )
   const quick = wanted / usual
+  const shape = flies(order.shape) && quick < SLOWEST_RUN ? GAITS.walk : order.shape
+  const runs = flies(shape)
   const pace = paceAt(wanted)
   // Faster is longer steps only as far as legs reach, then quicker ones: a runner's grow by half from a jog to a run, and
   // by a third more to a sprint.
@@ -378,12 +389,15 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
   /** The longest step without a flight: both feet are down then, and the hips are between them. */
   const walked = 0.75 * rig.legLength
   const least = shorter(0) * strideOf(Math.min(pace.speed, usual * GAITS.jog.speed))
-  const marks = marksOver(pace, stride, (metres) => {
+  const lengthAt = (metres: number) => {
     const speed = speedAt(metres)
     // Runners step as long as their speed of the moment asks for, else a sprint would begin with lunges.
     const own = runs ? Math.max(least, strideOf(speed)) : stride * shorter(speed / pace.speed)
     return Math.min(own, lerp(walked, Math.max(walked, runs ? own : stride), flight(metres)))
-  })
+  }
+  // A sprint's first steps are far shorter than its longest, and so is the way to their middle.
+  const half = (from: number) => 0.4 * lengthAt(from + 0.4 * lengthAt(from))
+  const marks = runs ? marksOver(pace, stride, lengthAt, half) : marksOver(pace, stride, lengthAt)
   const count = marks.length - 1
   const { heights, climbs } = climbsOver(path, marks, ground)
   const step = Math.max(...marks.slice(1).map((metres, k) => metres - marks[k]!))
@@ -437,7 +451,9 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
     )
     const at = (steps: number) => when(metresAt(marks, steps))
     // A runner's foot goes before the leg behind gets too long for a long step, also where they still half walk.
-    const gone = runs ? Math.min(toesOff!, (BEHIND * rig.legLength) / lengthOf(k - 1) - 2) : toesOff!
+    // The last one goes sooner: the body hardly moves on any more, and would hang low between the feet until it leaves.
+    const behind = (closing ? 0.7 : 1) * BEHIND * rig.legLength
+    const gone = runs ? Math.min(toesOff!, behind / lengthOf(k - 1) - 2) : toesOff!
     const t: [number, number, number, number] = closing
       ? [at(k + heelOff!), at(k + gone), when(total - 0.07 * closes), when(total - 0.015 * closes)]
       : [at(k + heelOff!), at(k + gone), at(k + strike!), at(k + flat!)]
@@ -455,11 +471,13 @@ export function planWay(rig: Rig, start: Place, prints: Record<Side, Print>, ord
     // Who gets up to a sprint has the feet low over the floor at first.
     const high = Math.min(1, speedAt(metresAt(marks, k - 0.5)) / Math.min(wanted, usual * shape.speed))
     // Whatever the speed, a foot leaves, swings and comes down in time, and in a walk not before the other one is down.
+    // Quick steps of a runner leave less time for that, else a foot would stand while the body is long past it.
+    const tight = runs ? Math.min(1, (at(Math.min(k, count)) - at(Math.min(k, count) - 1)) / BEAT) : 1
     t[0] = Math.max(t[0], swings[side].at(-1)?.times[3] ?? 0)
     if (leaving === 0 || !flies(shape)) t[1] = Math.max(t[1], (swings[other(side)].at(-1)?.times[2] ?? 0) + 0.03)
-    t[1] = Math.max(t[1], t[0] + 0.05)
-    t[2] = Math.max(t[2], t[1] + 0.12)
-    t[3] = Math.max(t[3], t[2] + 0.04)
+    t[1] = Math.max(t[1], t[0] + 0.05 * tight)
+    t[2] = Math.max(t[2], t[1] + 0.12 * tight)
+    t[3] = Math.max(t[3], t[2] + 0.04 * tight)
     swings[side].push({
       ...{ times: t, from: now[side], to },
       off: shape.off * Math.max(0.3, closing ? Math.min(1, 1.35 * long) : long) * (1 - Math.max(0, -climb)),

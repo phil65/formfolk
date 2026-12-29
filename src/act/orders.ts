@@ -129,7 +129,7 @@ export function ordersGuide(): string {
   return [
     'Orders are data, one name with its fields. Places are [x, y, z] in metres, y up; they start at the origin and',
     'face +z. `at` is the second an order begins (left out: now), `until` the second it ends (left out: it stays).',
-    `- { go: { to: [0, 0, 3], gait: "walk" } }  gaits: ${Object.keys(GAITS).join(', ')} (about 0.9, 1.2, 1.7, 3, 4.7 and 7 m/s; a sprint is at full speed after 10 m and stops over 10 m; runners are slower where a way bends tightly); also via: [[x, y, z], …], gap, speed (m/s) or seconds (there after so many, a turn towards the way included), facing (degrees or a place)`,
+    `- { go: { to: [0, 0, 3], gait: "walk" } }  gaits: ${Object.keys(GAITS).join(', ')} (about 0.9, 1.2, 1.7, 3, 4.7 and 7 m/s; a sprint is at full speed after 10 m and stops over 10 m; runners are slower where a way bends tightly, and walk when speed or seconds make it less than 1.5 m/s); also via: [[x, y, z], …], gap, speed (m/s) or seconds (there after so many, a turn towards the way included), facing (degrees or a place)`,
     '- { go: { to: [0, 0, -0.4] } }  up to 0.5 m behind or beside them they step back or aside and go on facing where they face; farther off they turn and walk there. { go: { to: [0, 0, -2], turn: false } } backs off however far, turn: true turns also for a short way; which way it is follows from `to`',
     '- { turn: 90 }  on the spot, to degrees (0 looks along +z, positive to +x) or to a place',
     '- { look: [1, 1.6, 2] }  eyes, then head, then chest; { look: { facing: 90, up: 10 } } a direction; { look: null } lets go',

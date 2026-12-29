@@ -89,12 +89,13 @@ export function alongPath(path: Path, metres: number): Place {
   }
 }
 
-/** How much a path bends where it bends most, over a metre of it: radians a metre. */
+/** How much a path bends where it bends most, over a metre of it or what there is: radians a metre. */
 export function bendOf(path: Path): number {
   const parts = Math.ceil(path.total / 0.25)
   const bends = Array.from({ length: parts + 1 }, (_, i) => {
     const metres = (path.total * i) / parts
-    return Math.abs(alongPath(path, metres + 0.5).heading - alongPath(path, metres - 0.5).heading) * RAD
+    const [low, high] = [Math.max(0, metres - 0.5), Math.min(path.total, metres + 0.5)]
+    return (Math.abs(alongPath(path, high).heading - alongPath(path, low).heading) * RAD) / (high - low)
   })
   return Math.max(...bends)
 }

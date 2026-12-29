@@ -159,18 +159,46 @@ const pelvisOf = (spread: number): number => -7 * spread
 const reachUp = (reach: number, far: number): number =>
   Math.sqrt(Math.max(reach * reach - far * far, (0.45 * reach) ** 2))
 
+/** How far a runner's hips are inside of the way at most, about, as a share of the bend's radius. */
+const INSIDE = 0.4
+
 /** Degrees somebody leans into what makes them faster or slower, for a metre a second each second. */
 const LEANING = 2.2
 
-/** Seconds around now over which a bend counts for how a runner leans: they go into it before it and come up after it. */
-const BENDING = [0.15, 0.3, 0.45]
+/**
+ * Seconds around now at which a runner's heading counts for how they lean, and how much, least at the ends: they go into a
+ * lean before the bend and come up after it, and a corner of the way does not throw them over.
+ */
+const BENDING = Array.from({ length: 13 }, (_, i) => {
+  const far = (i - 6) / 7
+  return { after: 0.55 * far, much: (1 - far * far) ** 2 }
+})
+const sumOf = (list: readonly number[]): number => list.reduce((sum, one) => sum + one, 0)
+const [ALL, SPREAD] = [
+  sumOf(BENDING.map(({ much }) => much)),
+  sumOf(BENDING.map(({ after, much }) => much * after * after)),
+]
 
-/** Degrees a runner leans into a bend, to the left when positive: as far as it takes not to fall out of it. */
-function bankOf({ legs }: Told, t: number, { speed }: PlaceNow): number {
-  const turning = BENDING.map((d) => (legs.at(t + d).heading - legs.at(t - d).heading) / (2 * d))
-  const mean = (turning.reduce((sum, one) => sum + one, 0) / BENDING.length) * RAD
-  return clamp(Math.atan((speed * mean) / 9.81) / RAD, -28, 28)
+/**
+ * Degrees a runner leans into a bend, to the left when positive, as far as it takes not to fall out of it, and metres the
+ * hips are `aside` with that, on their left as they head over the same seconds. The hips go round a smaller bend than the
+ * feet, so they lean less where it is tight: else they would come out behind its middle and go backwards.
+ */
+function bankOf({ rig, legs }: Told, t: number, { speed }: PlaceNow): { bank: number; aside: Vec3 } {
+  const headings = BENDING.map(({ after }) => legs.at(t + after).heading)
+  // The slope of a line through them, and their mean.
+  const turning = (sumOf(BENDING.map(({ after, much }, i) => much * after * headings[i]!)) / SPREAD) * RAD
+  const facing = sumOf(BENDING.map(({ much }, i) => much * headings[i]!)) / ALL
+  const high = rig.rest[0]![1]
+  // Leaning all the way puts the hips the more inside the tighter the bend is: from `tight` on that is taken back.
+  const tight = (turning * turning * high) / (9.81 * INSIDE)
+  const most = Math.sin(28 * RAD)
+  const sine = clamp(Math.sin(Math.atan((speed * turning) / 9.81)) / Math.hypot(1, tight), -most, most)
+  const left = leftward(facing)
+  return { bank: Math.asin(sine) / RAD, aside: [left[0] * sine * high, 0, left[2] * sine * high] }
 }
+
+const UPRIGHT: ReturnType<typeof bankOf> = { bank: 0, aside: [0, 0, 0] }
 
 export function carriedAt(told: Told, t: number): Carried {
   const { rig, legs, manner, seed } = told
@@ -202,12 +230,12 @@ export function carriedAt(told: Told, t: number): Carried {
   const uphill = going * at.rise * slant
   const lean = going * gait.lean + clamp(LEANING * at.push * slant, -5, 9) + (uphill > 0 ? 26 : 4) * uphill
   const bow = sitting.bow * 48
-  const bank = way && flies(gait) ? bankOf(told, t, at) : 0
+  const { bank, aside: inside } = way && flies(gait) ? bankOf(told, t, at) : UPRIGHT
   const hips = times(yaw(at.heading + pelvis), times(roll(list - bank), pitch(0.25 * lean + 0.4 * bow)))
-  const sideways = lerp(0.72, 0.45, going) * over + 0.03 * rig.scale * shift + Math.sin(bank * RAD) * rig.rest[0]![1]
+  const sideways = lerp(0.72, 0.45, going) * over + 0.03 * rig.scale * shift
   const along = rig.rest[0]![2] + still * 0.004 * drift(t, 3.1, seed, 'sway')
-  let x = at.x + ahead[0] * along + aside[0] * sideways
-  let z = at.z + ahead[2] * along + aside[2] * sideways
+  let x = at.x + ahead[0] * along + aside[0] * sideways + inside[0]
+  let z = at.z + ahead[2] * along + aside[2] * sideways + inside[2]
   const bob = bobOf({ at, gait, going }, rig.scale, rig.legLength)
   let free =
     (at.floor ?? legs.ground(at.x, at.z)) +
