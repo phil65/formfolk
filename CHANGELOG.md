@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-29
+
 - A third way to draw a figure: `figureObject(figure, { shading: 'toon' })` paints every part in flat colours with one hard
   step from light to shade, whose colour is its own (rosy on skin, towards blue-violet on cloth and hair), and draws an ink
   line around it. `ink` is the width of the line in pixels, 2 without it and 0 for none. It works for natural people,

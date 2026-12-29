@@ -1,6 +1,6 @@
 {
   "name": "formfolk",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "People as data: a small text file becomes a 3D person that walks, looks and smiles",
   "license": "MIT",
   "repository": {
