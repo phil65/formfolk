@@ -10,6 +10,13 @@
 - A key of a gesture says how the way to the next key is travelled, `ease`: `smooth` (as before, and without one),
   `linear`, `in` (slow, then fast: a blow), `out` (fast, then slow: a landing), `hold`, `past` (a tenth beyond the key
   and back) and `wind` (a tenth back before it sets off); `EASES` has the names. Hands that clap meet and part at speed.
+- A key of a gesture may say where a hand is: `reach: { right: { at: [-0.2, 0.17, 0.36], fingers: [0, 1, 0], palm: [0, 0,
+  1] } }` puts the middle of the hand so many metres to their left, up and forward of the chest (or of another joint,
+  `from`), on somebody 1.7 m tall and in proportion on everybody else, and bends the arm for it; `fingers` and `palm` say
+  where they face. Until now a key could only say where each bone points.
+- An agent can write a gesture: the order `{ gesture: { seconds, keys } }` and `actor.gesture(gesture, { at })` take one
+  as data, `checkGesture(data)` says what is wrong with one and what to write instead, and `ordersGuide()` shows how.
+- A new gesture, `stop`: a flat hand held out, the palm forward. Hands that clap have their palms to each other now.
 
 ## [0.9.1] - 2026-12-29
 

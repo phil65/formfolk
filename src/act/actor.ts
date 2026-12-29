@@ -4,7 +4,7 @@ import { type ShapeName, SHAPES } from '../model/names.js'
 import { poseOf, headBy } from './body.js'
 import { type Feeling, FEELING_NAMES } from './feelings.js'
 import { type Gait, MANNERS } from './gaits.js'
-import { type GestureName, GESTURE_NAMES, GESTURES, type Made, makeGesture } from './gestures.js'
+import { type Gesture, type GestureName, GESTURE_NAMES, GESTURES, type Made, makeGesture } from './gestures.js'
 import { checkSeconds, Legs } from './legs.js'
 import { headingOf, leftward, near } from './math.js'
 import { rigOf, seatHeight, type Side } from './rig.js'
@@ -59,8 +59,11 @@ export interface Actor {
   calm(o: { at: number }): this
   /** One shape of the face by hand, over what feelings, speech and blinking do with it. */
   face(shape: ShapeName, amount: number, o: Span & { rise?: number; fall?: number }): this
-  /** A gesture by its name (`GESTURES`), or one made as data. Answers the second it is over. */
-  gesture(name: GestureName | Made, o: Span & { hand?: Side }): number
+  /**
+   * A gesture by its name (`GESTURES`), or one of one's own as data: `{ seconds, keys }`. `hand: 'left'` mirrors it to
+   * the other side. Answers the second it is over.
+   */
+  gesture(gesture: GestureName | Gesture | Made, o: Span & { hand?: Side }): number
   /** Points at a place with a straight arm, the one on its side; without `until`, for two seconds. */
   point(where: Where, o: Span & { hand?: Side }): this
   /** Puts a hand somewhere, as far as the arm reaches. */
@@ -190,12 +193,14 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       return actor
     },
     gesture(which, o) {
-      let gesture = which as Made
+      let gesture: Made
       if (typeof which === 'string') {
         known('gesture', which, GESTURE_NAMES)
         const key = `${which}:${o.hand ?? 'right'}`
         if (!made.has(key)) made.set(key, makeGesture(rig, GESTURES[which], o.hand === 'left'))
         gesture = made.get(key)!
+      } else {
+        gesture = 'turns' in which ? which : makeGesture(rig, which, o.hand === 'left')
       }
       const end = o.until ?? o.at + gesture.seconds
       told.gestures.push({ made: gesture, at: o.at, until: end })

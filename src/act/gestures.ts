@@ -2,7 +2,9 @@ import { times } from '../figure/math.js'
 import { aim, standPose, turn, turnOf } from '../figure/pose.js'
 import type { Figure, JointName, Quat, Vec3 } from '../figure/types.js'
 import { type Fingers, handJoints, type HandShape, shapeHand } from './hands.js'
-import { type Ease, eased, EASES, pitch, roll, smooth, yaw } from './math.js'
+import { checkGesture } from './given.js'
+import { type Ease, eased, pitch, roll, smooth, yaw } from './math.js'
+import { type HandPlace, placeHand } from './reach.js'
 import type { Rig, Side } from './rig.js'
 
 /** A gesture at one moment. Directions are the person's own: x to their left, y up, z forward. */
@@ -15,6 +17,8 @@ export interface GestureKey {
   turns?: Partial<Record<JointName, Vec3>>
   /** The head: degrees down, to their left, and tilted to their left. */
   head?: Vec3
+  /** Where a hand is: the arm bends to put it there. In place of `aims` for that arm. */
+  reach?: Partial<Record<Side, HandPlace>>
   /** A shape of the hand by its name (`HAND_SHAPES`), or finger by finger. */
   hands?: Partial<Record<Side, HandShape | Fingers>>
   /** How the body travels from this key to the next one (`EASES`); `smooth` without: slow at both ends. */
@@ -38,15 +42,23 @@ const waved = (at: number, x: number): GestureKey => ({
   aims: { right_arm: WAVE_UP, right_elbow: [x, 1, 0.25], right_hand: [x * 1.3, 1, 0.2] },
   hands: { right: 'open' },
 })
+/** Both hands before the chest, palms to each other, so many metres apart. */
 const clapped = (at: number, apart: number): GestureKey => ({
   at,
   // The hands meet at speed and part at speed.
   ease: apart > 0 ? 'in' : 'out',
-  aims: {
-    ...{ left_arm: [0.35, -0.75, 0.45], left_elbow: [-0.9 + apart, 0.42, 0.7] },
-    ...{ right_arm: [-0.35, -0.75, 0.45], right_elbow: [0.9 - apart, 0.42, 0.7] },
+  reach: {
+    left: { at: [0.02 + apart / 2, 0.05, 0.3], fingers: [0, 0.5, 1], palm: [-1, 0, 0] },
+    right: { at: [-0.02 - apart / 2, 0.05, 0.3], fingers: [0, 0.5, 1], palm: [1, 0, 0] },
   },
   hands: { left: 'open', right: 'open' },
+})
+/** A flat hand held out before the shoulder, the palm forward. */
+const halted = (at: number, ease?: Ease): GestureKey => ({
+  at,
+  reach: { right: { at: [-0.2, 0.17, 0.36], fingers: [0, 1, 0.15], palm: [0, 0, 1] } },
+  hands: { right: 'open' },
+  ...(ease && { ease }),
 })
 
 /** With the right hand where one hand does it; `hand: 'left'` mirrors them. */
@@ -92,15 +104,17 @@ export const GESTURES = {
     seconds: 2.2,
     repeat: true,
     keys: [
-      clapped(0.2, 0.35),
+      clapped(0.2, 0.2),
       clapped(0.3, 0),
-      clapped(0.4, 0.35),
+      clapped(0.4, 0.2),
       clapped(0.5, 0),
-      clapped(0.6, 0.35),
+      clapped(0.6, 0.2),
       clapped(0.7, 0),
-      clapped(0.8, 0.35),
+      clapped(0.8, 0.2),
     ],
   },
+  /** A hand that says: no further. It comes up fast and stays. */
+  stop: { seconds: 2, keys: [halted(0.18, 'out'), halted(0.3), halted(0.75)] },
 } satisfies Record<string, Gesture>
 
 export type GestureName = keyof typeof GESTURES
@@ -125,19 +139,30 @@ const mirrorName = (name: string): JointName =>
     : name.startsWith('right_')
       ? `left_${name.slice(6)}`
       : name) as JointName
+const hasChild = (figure: Figure, name: string): boolean => {
+  const at = figure.skeleton.joints.findIndex((joint) => joint.name === name)
+  return figure.skeleton.joints.some((joint) => joint.parent === at)
+}
 const child = (figure: Figure, name: JointName): JointName => {
   if (name.endsWith('_hand')) return `${name}_middle_1` as JointName
   const at = figure.skeleton.joints.findIndex((joint) => joint.name === name)
   return figure.skeleton.joints.find((joint) => joint.parent === at)!.name
 }
 
+const ARM = /^(left|right)_(shoulder|arm|elbow|hand)/
+const onArm = (name: JointName | undefined): boolean => name !== undefined && ARM.test(name)
+
 /** Works a gesture out for a figure, as it is or mirrored to the other hand. */
 export function makeGesture(rig: Rig, gesture: Gesture, mirrored = false): Made {
   const { figure } = rig
-  for (const { ease } of gesture.keys) {
-    if (ease !== undefined && !EASES.includes(ease)) {
-      throw new Error(`There is no ease "${String(ease)}" for a key of a gesture. There are: ${EASES.join(', ')}`)
-    }
+  const wrong = checkGesture(gesture)
+  if (wrong.length) throw new Error(`This gesture can not be made:\n- ${wrong.slice(0, 6).join('\n- ')}`)
+  for (const key of gesture.keys) {
+    const leaf = Object.keys(key.aims ?? {}).find((name) => !name.endsWith('_hand') && !hasChild(figure, name))
+    if (leaf)
+      throw new Error(
+        `This gesture can not be made:\n- aims.${leaf}: nothing hangs on that joint, so it points nowhere. Aim the joint before it, or use turns`,
+      )
   }
   const flip = (v: Vec3): Vec3 => (mirrored ? [-v[0], v[1], v[2]] : v)
   const named = (name: string): JointName => (mirrored ? mirrorName(name) : (name as JointName))
@@ -151,6 +176,19 @@ export function makeGesture(rig: Rig, gesture: Gesture, mirrored = false): Made 
       pose.turns.set([0, 0, 0, 1], rig.joint[name] * 4)
       aim(figure, pose, name, child(figure, name), to)
     }
+    // The arm that is nearer to the body first: the other hand may be put on it.
+    const reaches = Object.entries(key.reach ?? {}).map(([name, place]) => [side(name as Side), place] as const)
+    reaches.sort(([, a], [, b]) => Number(onArm(a.from)) - Number(onArm(b.from)))
+    for (const [hand, place] of reaches) {
+      placeHand(rig, pose, hand, {
+        ...place,
+        at: flip(place.at),
+        ...(place.from && { from: named(place.from) }),
+        ...(place.fingers && { fingers: flip(place.fingers) }),
+        ...(place.palm && { palm: flip(place.palm) }),
+        ...(place.elbow && { elbow: flip(place.elbow) }),
+      })
+    }
     for (const [name, [x, y, z]] of Object.entries(key.turns ?? {})) {
       const by = times(yaw(mirrored ? -y : y), times(roll(mirrored ? -z : z), pitch(x)))
       turn(figure, pose, named(name), by)
@@ -161,6 +199,9 @@ export function makeGesture(rig: Rig, gesture: Gesture, mirrored = false): Made 
   const names = new Set<JointName>()
   for (const key of gesture.keys) {
     for (const name of [...Object.keys(key.aims ?? {}), ...Object.keys(key.turns ?? {})]) names.add(named(name))
+    for (const name of Object.keys(key.reach ?? {})) {
+      for (const part of ['arm', 'elbow', 'hand']) names.add(`${side(name as Side)}_${part}` as JointName)
+    }
     for (const name of Object.keys(key.hands ?? {}))
       for (const joint of handJoints(side(name as Side))) names.add(joint)
   }

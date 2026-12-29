@@ -318,7 +318,7 @@ for an agent's prompt.
 | `sit`, `stand` | sits down on a seat behind them (`height`) or `on` one they stand before, the legs hanging when it is too high for them; gets up |
 | `feel`, `calm` | feelings from `FEELINGS` with a value, several at once; each is a face and a posture |
 | `face` | one of the 68 shapes by hand, over everything else |
-| `gesture` | `wave`, `nod`, `no`, `shrug`, `clap` from `GESTURES`, or one made as data with `makeGesture`: keys with `aims`, `turns`, `head`, `hands` and an `ease` to the next key (`smooth`, `linear`, `in`, `out`, `hold`, `past`, `wind`) |
+| `gesture` | `wave`, `nod`, `no`, `shrug`, `clap`, `stop` from `GESTURES`, or one of one's own as data (below) |
 | `point`, `reach` | a straight arm at a place; a hand to a place as far as the arm goes (the hand on that side) |
 | `pose` | one of `POSES` by name, blended in and out |
 | `say` | the mouth moves a syllable at a time for a text; no sound |
@@ -401,6 +401,25 @@ same for steps back and aside. To look at it:
 **Names.** Orders that a host's animals have too are named as they are there, so a film reads the same for a person
 and an animal: `gait`, `feel(name, value, span)`, `sit({ at, until })`. `poseAt` and `placeAt`
 are named for what they answer; `stand` is its own order.
+
+**Gestures as data.** A gesture is `{ seconds, keys, repeat? }`, and `actor.gesture(gesture, { at })` or the order
+`{ gesture: { seconds, keys } }` plays one that an agent wrote; the built-in ones are written the same way
+(`src/act/gestures.ts`). A key is a moment at a share of the gesture's time (`at`, 0 to 1); before the first key and
+after the last the body comes from and goes back to what it does anyway. In a key:
+
+- `reach: { right: { at, from?, fingers?, palm?, elbow? } }` puts the middle of a hand (the knuckle of its middle
+  finger) at a place and bends the arm for it: `at` is metres to their left, up and forward of the joint `from` (the
+  chest, `spine_3`, without), as on somebody 1.7 m tall and in proportion on everybody else; from `head` or an eye it
+  is in proportion to the head. `fingers` and `palm` are the directions they face, `elbow` where the elbow points. A
+  place out of reach is no error: the arm goes as far as it does.
+- `aims` and `turns` set single joints (where a bone points; degrees about x, y, z), `head` adds degrees down, to
+  their left and tilted, `hands` gives a hand its shape.
+- `ease` says how the way to the next key is travelled.
+
+The places are worked out once, when the gesture is made, on the person as they stand upright, and kept as turns of
+arm, elbow and hand: so a hand goes with the chest when somebody bows or walks, but it does not follow a head that
+turns to look somewhere. `checkGesture(data)` lists what is wrong with one, each with what to write instead;
+`makeGesture` and the order throw the same. `hand: 'left'` mirrors a gesture to the other side.
 
 **Hands.** A hand has a shape by its name (`HAND_SHAPES`: open, wide, relaxed, fist, grip, point, peace, thumb-up) or
 finger by finger: `{ index: 0, thumb: 1, pinky: { bend: [1, 1, 0], spread: 0.5 } }` closes each joint from 0 to 1 and

@@ -4,8 +4,9 @@ import { type ShapeName, SHAPES } from '../model/names.js'
 import type { Actor } from './actor.js'
 import { type Feeling, FEELING_NAMES } from './feelings.js'
 import { type Gait, GAITS } from './gaits.js'
-import { type GestureName, GESTURE_NAMES } from './gestures.js'
-import { headingOf, near } from './math.js'
+import { type Gesture, type GestureName, GESTURE_NAMES } from './gestures.js'
+import { HAND_SHAPE_NAMES } from './hands.js'
+import { EASES, headingOf, near } from './math.js'
 import type { Side } from './rig.js'
 import type { Seat } from './types.js'
 
@@ -39,7 +40,7 @@ export type Order =
   | { stand: null | { at?: number } }
   | { feel: Feeling | 'calm' | (When & { name: Feeling | 'calm'; value?: number; rise?: number; fall?: number }) }
   | { face: When & { shape: ShapeName; amount?: number } }
-  | { gesture: GestureName | (When & { name: GestureName; hand?: Side }) }
+  | { gesture: GestureName | (When & { name: GestureName; hand?: Side }) | (When & Gesture & { hand?: Side }) }
   | { point: Vec3 | (When & { to: Vec3; hand?: Side }) }
   | { reach: Vec3 | (When & { to: Vec3; hand?: Side }) }
   | { pose: PoseName | 'none' | (When & { name: PoseName | 'none'; blend?: number }) }
@@ -118,6 +119,8 @@ export function ordersGuide(): string {
     '- { sit: { height: 0.45 } }  on a seat right behind them, or on: { at: [x, height, z], facing }; { stand: {} } gets up',
     `- { feel: "happy" }  or { feel: { name: "sad", value: 0.6 } }; feelings: ${FEELING_NAMES.join(', ')}; { feel: "calm" } ends them`,
     `- { gesture: "wave" }  gestures: ${GESTURE_NAMES.join(', ')}; hand: "left" for the other hand; until: for longer`,
+    '- { gesture: { seconds: 2, keys: [{ at: 0.2, reach: { right: { at: [-0.2, 0.17, 0.36], fingers: [0, 1, 0], palm: [0, 0, 1] } }, hands: { right: "open" }, ease: "out" }, { at: 0.8, … }] } }  a gesture of their own: each key is a moment, at a share of its time. reach puts the middle of a hand so many metres to their left, up and forward of the chest (from: another joint, as "right_eye", "hips", "left_hand"), fingers and palm say where they face, elbow where the elbow points',
+    `  more in a key: hands: a shape (${HAND_SHAPE_NAMES.join(', ')}) or finger by finger { index: 0, thumb: 1 } from 0 straight to 1 closed; head: [down, to their left, tilted] in degrees; ease: to the next key (${EASES.join(', ')}). repeat: true goes on between the first and the last key; hand: "left" mirrors all of it`,
     '- { point: [2, 1, 3] }  with a straight arm; { reach: { to: [0.3, 1.1, 0.4], hand: "left" } } puts a hand there',
     `- { pose: "squat" }  poses: ${Object.keys(POSES).join(', ')}; { pose: "none" } lets go`,
     '- { say: "Good morning!" }  the mouth moves for the text, without sound',
@@ -231,6 +234,17 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
       return { text: `The shape ${String(o.shape)} is at ${amount} from ${s(at)}, ${lasting}.`, ends: until ?? at }
     }
     case 'gesture': {
+      if (typeof given !== 'string' && o.name === undefined) {
+        if (!Array.isArray(o.keys)) {
+          throw new Error(
+            `gesture needs a name (${GESTURE_NAMES.join(', ')}) or one of their own as { seconds, keys: […] }, like { gesture: "wave" }`,
+          )
+        }
+        // One of their own: all that is not about when and which hand is the gesture.
+        const { at: _at, until: _until, hand: _hand, ...own } = o
+        const ends = actor.gesture(own as unknown as Gesture, { at, until, hand })
+        return { text: `${who} does a gesture of ${o.keys.length} keys from ${s(at)} until ${s(ends)}.`, ends }
+      }
       const gesture = (typeof given === 'string' ? given : o.name) as GestureName
       const ends = actor.gesture(gesture, { at, until, hand })
       return { text: `${who} does "${gesture}" from ${s(at)} until ${s(ends)}.`, ends }

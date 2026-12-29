@@ -5,7 +5,7 @@ import type { Arm, Frame, Leg } from './rig.js'
 import type { FootNow } from './steps.js'
 
 /** Where the middle joint of two bones is that reach from `from` to `to`, bent towards `pole`. */
-function middle(from: Vec3, to: Vec3, first: number, second: number, pole: Vec3): { middle: Vec3; end: Vec3 } {
+export function middle(from: Vec3, to: Vec3, first: number, second: number, pole: Vec3): { middle: Vec3; end: Vec3 } {
   const way = sub(to, from)
   const far = clamp(length(way), Math.abs(first - second) + 1e-4, (first + second) * 0.9995)
   const n = unit(way)

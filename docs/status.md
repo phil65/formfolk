@@ -26,7 +26,7 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   lashes that follow the face shapes; blush, lips, iris with rim and pupil. Sheets: `hair-*.png`, `looks-*.png`.
 - **Acting** (`src/act/`, entry `formfolk/act`): `createActor(figure)` with orders as calls or as data (`tell`), a pure
   function of orders and seconds: idle by manner and seed, `look`, `feel`, a walk made by code (four gaits, feet that
-  stay put and roll from heel to toes, on slopes too, starts and stops over several steps, a run with a flight, steps back and aside), turn, sit (with legs that hang from a high seat) and stand, gestures, eight shapes of a hand with a thumb that closes, `say`. `scripts/shot.ts --order … --at …` makes
+  stay put and roll from heel to toes, on slopes too, starts and stops over several steps, a run with a flight, steps back and aside), turn, sit (with legs that hang from a high seat) and stand, gestures (six built in, or written as data: keys that put a hand at a place, with an ease), eight shapes of a hand with a thumb that closes, `say`. `scripts/shot.ts --order … --at …` makes
   stills, formshot's `--clip` videos. Sheets: `act-*.png`.
 - **Test page** (`demo/`, https://phil65.github.io/formfolk/, every push to `main` deploys it): text on the left with the
   examples and "Another one" (a new seed), the check's messages, sliders made from the schema that write into the text
@@ -84,7 +84,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   shoulder blades small dark edges show from near; with the head turned far the lock beside the face is drawn back in a
   straight line below the ear; near the crown some roots of locks show the darker cap; `curls` are short curved locks,
   not ringlets; hair does not swing.
-- **Acting:** no clips. Who steps back does not look over the shoulder (a `look` at
+- **Acting:** no clips. A hand that a gesture puts at the face is where the face was when they stood upright: it does
+  not follow a head that turns, and a puppet's arm is too short for its chin. Who steps back does not look over the shoulder (a `look` at
   what is behind them does it by hand), and every way ends with the feet together: one told right after another (a walk,
   a step aside, a walk) begins with a new shift of weight, so there is half a second of standing between them.
   A turn on the spot is four steps at most, and nobody pivots on the ball of a foot, so a foot opens up to a quarter
