@@ -589,7 +589,7 @@ if (look) {
 
 - `programOf` and `needsModel` may be asked before the person is checked: a look with a mistake in it names no program. An
   option can not be called as something that every object has (`constructor`, `__proto__`).
-- **Where the file is, the host says.** formfolk checks only how `from` is written: with `/`, without `\\`, `//`, `%`, `:` or
+- **Where the file is, the host says.** formfolk checks only how `from` is written: with `/`, without `\`, `//`, `%`, `:` or
   a line break, up to 200 signs, ending in `.figure.ts`. `../styles/blocks.figure.ts` and `/styles/blocks.figure.ts` pass.
   A host resolves the path against the text's own place and its root, and refuses what leaves the files the person may
   read: do that after resolving, never by looking at the text of the path.

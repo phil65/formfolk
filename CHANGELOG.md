@@ -2,8 +2,10 @@
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-29
+
 - `look.from` may lead up or start at a root: `../styles/blocks.figure.ts` and `/styles/blocks.figure.ts` are fine now, so
-  that people in many folders share one program. formfolk checks how the path is written (with `/`; no `\\`, `//`, `%`,
+  that people in many folders share one program. formfolk checks how the path is written (with `/`; no `\`, `//`, `%`,
   `:` or line break), and the host that finds the file says where it may lead.
 - `describeFigure` leaves out the measures a figure has no place for: who is drawn by a program without a trunk had
   "chest 0.0 cm, waist 0.0 cm".
