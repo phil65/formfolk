@@ -190,6 +190,10 @@ test('the built-in gestures pass the check, and what is wrong with one says what
   )
   expect(key({ hands: { right: { index: 'bent' } } })).toContain('a number from 0 (straight) to 1 (closed)')
   expect(key({ hands: { both: 'fist' } })).toContain('the sides are left and right')
+  expect(key({ hands: { right: { index: Number.NaN } } })).toContain('a number from 0 (straight) to 1 (closed)')
+  expect(key({ hands: { right: { index: { bend: [0, 0, 0], spread: Number.NaN } } } })).toContain(
+    '{ bend: [a, b, c], spread }',
+  )
   expect(key({ reach: { right: [0, 1, 0] } })).toContain('is where the right hand is, like')
   expect(key({ reach: { right: { to: [0, 1, 0] } } })).toContain(
     'has no to. Its fields: at, from, fingers, palm, elbow',
@@ -208,6 +212,11 @@ test('the built-in gestures pass the check, and what is wrong with one says what
     'This gesture can not be made',
   )
   expect(() => tell(actor, { gesture: { hand: 'left' } as never })).toThrow('gesture needs a name (wave, nod')
+  // A gesture with a field of a key beside its keys is still data, and is checked.
+  const stray = { seconds: 2, turns: { right_arm: [0, 0, 0] }, keys: [{ at: 0.5 }] }
+  expect(() => tell(actor, { gesture: stray as never })).toThrow(
+    'A gesture has no turns. Its fields: seconds, keys, repeat',
+  )
   expect(() => makeGesture(rig, { seconds: 1, keys: [{ at: 0.5, aims: { left_eye: [0, 0, 1] } }] })).toThrow(
     'nothing hangs on that joint',
   )

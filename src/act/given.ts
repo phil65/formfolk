@@ -11,8 +11,8 @@ const ARM = ['shoulder', 'arm', 'elbow', 'hand']
 
 const fields = (v: unknown): Record<string, unknown> | undefined =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
-const three = (v: unknown): v is [number, number, number] =>
-  Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n))
+const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const three = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every(number)
 const way = (v: unknown): boolean => three(v) && Math.hypot(...v) > 1e-6
 const unknown = (where: string, given: Record<string, unknown>, names: readonly string[]): string[] => {
   const wrong = Object.keys(given).filter((name) => !names.includes(name))
@@ -37,7 +37,7 @@ function fingersWrong(where: string, given: unknown): string[] {
   const out = unknown(where, hand, FINGERS)
   for (const [finger, shape] of Object.entries(hand)) {
     const { bend, spread } = fields(shape) ?? {}
-    const sound = typeof shape === 'number' || (three(bend) && (spread === undefined || typeof spread === 'number'))
+    const sound = number(shape) || (three(bend) && (spread === undefined || number(spread)))
     if (!sound)
       out.push(`${where}.${finger} is a number from 0 (straight) to 1 (closed), or { bend: [a, b, c], spread }`)
   }

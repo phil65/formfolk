@@ -200,7 +200,8 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
         if (!made.has(key)) made.set(key, makeGesture(rig, GESTURES[which], o.hand === 'left'))
         gesture = made.get(key)!
       } else {
-        gesture = 'turns' in which ? which : makeGesture(rig, which, o.hand === 'left')
+        // What `makeGesture` gave has no keys any more; all else is data and is checked.
+        gesture = 'keys' in which ? makeGesture(rig, which, o.hand === 'left') : which
       }
       const end = o.until ?? o.at + gesture.seconds
       told.gestures.push({ made: gesture, at: o.at, until: end })
