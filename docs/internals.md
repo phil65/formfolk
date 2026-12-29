@@ -441,7 +441,7 @@ hand as it was grown, a thumb goes a share of the way to where its bones point w
 
 **Things in a hand** (`things.ts`, `holding.ts`, `grasp.ts`). formfolk makes none: the host has the object, orders name it, and
 `thingAt(name, t)` says where it is at any second: `{ at, turn, hand, since }`. `placeThing(object, name, actors, t)` of
-`formfolk/three` puts an `Object3D` there.
+`formfolk/three` puts an `Object3D` there; of several actors the one counts who touched it last, and at first the one who has it first.
 
 ```ts
 const has = anna.take('cup', { at: 3, from: [-0.2, 0.8, 0.4], by: [0, 0.05, 0] }) // 3.9

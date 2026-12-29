@@ -91,6 +91,14 @@ export function thingBy(told: Told, thing: string, t: number): ThingNow | undefi
   return { ...thingIn(told, hold, wrist.at, wrist.turn), hand: hold.side, since: hold.taken }
 }
 
+function checkSecond(order: 'take' | 'put', thing: string, at: number): void {
+  if (Number.isFinite(at)) return
+  const like = order === 'take' ? '{ at: 3, from: [x, y, z] }' : '{ at: 8, to: [x, y, z] }'
+  throw new Error(
+    `${order} "${thing}" needs at as a number, not ${String(at)}: the second the hand sets off, like ${order}("${thing}", ${like})`,
+  )
+}
+
 function checkTake(thing: string, { from, by, thick, carry, facing, hand }: TakeOptions): void {
   const given = { from, by }
   for (const field of ['from', 'by'] as const) {
@@ -168,6 +176,7 @@ function checkReach(told: Told, hold: Hold, t: number, to: Vec3, order: 'take' |
 
 /** Takes a thing. Answers the second it is in the hand. */
 export function takeBy(told: Told, thing: string, o: TakeOptions, nearer: (where: Where, t: number) => Side): number {
+  checkSecond('take', thing, o.at)
   checkTake(thing, o)
   const { at: start, by = [0, 0, 0], carry = 'upright', thick = 0.03 } = o
   const before = told.holds.findLast((hold) => hold.thing === thing && endOf(hold) <= start)
@@ -185,6 +194,7 @@ export function takeBy(told: Told, thing: string, o: TakeOptions, nearer: (where
 /** Puts a thing down. Answers the second it stands there. */
 export function putBy(told: Told, thing: string, { at, to }: { at: number; to: Vec3 }): number {
   const who = told.legs.name
+  checkSecond('put', thing, at)
   if (!isPlace(to)) {
     throw new Error(
       `put "${thing}" needs to: the place it shall stand at, as three numbers in metres, [x, y, z] with y up, like [0.2, 0.75, 0.4]`,

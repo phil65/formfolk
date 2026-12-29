@@ -116,9 +116,60 @@ export function visitsAt(told: Told, t: number): Visit[] {
   )
 }
 
+/**
+ * What the eyes of somebody who takes or puts something are on, and how much, 0 to 1. From one thing to the next they go
+ * as the hands do.
+ */
+export function eyedAt(visits: readonly Visit[]): { place: Vec3; drawn: number } | undefined {
+  let place: Vec3 = [0, 0, 0]
+  let sum = 0
+  let drawn = 0
+  for (const { thing, share } of visits) {
+    const weight = smooth(share)
+    place = add(place, scaled(thing, weight))
+    sum += weight
+    drawn = Math.max(drawn, smooth(share / 0.6))
+  }
+  return sum > 0 ? { place: scaled(place, 1 / sum), drawn } : undefined
+}
+
 /** How far somebody bends at most to reach something: degrees of the hips and of the back, and the hips back and down. */
 const STOOP = { hips: 48, back: 36, away: 0.15, down: 0.45 }
 const lengthOf = (rig: Rig, side: Side) => rig.arms[side].upper + rig.arms[side].fore
+
+/** Shares of the bend that are tried first, one so far from the next. */
+const TRIED = 0.125
+
+/** The least bend, 0 to 1, with which nothing is missing any more; where that is never so, the one that misses least. */
+function leastBend(missing: (bend: number) => number): number {
+  let best = 0
+  let least = missing(0)
+  for (let bend = TRIED; bend <= 1 && least > 0; bend += TRIED) {
+    const now = missing(bend)
+    if (now >= least) continue
+    best = bend
+    least = now
+  }
+  if (least > 0) {
+    // Between the tries around the best one there may be a better one, if only by a little.
+    let [low, high] = [Math.max(0, best - TRIED), Math.min(1, best + TRIED)]
+    for (let i = 0; i < 12; i++) {
+      const third = (high - low) / 3
+      if (missing(low + third) <= missing(high - third)) high -= third
+      else low += third
+    }
+    if (missing(low) > 0 && missing(high) > 0) return missing(low) <= missing(high) ? low : high
+    best = missing(low) <= 0 ? low : high
+  }
+  if (best === 0) return 0
+  let [low, high] = [Math.max(0, best - TRIED), best]
+  while (high - low > 1e-3) {
+    const middle = (low + high) / 2
+    if (missing(middle) > 0) low = middle
+    else high = middle
+  }
+  return high
+}
 
 /**
  * Bends the body as far as an arm needs to get to a thing: hips and back forward, the hips away from it and, for what is
@@ -141,16 +192,7 @@ export function stoop(frame: Frame, told: Told, visits: readonly Visit[], { ahea
     const reach = 0.95 * lengthOf(rig, hold.side)
     const { arm } = rig.arms[hold.side]
     const missing = (at: number) => (bend(at), length(sub(wrist, frame.place(arm))) - reach)
-    if (missing(0) <= 0) continue
-    let [low, high] = [0, 0]
-    while (high < 1 && missing(high) > 0) [low, high] = [high, Math.min(1, high + 0.125)]
-    for (let i = 0; i < 7 && missing(high) <= 0; i++) {
-      const middle = (low + high) / 2
-      if (missing(middle) > 0) low = middle
-      else high = middle
-      if (high - low < 1e-3) break
-    }
-    most = Math.max(most, high * smooth(share))
+    most = Math.max(most, leastBend(missing) * smooth(share))
   }
   bend(most)
   return (STOOP.hips + STOOP.back) * most
@@ -169,8 +211,9 @@ export function carryThings(frame: Frame, told: Told, t: number, { sitting }: Ca
     const weight = carries(hold, t)
     if (weight === 0) continue
     const arm = rig.arms[hold.side]
-    const [x, , z] = turned(frame.world(rig.joint.spine_3), [0, 0, 1])
-    const facing = headingOf(x, z)
+    // From where its left is: a chest that is bent all the way down has its front to the floor or behind it.
+    const [x, , z] = turned(frame.world(rig.joint.spine_3), [1, 0, 0])
+    const facing = headingOf(-z, x)
     const [ahead, out] = [forward(facing), scaled(leftward(facing), hold.side === 'left' ? 1 : -1)]
     const shoulder = frame.place(arm.arm)
     let to: Vec3

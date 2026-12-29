@@ -2,7 +2,7 @@ import { add, inverse, scaled, sub, times, turned } from '../figure/math.js'
 import type { Pose, Quat, Vec3 } from '../figure/types.js'
 import { SHAPES } from '../model/names.js'
 import { gestureAt } from './gestures.js'
-import { carryThings, fetchThings, stoop, visitsAt } from './holding.js'
+import { carryThings, eyedAt, fetchThings, stoop, visitsAt } from './holding.js'
 import { carriedAt, heightAt, seatingOf } from './hips.js'
 import { armAt, armTo, blendArm, setLeg } from './limbs.js'
 import { clamp, lerp, mix, near, pitch, RAD, roll, slerp, slerpPast, smooth, yaw } from './math.js'
@@ -65,12 +65,9 @@ export function poseOf(told: Told, t: number): Pose {
   const wander = alive * manner.restless
   // Who looks at nothing in particular looks at what they take or put down.
   const visits = visitsAt(told, t)
-  const sees = visits.reduce<(typeof visits)[number] | undefined>(
-    (a, b) => (a && a.share >= b.share ? a : b),
-    undefined,
-  )
-  const seen = sees && { where: sees.thing, at: t, until: t }
-  const drawn = sees ? smooth(sees.share / 0.6) : 0
+  const eyed = eyedAt(visits)
+  const seen = eyed && { where: eyed.place, at: t, until: t }
+  const drawn = eyed?.drawn ?? 0
   // Who looks at nothing in particular looks where they turn to, before the body gets there.
   const early = clamp(legs.at(t + 0.35).heading - at.heading, -40, 40)
   const [headAround, headUp] = following(told, t, 0.55, (look) => {

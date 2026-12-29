@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Object3D } from 'three'
-import { type Actor, createActor, type Order, ordersGuide, tell } from '../src/act'
+import { type Actor, checkMotion, createActor, type Order, ordersGuide, tell } from '../src/act'
 import { graspOf } from '../src/act/grasp'
 import { buildFigure, type Figure, jointsOf, type Pose, turned, type Vec3 } from '../src/figure'
 import { rigOf } from '../src/act'
@@ -251,4 +251,97 @@ test('the orders as data say what will happen, and what is wrong with them', () 
     tell(other, order, 0)
   }
   expect(other.things).toEqual(['cup', 'bag'])
+})
+
+test('nobody bends for a place above them, and what is out of reach says how much is really missing', () => {
+  const who = createActor(anna)
+  const high: Vec3 = [-0.169, 1.85, 0.05]
+  const has = who.take('cup', { at: 0, from: high })
+  expect(far(who.thingAt('cup', has)!.at, high)).toBeLessThan(0.01)
+  const hips = (t: number) => joint(anna, who.poseAt(t), 'hips')
+  expect(far(hips(has), hips(0))).toBeLessThan(0.03)
+  const missing = (y: number) => {
+    try {
+      createActor(anna).take('cup', { at: 0, from: [-0.169, y, 0.05] })
+    } catch (e) {
+      return Number((e as Error).message.match(/([\d.]+) m farther/)![1])
+    }
+    return 0
+  }
+  expect(missing(2)).toBeLessThan(0.2)
+  expect(missing(2.2) - missing(2)).toBeCloseTo(0.2, 1)
+})
+
+test('a cup stays before somebody whose chest is bent to the floor', () => {
+  const who = createActor(anna, { idle: false, manner: 'tired' })
+  who.feel('sad', 1, { at: 0 })
+  who.take('cup', { at: 0, hand: 'right' })
+  who.take('bag', { at: 1, from: [0.25, 0.25, 0.3], carry: 'hanging', hand: 'left' })
+  let before = who.thingAt('cup', 1)!.at
+  for (let t = 1.01; t < 3; t += 0.01) {
+    const { at, turn } = who.thingAt('cup', t)!
+    expect(far(at, before)).toBeLessThan(0.04)
+    expect(turned(turn, [0, 0, 1])[2]).toBeGreaterThan(0.9)
+    before = at
+  }
+  expect(checkMotion(who).findings.filter(({ kind }) => kind === 'jump')).toEqual([])
+})
+
+test('a thing that several people take is at first where the first of them finds it, whatever their order', () => {
+  const { who: first, from, to, down } = carrying(anna)
+  const second = createActor(bruno, { at: [0, 0, 3.2], facing: 180 })
+  second.take('cup', { at: down + 1, from: to })
+  const cup = new Object3D()
+  for (const actors of [
+    [first, second],
+    [second, first],
+  ]) {
+    placeThing(cup, 'cup', actors, 0)
+    expect(cup.position.toArray()).toEqual([...from])
+    placeThing(cup, 'cup', actors, down + 0.5)
+    expect(cup.position.toArray()).toEqual([...to])
+  }
+  // Nobody has it yet, and the first to have it has it from nowhere: it is not shown where it will be put.
+  const late = createActor(anna)
+  late.take('letter', { at: 5 })
+  const put = late.put('letter', { at: 6, to: [-0.1, 0.85, 0.3] })
+  const reader = createActor(bruno, { at: [0, 0, 0.75], facing: 180 })
+  reader.take('letter', { at: put + 1, from: [-0.1, 0.85, 0.3] })
+  for (const [t, shown] of [
+    [1, false],
+    [5.5, true],
+    [put + 0.5, true],
+  ] as const) {
+    placeThing(cup, 'letter', [reader, late], t)
+    expect(cup.visible).toBe(shown)
+  }
+})
+
+test('head and eyes go from what is taken to where it is put without a jump', () => {
+  const who = createActor(anna, { idle: false })
+  const has = who.take('cup', { at: 0, from: [-0.25, 0.85, 0.3] })
+  who.put('cup', { at: has, to: [0.25, 0.85, 0.3] })
+  for (const name of ['head', 'left_eye'] as const) {
+    const j = JOINTS.indexOf(name) * 4
+    const turn = (t: number) => who.poseAt(t).turns.slice(j, j + 4)
+    let before = turn(0)
+    for (let t = 0.002; t < has + 2; t += 0.002) {
+      const now = turn(t)
+      const same = Math.abs(now.reduce((sum, x, i) => sum + x * before[i]!, 0))
+      expect((2 * Math.acos(Math.min(1, same)) * 180) / Math.PI).toBeLessThan(1)
+      before = now
+    }
+  }
+})
+
+test('take and put need the second as a number', () => {
+  const who = createActor(anna)
+  expect(() => who.take('bag', { at: NaN })).toThrow('take "bag" needs at as a number, not NaN')
+  expect(() => who.take('bag', {} as never)).toThrow('like take("bag", { at: 3, from: [x, y, z] })')
+  expect(who.things).toEqual([])
+  who.take('bag', { at: 0 })
+  expect(() => who.put('bag', { at: Infinity, to: [0, 0.85, 0.3] })).toThrow('put "bag" needs at as a number')
+  expect(() => tell(who, { put: { thing: 'bag', to: [0, 0.85, 0.3], at: NaN } })).toThrow('needs at as a number')
+  expect(() => tell(who, { take: { thing: 'bag', at: NaN } })).toThrow('needs at as a number')
+  expect(who.thingAt('bag', 9)!.hand).toBe('right')
 })
