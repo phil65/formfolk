@@ -257,7 +257,7 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
       const ends = name === 'point' ? (until ?? at + 2) : (until ?? at)
       const what = name === 'point' ? 'points at' : 'puts the hand to'
       return {
-        text: `${who} ${what} ${place(to)} with the ${hand} hand from ${s(at)}, ${name === 'point' ? `until ${s(ends)}` : lasting}.`,
+        text: `${who} ${what} ${place(to)} with the ${hand ?? 'nearer'} hand from ${s(at)}, ${name === 'point' ? `until ${s(ends)}` : lasting}.`,
         ends,
       }
     }

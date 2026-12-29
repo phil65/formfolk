@@ -289,6 +289,7 @@ test('every order as data answers in words when it ends, and a wrong one says wh
     const answer = tell(actor, order, now)
     told.add(Object.keys(order)[0]!)
     expect(answer.text).toMatch(/^(Anna|The shape) .* \d+(\.\d)? s/)
+    expect(answer.text).not.toContain('undefined')
     expect(Number.isFinite(answer.ends)).toBe(true)
     expect(answer.ends).toBeGreaterThanOrEqual(now)
     now = Math.max(now, answer.ends, actor.busyUntil) + 0.5

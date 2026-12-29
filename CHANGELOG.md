@@ -21,6 +21,7 @@
   to the agent that wrote the orders: feet that slide or are under the ground, jumps, a hand that does not get where it was
   told (and how many cm are missing), a hand in the own head or trunk, two orders for the same arm. Each finding has its
   part, its seconds, an amount and a message that says what to do. `scripts/shot.ts` prints them with `--check`.
+- The sentence for `reach` and `point` without a `hand` said "with the undefined hand"; it says "with the nearer hand".
 
 ## [0.9.1] - 2026-12-29
 
