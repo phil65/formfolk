@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
 - What hangs from a hand swings: a bag taken with `carry: 'hanging'` goes forward and back with a walk, out in a turn, and
   hangs still about two seconds after a stop. It hangs down from a hand that waves or points, too; until now it turned with
   the hand. `thingAt` and `placeThing` have it in their answer, for any second in any order.
