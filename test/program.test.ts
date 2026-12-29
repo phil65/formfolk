@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import {
   buildFigure,
   checkPerson,
+  describeFigure,
   type Draft,
   EXAMPLES,
   figureDice,
@@ -77,15 +78,29 @@ test('a file that is none, or fields that are not there, are told with what to w
     'error: look: a program that draws people is a file that ends in .figure.ts: write blocks.figure.ts',
   ])
   expect(look('blocks.figure.js')).toEqual([expect.stringContaining('write blocks.figure.ts')])
+  // Where a path may lead is the host's to say: beside the text, above it or from a root, all are written right.
   for (const path of [
-    '/home/blocks.figure.ts',
+    '/styles/blocks.figure.ts',
     '../blocks.figure.ts',
     'a/../../blocks.figure.ts',
+    './blocks.figure.ts',
+  ]) {
+    expect([path, look(path), look({ from: path })]).toEqual([path, [], []])
+    expect(programOf({ look: path as 'a.figure.ts' })).toMatchObject({ from: path, name: 'blocks' })
+  }
+  for (const path of [
     'C:\\blocks.figure.ts',
+    'a\\blocks.figure.ts',
+    '//host/blocks.figure.ts',
+    'a//blocks.figure.ts',
+    'x:blocks.figure.ts',
   ])
     expect(look(path)).toEqual([
-      expect.stringMatching(/^error: look must be a path that goes down .* write blocks\.figure\.ts, got "/),
+      expect.stringMatching(
+        /^error: look must be a path of up to 200 signs written with \/, like styles\/blocks\.figure\.ts, .*, got "/,
+      ),
     ])
+  expect(look(`${'a/'.repeat(100)}blocks.figure.ts`)).toHaveLength(1)
   expect(look('.figure.ts')).toHaveLength(1)
   expect(look('robot')).toEqual([
     'error: look must be "natural", "puppet" or a program like blocks.figure.ts, got "robot"',
@@ -125,21 +140,28 @@ test('nothing of the body model is said about who a program draws, and the judge
 test('the schema has the file and its values', () => {
   const { anyOf } = (PERSON_SCHEMA as { properties: { look: { anyOf: { pattern: string }[] } } }).properties.look
   const file = new RegExp(anyOf[1]!.pattern)
-  for (const fine of ['blocks.figure.ts', './a/b.figure.ts', 'a..b.figure.ts'])
-    expect([fine, file.test(fine)]).toEqual([fine, true])
-  for (const wrong of [
+  for (const fine of [
+    'blocks.figure.ts',
+    './a/b.figure.ts',
+    'a..b.figure.ts',
     '/a.figure.ts',
     '../a.figure.ts',
     'a/../b.figure.ts',
+  ])
+    expect([fine, file.test(fine)]).toEqual([fine, true])
+  for (const wrong of [
     'a.ts',
     '.figure.ts',
     'a/.figure.ts',
     'C:\\a.figure.ts',
+    '//a/b.figure.ts',
+    'a//b.figure.ts',
+    'http://a/b.figure.ts',
   ])
     expect([wrong, file.test(wrong)]).toEqual([wrong, false])
 })
 
-test('no line break and no other sign that is none hides a way up', () => {
+test('no line break and no other sign that is none is in a path', () => {
   const file = new RegExp(
     (PERSON_SCHEMA as { properties: { look: { anyOf: { pattern: string }[] } } }).properties.look.anyOf[1]!.pattern,
   )
@@ -160,8 +182,8 @@ test('no line break and no other sign that is none hides a way up', () => {
 })
 
 test('a look that is none is asked before it is checked: no program, and nothing is thrown', () => {
-  const looks = [{}, { values: { edge: 1 } }, { from: 123 }, { from: null }, { from: '../a.figure.ts' }, 3, [], true]
-  for (const look of [...looks, 'robot', '/a.figure.ts', NaN]) {
+  const looks = [{}, { values: { edge: 1 } }, { from: 123 }, { from: null }, { from: 'a\\b.figure.ts' }, 3, [], true]
+  for (const look of [...looks, 'robot', '//a.figure.ts', NaN]) {
     const person = { look } as unknown as Person
     expect([look, programOf(person), needsModel(person)]).toEqual([look, undefined, true])
   }
@@ -324,6 +346,9 @@ test('one route from a person to a figure: heard, made, checked, built', async (
   expect(problems).toEqual([])
   expect([figure!.name, figure!.manner, figure!.model]).toEqual(['Bo', 'proud', 'box-1'])
   expect(draft).toBe(box)
+  // In words: no measure of a trunk that is not there.
+  expect(describeFigure(figure!)).toMatch(/^Bo, 1\.\d\d m tall/)
+  expect(describeFigure(figure!)).not.toMatch(/\b0\.0 cm/)
   await runProgram(program, person, { edge: 2 })
   expect(asked).toEqual(['Bo', { edge: 1 }, 'Bo', { edge: 2 }])
 })

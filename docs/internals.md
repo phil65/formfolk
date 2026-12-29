@@ -589,6 +589,10 @@ if (look) {
 
 - `programOf` and `needsModel` may be asked before the person is checked: a look with a mistake in it names no program. An
   option can not be called as something that every object has (`constructor`, `__proto__`).
+- **Where the file is, the host says.** formfolk checks only how `from` is written: with `/`, without `\\`, `//`, `%`, `:` or
+  a line break, up to 200 signs, ending in `.figure.ts`. `../styles/blocks.figure.ts` and `/styles/blocks.figure.ts` pass.
+  A host resolves the path against the text's own place and its root, and refuses what leaves the files the person may
+  read: do that after resolving, never by looking at the text of the path.
 - `runProgram` never throws for what a program does, and `checkDraft` ends with whatever it is given (up to 250,000 values). It goes `heardOf` (the person with every field filled in, and `given`: what
   the text says itself), `make`, `checkDraft`, `buildDraft`. A program that throws is a problem with its `line`, if the error has a
   numeric `line`.

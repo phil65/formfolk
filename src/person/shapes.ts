@@ -323,11 +323,15 @@ export const USUAL = {
 
 // ── A look that is a program ────────────────────────────────────────────────
 
-/** A path from the text to its program: relative, only downwards, and written the same on every computer. */
+/**
+ * A path from the text to its program, written the same on every computer: with `/`, beside the text (`blocks.figure.ts`,
+ * `../styles/blocks.figure.ts`) or from a root (`/styles/blocks.figure.ts`). Where it may lead is the host's to say: it
+ * finds the file, and keeps to what the person may read.
+ */
 /** Line breaks and all else that is no letter: no name of a file has them, and `.` in a pattern stops at some. */
 const SIGNS = String.raw`\u0000-\u001f\u007f-\u009f\u2028\u2029`
-const DOWNWARDS = String.raw`^(?!/)(?!(?:.*/)?\.\./)[^\\:*?"<>|%${SIGNS}]*[^/\\:*?"<>|%${SIGNS}]\.figure\.ts$`
-const FIGURE_FILE = new RegExp(DOWNWARDS)
+const WRITTEN = String.raw`^(?!.*//)[^\\:*?"<>|%${SIGNS}]*[^/\\:*?"<>|%${SIGNS}]\.figure\.ts$`
+const FIGURE_FILE = new RegExp(WRITTEN)
 const SIGN = new RegExp(`[${SIGNS}]`)
 const NOT_IN_A_NAME = new RegExp(`[%${SIGNS}]`, 'g')
 const LONGEST_FILE = 200
@@ -346,8 +350,12 @@ export function fileMistake(name: string, v: unknown): string | undefined {
     const bare = bareOf(v)
     return `${name}: a program that draws people is a file that ends in .figure.ts: write ${bare || 'blocks'}.figure.ts`
   }
-  const file = v.split(/[/\\]/).at(-1)!.replace(NOT_IN_A_NAME, '')
-  return `${name} must be a path that goes down from where the text is, without a / before it, .., % or \\: put the program there and write ${file === '.figure.ts' ? 'blocks.figure.ts' : file}, got ${got(v)}`
+  const file = v
+    .split(/[/\\:]/)
+    .at(-1)!
+    .replace(NOT_IN_A_NAME, '')
+    .replace(/[*?"<>|]/g, '')
+  return `${name} must be a path of up to ${LONGEST_FILE} signs written with /, like styles/${file === '.figure.ts' ? 'blocks.figure.ts' : file}, without \\, //, %, : or a sign like * and ?, got ${got(v)}`
 }
 /** What every object has already: a value of that name would be there without being set, or change the object. */
 const RESERVED = [
@@ -364,7 +372,7 @@ const looksLikeFile = (v: unknown): v is string => typeof v === 'string' && /[/\
 const lookWords = oneOf(LOOKS, {
   ...{ real: 'natural', realistic: 'natural', human: 'natural', doll: 'puppet', toy: 'puppet' },
 })
-const fileSchema = { type: 'string', pattern: DOWNWARDS, maxLength: LONGEST_FILE }
+const fileSchema = { type: 'string', pattern: WRITTEN, maxLength: LONGEST_FILE }
 /** Its fields, when it has some, are looked at by the check. */
 const look = test(
   `${LOOKS.join(', ')}, a file`,

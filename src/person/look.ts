@@ -3,7 +3,10 @@ import { fileMistake, isOptionName, isOptionValue, isRecord } from './shapes.js'
 import type { FigureFile, LookValues, Person } from './types.js'
 
 export interface LookProgram {
-  /** The file as the text names it, `figures/blocks.figure.ts`: a path from where the text is. */
+  /**
+   * The file as the text names it: `figures/blocks.figure.ts` and `../styles/blocks.figure.ts` from where the text is,
+   * `/styles/blocks.figure.ts` from a root. Only how it is written is checked: the host says where it may lead.
+   */
   from: FigureFile
   /** Its name without folder and ending, `blocks`: for `FigureProgram.name`, which its dice go by. */
   name: string
