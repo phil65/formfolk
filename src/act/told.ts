@@ -3,6 +3,7 @@ import type { Walk } from '../person/types.js'
 import { type Feeling, FEELING_FACES, FEELINGS, type FeelingShape } from './feelings.js'
 import type { MannerShape } from './gaits.js'
 import type { Made } from './gestures.js'
+import type { Hold } from './holding.js'
 import type { Legs } from './legs.js'
 import { forward, lerp, RAD, smooth, span } from './math.js'
 import type { Rig, Side } from './rig.js'
@@ -37,6 +38,8 @@ export interface Told {
   reaches: (Timed & { where: Where; side: () => Side })[]
   poses: (Timed & { pose: Pose; blend: number })[]
   speeches: Speech[]
+  /** What they take, hold and put down. */
+  holds: Hold[]
 }
 
 /** What `checkMotion` reads of it: of the legs only where the feet are planned, and the ground. */

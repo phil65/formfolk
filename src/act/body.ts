@@ -2,6 +2,7 @@ import { add, inverse, scaled, sub, times, turned } from '../figure/math.js'
 import type { Pose, Quat, Vec3 } from '../figure/types.js'
 import { SHAPES } from '../model/names.js'
 import { gestureAt } from './gestures.js'
+import { carryThings, fetchThings, stoop, visitsAt } from './holding.js'
 import { carriedAt, heightAt, seatingOf } from './hips.js'
 import { armAt, armTo, blendArm, setLeg } from './limbs.js'
 import { clamp, lerp, mix, near, pitch, RAD, roll, slerp, slerpPast, smooth, yaw } from './math.js'
@@ -62,13 +63,29 @@ export function poseOf(told: Told, t: number): Pose {
   }
   const [chestLook] = following(told, t, 0.9, (look) => (look ? [chestFor(around(look)[0]), 0] : [0, 0]))
   const wander = alive * manner.restless
+  // Who looks at nothing in particular looks at what they take or put down.
+  const visits = visitsAt(told, t)
+  const sees = visits.reduce<(typeof visits)[number] | undefined>(
+    (a, b) => (a && a.share >= b.share ? a : b),
+    undefined,
+  )
+  const seen = sees && { where: sees.thing, at: t, until: t }
+  const drawn = sees ? smooth(sees.share / 0.6) : 0
   // Who looks at nothing in particular looks where they turn to, before the body gets there.
   const early = clamp(legs.at(t + 0.35).heading - at.heading, -40, 40)
   const [headAround, headUp] = following(told, t, 0.55, (look) => {
-    if (!look)
-      return [0.8 * early + wander * 7 * held(t, 4.3, 0.7, seed, 'head'), wander * 3 * held(t, 5.3, 0.8, seed, 'chin')]
-    const [yawTo, up] = around(look)
-    return [headFor(yawTo), clamp(up * 0.7, -40, 30)]
+    const at = (to: Look): [number, number] => {
+      const [yawTo, up] = around(to)
+      return [headFor(yawTo), clamp(up * 0.7, -40, 30)]
+    }
+    if (look) return at(look)
+    const idle = [
+      0.8 * early + wander * 7 * held(t, 4.3, 0.7, seed, 'head'),
+      wander * 3 * held(t, 5.3, 0.8, seed, 'chin'),
+    ] as const
+    if (!seen) return idle
+    const [a, b] = at(seen)
+    return [lerp(idle[0], a, drawn), lerp(idle[1], b, drawn)]
   })
 
   // Spine: against the hips, bowed by speed, manner and feeling, lifted by breath.
@@ -79,18 +96,20 @@ export function poseOf(told: Told, t: number): Pose {
   }
   const third = times(yaw(spine.yaw), times(roll(spine.roll), pitch(spine.pitch)))
   for (const name of ['spine_1', 'spine_2', 'spine_3'] as const) frame.set(joint[name], third)
-  const chest = frame.world(joint.spine_3)
   const back = manner.shoulders
   const up = 0.7 * breath + felt.shoulders
   frame.set(joint.left_shoulder, times(yaw(back), roll(up)))
   frame.set(joint.right_shoulder, times(yaw(-back), roll(-up)))
 
-  // Arms swing against the legs.
+  const bent = stoop(frame, told, visits, carried)
+  const chest = frame.world(joint.spine_3)
+
+  // Arms swing against the legs, and hang down from a back that is bent.
   const swing = 22 * manner.swing * lerp(1, gait.swing, going) * spread
   for (const side of SIDES) {
     const arm = rig.arms[side]
     const swung = clamp(side === 'left' ? -swing : swing, -55, 55)
-    const forth = swung - going * gait.back
+    const forth = swung - going * gait.back + 0.9 * bent
     const elbow = going * gait.elbow + Math.max(0, swung) * 0.35
     // In front of the belly the forearms point inward; behind, a hand passes beside the hip.
     const out = side === 'left' ? 1 : -1
@@ -129,6 +148,8 @@ export function poseOf(told: Told, t: number): Pose {
     }
   }
 
+  carryThings(frame, told, t, carried)
+
   // Gestures over that, and what they add to the head.
   let nod: Vec3 = [0, 0, 0]
   for (const gesture of told.gestures) {
@@ -164,7 +185,7 @@ export function poseOf(told: Told, t: number): Pose {
   const headTo = times(
     yaw(at.heading + chestLook + headAround + nod[1]),
     times(
-      pitch(manner.head + felt.head + nod[0] - headUp),
+      pitch(manner.head + felt.head + nod[0] - headUp + 0.5 * bent),
       roll(felt.tilt + nod[2] + wander * 1.5 * drift(t, 6.1, seed, 'tilt')),
     ),
   )
@@ -175,16 +196,21 @@ export function poseOf(told: Told, t: number): Pose {
   const between = mix(frame.place(joint.left_eye), frame.place(joint.right_eye), 0.5)
   const fromHead: Quat = inverse(headTo)
   const [eyesAround, eyesUp] = following(told, t, 0.13, (look) => {
-    if (!look)
+    const at = (one: Look): [number, number] => {
+      const to = turned(fromHead, sub(lookedAt(one, t, between), between))
       return [
-        0.4 * early + wander * 6 * held(t, 1.9, 0.07, seed, 'eyes'),
-        wander * 3 * held(t, 2.7, 0.07, seed, 'lids'),
+        clamp(Math.atan2(to[0], to[2]) / RAD, -EYES.around, EYES.around),
+        clamp(Math.atan2(to[1], Math.hypot(to[0], to[2])) / RAD, -EYES.down, EYES.up),
       ]
-    const to = turned(fromHead, sub(lookedAt(look, t, between), between))
-    return [
-      clamp(Math.atan2(to[0], to[2]) / RAD, -EYES.around, EYES.around),
-      clamp(Math.atan2(to[1], Math.hypot(to[0], to[2])) / RAD, -EYES.down, EYES.up),
-    ]
+    }
+    if (look) return at(look)
+    const idle = [
+      0.4 * early + wander * 6 * held(t, 1.9, 0.07, seed, 'eyes'),
+      wander * 3 * held(t, 2.7, 0.07, seed, 'lids'),
+    ] as const
+    if (!seen) return idle
+    const [a, b] = at(seen)
+    return [lerp(idle[0], a, drawn), lerp(idle[1], b, drawn)]
   })
   const eyes = times(yaw(eyesAround), pitch(-eyesUp))
   frame.set(joint.left_eye, eyes)
@@ -203,6 +229,13 @@ export function poseOf(told: Told, t: number): Pose {
       const to: Quat = [pose.turns[j * 4]!, pose.turns[j * 4 + 1]!, pose.turns[j * 4 + 2]!, pose.turns[j * 4 + 3]!]
       frame.turns.set(slerp(frame.get(j), j === 0 ? times(facing, to) : to, weight), j * 4)
     }
+  }
+
+  if (told.holds.length) {
+    // The poses above were set past the frame: from here on it stands as they have it.
+    frame.move(root)
+    frame.set(0, frame.get(0))
+    fetchThings(frame, told, t, visits, carried)
   }
 
   // The face: feelings are in already; lids follow the eyes, the mouth speaks, the eyes blink.

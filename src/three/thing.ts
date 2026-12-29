@@ -1,0 +1,25 @@
+import type { Object3D } from 'three'
+import type { Actor } from '../act/actor.js'
+import type { ThingNow } from '../act/things.js'
+
+/**
+ * Puts a host's object where a thing is at a second: it stands, is in somebody's hand, or is hidden while nobody has it
+ * yet. With several actors that take it one after the other, the one counts who touched it last. The object has to hang
+ * where the people do, on the stage itself say, and its zero point is where the hand holds it unless `by` says another.
+ */
+export function placeThing(object: Object3D, thing: string, actors: Actor | readonly Actor[], t: number): void {
+  const all = 'thingAt' in actors ? [actors] : actors
+  const theirs = all.filter((actor) => actor.things.includes(thing))
+  if (!theirs.length) {
+    throw new Error(`Nobody was told to take "${thing}": write actor.take("${thing}", { at, from: [x, y, z] }) before`)
+  }
+  let now: ThingNow | undefined
+  for (const actor of theirs) {
+    const one = actor.thingAt(thing, t)
+    if (one && (!now || one.since > now.since)) now = one
+  }
+  object.visible = now !== undefined
+  if (!now) return
+  object.position.set(...now.at)
+  object.quaternion.set(...now.turn)
+}

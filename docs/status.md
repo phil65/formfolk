@@ -93,6 +93,9 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   On stairs feet stand level, but a foot that swings knows nothing of the edges between. Long steps end where legs do (a
   walk of more than about 2 m/s and a run of more than 6 only get quicker), and a swinging foot may cut its way short
   by 3 cm at such speeds. Arms stop when the feet do; they do not swing out.
+- **Things in a hand:** around something thicker than about 3 cm the thumb stands up along it instead of going round; open
+  fingers on their way to a mug's handle pass through the mug; a bag hangs still, it does not swing, and nothing stops an arm or a
+  thing from passing through a table.
 - **Coarse body:** `chest` and `underbust` are cut 2 cm lower than on the fine body (each mesh searches its own widest
   chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
   Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the
@@ -124,7 +127,7 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   close together. Not looked into yet.
 - A host that caches built figures needs the version: `formfolk/package.json` can be imported now.
 - With a model's `judge`, the plain range warnings are left out on purpose: the model knows better what is far.
-- Asked for and not there: children, beards, glasses, hats, patterns on cloth, taking and putting things.
+- Asked for and not there: children, beards, glasses, hats, patterns on cloth. Taking and putting things is there since (`take`, `put`).
 
 ## Open questions
 

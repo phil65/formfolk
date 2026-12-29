@@ -3,6 +3,7 @@ import {
   Box3,
   BoxGeometry,
   Color,
+  Group,
   DirectionalLight,
   GridHelper,
   DoubleSide,
@@ -35,7 +36,7 @@ import {
   SHAPES,
 } from '../src/index.js'
 import { checkMotion, createActor, type HandShape, type Order, shapeHand, tell } from '../src/act/index.js'
-import { figureObject } from '../src/three/index.js'
+import { figureObject, placeThing } from '../src/three/index.js'
 
 /** One person as one row of the sheet. */
 export interface Take {
@@ -51,6 +52,12 @@ export interface Take {
   at?: number
   /** Both hands in this shape. */
   hand?: HandShape
+}
+
+/** A plain box: its size and where its middle is, in metres. */
+export interface Block {
+  size: [number, number, number]
+  at?: [number, number, number]
 }
 
 export interface Job {
@@ -72,6 +79,10 @@ export interface Job {
   grid?: number
   /** A picture to compare with is served at `/under`; this much of it shows over each view, 0 to 1. */
   under?: number
+  /** Things they take, by name: boxes around the thing's zero point. */
+  things: Record<string, Block | Block[]>
+  /** Boxes that stand in the room. */
+  blocks: Block[]
 }
 
 /** From where a view looks: degrees around the person (0 the front, 90 their left), and what it frames. */
@@ -172,6 +183,18 @@ function squares(pen: CanvasRenderingContext2D, x: number, y: number, job: Job):
   pen.restore()
 }
 
+const painted = new MeshStandardMaterial({ color: 0xc8553d, roughness: 0.6 })
+function boxes(blocks: Block | Block[], material: MeshStandardMaterial): Group {
+  const group = new Group()
+  for (const { size, at } of Array.isArray(blocks) ? blocks : [blocks]) {
+    const box = new Mesh(new BoxGeometry(...size), material)
+    if (at) box.position.set(...at)
+    box.castShadow = box.receiveShadow = true
+    group.add(box)
+  }
+  return group
+}
+
 async function draw(job: Job): Promise<string> {
   const under = await pictureOf(job)
   const model = job.takes.some(({ person, draft }) => !draft && needsModel(person))
@@ -200,6 +223,8 @@ async function draw(job: Job): Promise<string> {
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   scene.add(floor)
+
+  scene.add(boxes(job.blocks, wood))
 
   const sheet = document.createElement('canvas')
   const label = job.labels ? 22 : 0
@@ -247,6 +272,7 @@ async function draw(job: Job): Promise<string> {
     const make = POSES[poseName as PoseName]
     if (!make) throw new Error(`There is no pose "${poseName}". There are: ${Object.keys(POSES).join(', ')}`)
     let pose = make(figure)
+    const things: Group[] = []
     if (orders) {
       const actor = createActor(figure)
       for (const order of orders) said.push(tell(actor, order, 0).text)
@@ -255,6 +281,11 @@ async function draw(job: Job): Promise<string> {
         said.push(measured, ...(findings.length ? findings.map(({ message }) => `- ${message}`) : ['Nothing found.']))
       }
       pose = actor.poseAt(at ?? 0)
+      for (const [name, blocks] of Object.entries(job.things)) {
+        const thing = boxes(blocks, painted)
+        placeThing(thing, name, actor, at ?? 0)
+        things.push(thing)
+      }
     }
     if (hand) for (const side of ['left', 'right'] as const) shapeHand(figure, pose, side, hand)
     for (const [name, amount] of Object.entries(shapes)) {
@@ -262,7 +293,7 @@ async function draw(job: Job): Promise<string> {
       if (at < 0) throw new Error(`There is no face shape "${name}". There are: ${SHAPES.join(', ')}`)
       pose.shapes[at] = amount
     }
-    return { figure, pose, built, flat, body: boxOf(figure, pose, 'body') }
+    return { figure, pose, built, flat, things, body: boxOf(figure, pose, 'body') }
   })
   // People who move stand on a floor with lines half a metre apart: a foot that slides shows against them.
   if (job.takes.some(({ orders }) => orders)) {
@@ -274,10 +305,10 @@ async function draw(job: Job): Promise<string> {
   const tallest = Math.max(...cast.map(({ body }) => body.max.y))
   const widest = Math.max(...cast.map(({ body }) => Math.max(body.max.x - body.min.x, body.max.z - body.min.z)))
 
-  cast.forEach(({ figure, pose, built, flat, body }, row) => {
+  cast.forEach(({ figure, pose, built, flat, things, body }, row) => {
     const thing = figureObject(figure, { material: (part) => material(part, flat) })
     thing.applyPose(pose)
-    scene.add(thing.object)
+    scene.add(thing.object, ...things)
     const seat = job.seat && seatFor(figure, job.seat)
     if (seat) scene.add(seat)
     job.views.forEach((name, column) => {
@@ -346,7 +377,7 @@ async function draw(job: Job): Promise<string> {
       )
     }
     notes.push(`${row}: built in ${built.toFixed(0)} ms`)
-    scene.remove(thing.object)
+    scene.remove(thing.object, ...things)
     if (seat) {
       scene.remove(seat)
       seat.geometry.dispose()

@@ -1,0 +1,254 @@
+import { expect, test } from 'bun:test'
+import { Object3D } from 'three'
+import { type Actor, createActor, type Order, ordersGuide, tell } from '../src/act'
+import { graspOf } from '../src/act/grasp'
+import { buildFigure, type Figure, jointsOf, type Pose, turned, type Vec3 } from '../src/figure'
+import { rigOf } from '../src/act'
+import { JOINTS } from '../src/model'
+import { placeThing } from '../src/three'
+import { model } from './body'
+
+const anna = buildFigure({ name: 'Anna', body: { build: 'woman', height: 1.68 } }, model)
+const bruno = buildFigure({ name: 'Bruno', body: { build: 'man', height: 1.85 } }, model)
+const pip = buildFigure({ name: 'Pip', look: 'puppet' })
+
+const far = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)
+const joint = (figure: Figure, pose: Pose, name: (typeof JOINTS)[number]): Vec3 => {
+  const j = JOINTS.indexOf(name) * 3
+  const places = jointsOf(figure, pose)
+  return [places[j]!, places[j + 1]!, places[j + 2]!]
+}
+/** How far the tip of the middle finger is from its knuckle, against a straight finger. */
+const straight = (figure: Figure, pose: Pose, side: 'left' | 'right') => {
+  const at = ([1, 2, 3, 4] as const).map((n) => joint(figure, pose, `${side}_hand_middle_${n}`))
+  return far(at[0]!, at[3]!) / (far(at[0]!, at[1]!) + far(at[1]!, at[2]!) + far(at[2]!, at[3]!))
+}
+const tableHigh = (figure: Figure) => 0.5 * figure.measures.height
+
+/** Takes a cup from a table, carries it to another one and puts it there. */
+function carrying(figure: Figure): { who: Actor; from: Vec3; to: Vec3; has: number; down: number } {
+  const who = createActor(figure)
+  const from: Vec3 = [-0.15, tableHigh(figure), 0.3]
+  const to: Vec3 = [-0.1, tableHigh(figure), 2.8]
+  const has = who.take('cup', { at: 1, from, by: [0, 0.05, 0] })
+  const there = who.go({ at: has + 0.5, to: [0, 0, 2.5] })
+  return { who, from, to, has, down: who.put('cup', { at: there, to }) }
+}
+
+test('a thing stands where it was, is in the hand, and stands where it was put, of a person and of a puppet', () => {
+  for (const figure of [anna, pip]) {
+    const { who, from, to, has, down } = carrying(figure)
+    expect(who.thingAt('cup', 0)).toEqual({ at: from, turn: [0, 0, 0, 1], since: -Infinity })
+    expect(far(who.thingAt('cup', has - 0.01)!.at, from)).toBe(0)
+    // Taken and put down it does not jump.
+    expect(far(who.thingAt('cup', has)!.at, from)).toBeLessThan(0.01)
+    expect(far(who.thingAt('cup', down - 1e-4)!.at, to)).toBeLessThan(0.01)
+    const last = who.thingAt('cup', down + 5)!
+    expect(last.at).toEqual(to)
+    expect(last.since).toBe(down)
+    expect(last.hand).toBeUndefined()
+    let before = who.thingAt('cup', has)!.at
+    for (let t = has; t < down; t += 0.02) {
+      const { at, turn, hand } = who.thingAt('cup', t)!
+      expect(hand).toBe('right')
+      expect(far(at, before)).toBeLessThan(0.06)
+      before = at
+      // In the hand all the way, and upright.
+      const wrist = joint(figure, who.poseAt(t), 'right_hand')
+      expect(far([at[0], at[1] + 0.05, at[2]], wrist)).toBeLessThan(0.13)
+      expect(turned(turn, [0, 1, 0])[1]).toBeGreaterThan(0.999)
+    }
+  }
+})
+
+test('the hand gets there without a jump, is at the thing when it takes it and closes round it until it is put down', () => {
+  for (const figure of [anna, pip]) {
+    const { who, from, has, down } = carrying(figure)
+    const { at: inHand } = graspOf(rigOf(figure), 'right', 0.03, 'upright')
+    const grip = Math.hypot(...inHand)
+    const wrist = joint(figure, who.poseAt(has), 'right_hand')
+    expect(Math.abs(far(wrist, [from[0], from[1] + 0.05, from[2]]) - grip)).toBeLessThan(0.01)
+    const [open, shut] = [straight(figure, who.poseAt(0), 'right'), straight(figure, who.poseAt(has), 'right')]
+    expect(shut).toBeLessThan(open - 0.15)
+    for (let t = has; t <= down; t += 0.1) expect(straight(figure, who.poseAt(t), 'right')).toBeCloseTo(shut, 3)
+    expect(straight(figure, who.poseAt(down + 2), 'right')).toBeGreaterThan(open - 0.01)
+    // The other hand has nothing to do with it.
+    expect(straight(figure, who.poseAt(has), 'left')).toBeGreaterThan(open - 0.01)
+    let before = joint(figure, who.poseAt(0.9), 'right_hand')
+    for (let t = 0.92; t < down + 1.2; t += 0.02) {
+      const now = joint(figure, who.poseAt(t), 'right_hand')
+      expect(far(now, before)).toBeLessThan(0.07)
+      before = now
+    }
+  }
+})
+
+test('somebody bends as far as needed: to a bag on the floor, and from a chair to a table', () => {
+  const who = createActor(anna)
+  const bag: Vec3 = [0.25, 0.35, 0.3]
+  const has = who.take('bag', { at: 0, from: bag, carry: 'hanging', thick: 0.02 })
+  const eyes = (t: number) => joint(anna, who.poseAt(t), 'head')[1]
+  expect(who.thingAt('bag', has)!.hand).toBe('left')
+  expect(far(who.thingAt('bag', has)!.at, bag)).toBeLessThan(0.01)
+  expect(eyes(has)).toBeLessThan(eyes(0) - 0.3)
+  // It hangs beside the leg: upright, lower than the hips, and its z the way they face.
+  const { at, turn } = who.thingAt('bag', 3)!
+  expect(at[1]).toBeLessThan(joint(anna, who.poseAt(3), 'hips')[1])
+  expect(turned(turn, [0, 1, 0])[1]).toBeGreaterThan(0.999)
+  expect(turned(turn, [0, 0, 1])[2]).toBeGreaterThan(0.95)
+
+  const sits = createActor(anna)
+  const seated = sits.sit({ at: 0, height: 0.45 })
+  const hips = joint(anna, sits.poseAt(seated), 'hips')
+  const glass: Vec3 = [-0.2, 0.8, hips[2] + 0.55]
+  const taken = sits.take('glass', { at: seated, from: glass })
+  expect(far(sits.thingAt('glass', taken)!.at, glass)).toBeLessThan(0.01)
+  expect(far(joint(anna, sits.poseAt(taken), 'hips'), hips)).toBeLessThan(0.02)
+})
+
+test('a bag from the start, a cup taken again from where it was put, a thing two people have after each other', () => {
+  const who = createActor(anna)
+  expect(who.take('bag', { at: 0, hand: 'left', carry: 'hanging' })).toBe(0)
+  expect(who.thingAt('bag', 0)!.hand).toBe('left')
+  const { at } = who.thingAt('bag', 0)!
+  expect(at[0]).toBeGreaterThan(0.15)
+  // With the hand on its side full, the other one goes.
+  const has = who.take('cup', { at: 1, from: [0.15, 0.85, 0.3] })
+  expect(who.thingAt('cup', has)!.hand).toBe('right')
+  const down = who.put('cup', { at: 3, to: [-0.1, 0.85, 0.32] })
+  const again = who.take('cup', { at: down + 1 })
+  expect(far(who.thingAt('cup', again)!.at, [-0.1, 0.85, 0.32])).toBeLessThan(0.01)
+  expect(who.things).toEqual(['bag', 'cup'])
+
+  const late = createActor(anna)
+  late.take('letter', { at: 5 })
+  expect(late.thingAt('letter', 4.9)).toBeUndefined()
+
+  const { who: first, to, down: put } = carrying(anna)
+  const second = createActor(bruno, { at: [0, 0, 3.2], facing: 180 })
+  const theirs = second.take('cup', { at: put + 1, from: to })
+  const cup = new Object3D()
+  for (const [t, one] of [
+    [put - 0.5, first],
+    [put + 0.5, first],
+    [theirs + 1, second],
+  ] as const) {
+    placeThing(cup, 'cup', [second, first], t)
+    expect(cup.position.toArray()).toEqual([...one.thingAt('cup', t)!.at])
+    expect(cup.visible).toBe(true)
+  }
+  placeThing(cup, 'letter', late, 1)
+  expect(cup.visible).toBe(false)
+  expect(() => placeThing(cup, 'hat', [first, second], 1)).toThrow('Nobody was told to take "hat"')
+})
+
+test('people may look at, and point to, what they and others hold: nobody waits for anybody', () => {
+  const { who: one, has } = carrying(anna)
+  const two = createActor(bruno, { at: [0.6, 0, 1.5], facing: 200 })
+  const taken = two.take('ball', { at: 1, from: [0.35, 0.95, 1.2] })
+  const cup = (t: number) => one.thingAt('cup', t)!.at
+  const ball = (t: number) => two.thingAt('ball', t)!.at
+  one.look(cup, { at: 0, until: has + 1 }).look(ball, { at: has + 1 })
+  two.look(ball, { at: 0, until: 2 }).look(cup, { at: 2 })
+  two.point(cup, { at: taken + 1, hand: 'left' })
+  one.reach(ball, { at: 3, until: 4, hand: 'left' })
+  const seconds = [0.5, 1.5, has, 2.5, 3.5, 5]
+  const asked = seconds.map((t) => ({ pose: one.poseAt(t), other: two.poseAt(t), cup: cup(t), ball: ball(t) }))
+  // In another order, and the things before the poses, it is all the same.
+  for (const i of [3, 0, 5, 2, 4, 1]) {
+    expect(ball(seconds[i]!)).toEqual(asked[i]!.ball)
+    expect(cup(seconds[i]!)).toEqual(asked[i]!.cup)
+    expect(two.poseAt(seconds[i]!)).toEqual(asked[i]!.other)
+    expect(one.poseAt(seconds[i]!)).toEqual(asked[i]!.pose)
+  }
+  // The thing that is asked for is in the hand of the pose that is asked for.
+  const wrist = joint(anna, one.poseAt(2.5), 'right_hand')
+  const { at } = one.thingAt('cup', 2.5)!
+  expect(far([at[0], at[1] + 0.05, at[2]], wrist)).toBeLessThan(0.13)
+})
+
+test('the same orders give the same, whenever one asks', () => {
+  const [a, b] = [carrying(anna).who, carrying(anna).who]
+  const seconds = [6, 0.3, 1.7, 1.95, 4, 2.2]
+  const first = seconds.map((t) => [a.thingAt('cup', t), a.poseAt(t)])
+  const back = seconds.toReversed().map((t) => [b.thingAt('cup', t), b.poseAt(t)])
+  expect(back.toReversed()).toEqual(first)
+})
+
+test('what can not be is said where it is told, with what to write instead, and leaves everything as it was', () => {
+  const who = createActor(anna)
+  const cup: Vec3 = [0, 0.85, 1.5]
+  const error = (tried: () => unknown): string => {
+    try {
+      tried()
+    } catch (e) {
+      return (e as Error).message
+    }
+    throw new Error('It should have thrown')
+  }
+  const message = error(() => who.take('cup', { at: 1, from: cup }))
+  expect(message).toMatch(
+    /^"cup" at \[0, 0\.85, 1\.5\] is [\d.]+ m farther than the right arm of Anna reaches at 1\.9 s/,
+  )
+  expect(who.things).toEqual([])
+  // The advice holds.
+  const [, x, z, facing] = message.match(/write go\(\{ at, to: \[(.*), 0, (.*)\], facing: (.*) \}\)/)!
+  const there = who.go({ at: 0, to: [Number(x), 0, Number(z)], facing: Number(facing) })
+  const has = who.take('cup', { at: there, from: cup })
+  expect(far(who.thingAt('cup', has)!.at, cup)).toBeLessThan(0.02)
+
+  expect(error(() => who.take('cup', { at: 9 }))).toContain('has "cup" already, in the right hand')
+  expect(error(() => who.take('pen', { at: 9, hand: 'right' }))).toContain(
+    'The right hand of Anna is full at 9 s, with "cup"',
+  )
+  expect(error(() => who.take('pen', { at: 9, hand: 'right' }))).toContain('or hand: "left"')
+  who.take('bag', { at: 9, hand: 'left' })
+  expect(error(() => who.take('pen', { at: 12 }))).toContain('Both hands of Anna are full')
+  expect(error(() => who.put('hat', { at: 9, to: cup }))).toContain('was never told to take it')
+  expect(error(() => who.put('cup', { at: 0, to: cup }))).toContain('at 0 s, Anna takes it at')
+  expect(error(() => who.put('cup', { at: 12, to: [3, 0.8, 3] }))).toContain('write go({ at, to:')
+  expect(who.thingAt('cup', 20)!.hand).toBe('right')
+  who.put('cup', { at: 12, to: cup })
+  expect(error(() => who.put('cup', { at: 15, to: cup }))).toContain('Anna puts it down at 12.75 s')
+  expect(error(() => who.thingAt('hut', 1))).toContain('the things there are: cup, bag')
+
+  const fresh = createActor(anna)
+  expect(error(() => fresh.take('lamp', { at: 0, from: [0, 2.6, 0.3] }))).toContain('at a height of 2.6 m')
+  expect(error(() => fresh.take('lamp', { at: 0, from: [0, 2.6, 0.3] }))).toContain('lower')
+  expect(error(() => fresh.take('cup', { at: 0, from: [0, 0.9, -0.4] }))).toContain('is behind Anna')
+  expect(error(() => fresh.take('barrel', { at: 0, thick: 0.4 }))).toContain('write thick from 0.005 to 0.09')
+  expect(error(() => fresh.take('cup', { at: 0, carry: 'high' as never }))).toContain('There are: upright')
+  expect(error(() => fresh.take('cup', { at: 0, hand: 'both' as never }))).toContain('write left or right')
+  expect(error(() => fresh.take('cup', { at: 0, facing: 'north' as never }))).toContain('in degrees')
+  expect(error(() => fresh.take('cup', { at: 0, from: [0, 1] as never }))).toContain('three numbers in metres')
+  expect(fresh.things).toEqual([])
+})
+
+test('the orders as data say what will happen, and what is wrong with them', () => {
+  const who = createActor(anna)
+  const take = tell(who, { take: { thing: 'cup', from: [-0.15, 0.85, 0.35] } }, 1)
+  expect(take.text).toBe(
+    'Anna takes "cup" at [-0.15, 0.85, 0.35] with the right hand from 1 s, has it at 1.9 s and carries it upright before them until { put: … }.',
+  )
+  const put = tell(who, { put: { thing: 'cup', to: [0, 0.85, 0.35] } }, 3)
+  expect(put).toEqual({ text: 'Anna puts "cup" down at [0, 0.85, 0.35]; it stands there at 3.8 s.', ends: 3.75 })
+  expect(tell(who, { take: { thing: 'cup' } }, 6).text).toContain('takes "cup" at [0, 0.85, 0.35]')
+  expect(tell(who, { take: { thing: 'bag', hand: 'left', carry: 'hanging' } }, 0).text).toContain(
+    'Anna has "bag" in the left hand from 0 s on, hanging from the hand',
+  )
+  expect(() => tell(who, { take: { thing: 'pen', place: [0, 1, 0] } as never })).toThrow(
+    'take has no place. Its fields:',
+  )
+  expect(() => tell(who, { take: {} } as never)).toThrow('take needs thing')
+  expect(() => tell(who, { put: { thing: 'bag' } } as never)).toThrow('needs to: the place')
+  // Every example in the guide can be told.
+  const lines = ordersGuide().split('\n')
+  const examples = lines.flatMap((line) => [...line.matchAll(/\{ (?:take|put): \{.*?\} \}/g)].map(([text]) => text))
+  expect(examples.length).toBe(3)
+  const other = createActor(anna)
+  for (const text of examples.slice(0, 2)) {
+    const order = JSON.parse(text.replaceAll(/([a-z]+):/g, '"$1":')) as Order
+    tell(other, order, 0)
+  }
+  expect(other.things).toEqual(['cup', 'bag'])
+})

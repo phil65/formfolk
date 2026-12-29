@@ -1,7 +1,7 @@
 import { type PoseName, POSES } from '../figure/pose.js'
 import type { Figure, Pose, Vec3 } from '../figure/types.js'
 import { type ShapeName, SHAPES } from '../model/names.js'
-import { poseOf, headBy } from './body.js'
+import { headBy } from './body.js'
 import { type Feeling, FEELING_NAMES } from './feelings.js'
 import { type Gait, MANNERS } from './gaits.js'
 import { type Gesture, type GestureName, GESTURE_NAMES, GESTURES, type Made, makeGesture } from './gestures.js'
@@ -9,6 +9,7 @@ import { checkSeconds, Legs } from './legs.js'
 import { headingOf, leftward, near } from './math.js'
 import { rigOf, seatHeight, type Side } from './rig.js'
 import { speechOf } from './say.js'
+import { poseBy, putBy, takeBy, type TakeOptions, thingBy, type ThingNow, thingsOf } from './things.js'
 import { keepTold, type Told } from './told.js'
 import type { ActorOptions, Direction, Seat, Span, Where } from './types.js'
 
@@ -68,6 +69,13 @@ export interface Actor {
   point(where: Where, o: Span & { hand?: Side }): this
   /** Puts a hand somewhere, as far as the arm reaches. */
   reach(where: Where, o: Span & { hand?: Side }): this
+  /**
+   * Takes a thing of the host's by its name: the hand goes to where it stands and closes round it, the arm carries it.
+   * Answers the second it is in the hand. Without `from` it is in the hand from `at` on: `take('bag', { at: 0 })`.
+   */
+  take(thing: string, o: TakeOptions): number
+  /** Puts down at a place what they have in a hand. Answers the second it stands there. */
+  put(thing: string, o: { at: number; to: Vec3 }): number
   /** A pose by its name (`POSES`), blended in and out over `blend` seconds. `null`: the poses told so far end. */
   pose(name: PoseName | null, o: Span & { blend?: number }): this
   /** Moves the mouth for a text, a syllable at a time; no sound. Answers the second it is said. */
@@ -76,6 +84,13 @@ export interface Actor {
   placeAt(t: number): { at: Vec3; facing: number }
   /** Where their head is, by ways and seats alone: safe to ask from another actor's `look`. */
   headAt(t: number): Vec3
+  /**
+   * Where a thing is at a second, in any order: where it stood, in the hand, where it was put. Nothing before the second
+   * from which it is in a hand without having stood anywhere. A look may follow it: `(t) => anna.thingAt('cup', t)!.at`.
+   */
+  thingAt(thing: string, t: number): ThingNow | undefined
+  /** The names of all the things they were told to take. */
+  readonly things: readonly string[]
   /** The whole body at any second, in any order: the same orders give the same pose at the same second. */
   poseAt(t: number): Pose
   /** When the last thing they were told is over. */
@@ -108,6 +123,7 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       reaches: [],
       poses: [],
       speeches: [],
+      holds: [],
     },
   }
   const made = new Map<string, Made>()
@@ -218,6 +234,8 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       told.reaches.push({ where, side: () => hand ?? nearer(where, at), ...span(o) })
       return actor
     },
+    take: (thing, o) => until(takeBy(told, thing, o, nearer)),
+    put: (thing, o) => until(putBy(told, thing, o)),
     pose(which, o) {
       if (which === null) {
         for (const pose of told.poses) pose.until = Math.max(pose.at, Math.min(pose.until, o.at))
@@ -237,7 +255,11 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       return { at: [x, legs.ground(x, z), z], facing: heading }
     },
     headAt: (t) => headBy(told, t),
-    poseAt: (t) => poseOf(told, t),
+    thingAt: (thing, t) => thingBy(told, thing, t),
+    get things() {
+      return thingsOf(told)
+    },
+    poseAt: (t) => poseBy(told, t),
   }
   keepTold(actor, told)
   return actor

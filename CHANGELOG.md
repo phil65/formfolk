@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- People take things of the host's and put them down: `take('cup', { at, from })`, `put('cup', { at, to })`, also as orders
+  for `tell`. The body bends as far as it has to, the fingers close round the thing, and it is carried `upright` or `hanging`.
+  `thingAt(name, t)` says where it is at any second, `placeThing` (`formfolk/three`) puts an object there.
 - Hands have a thumb that closes: a fist has it over the folded fingers (a runner's fists left it out), and pointing
   folds it away. Four more shapes, `wide`, `grip`, `peace` and `thumb-up`, beside `open`, `relaxed`, `fist` and `point`
   (`HAND_SHAPES`). A hand may also be given finger by finger, in a gesture's `hands` or with `shapeHand(figure, pose,

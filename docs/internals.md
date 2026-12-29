@@ -320,6 +320,7 @@ for an agent's prompt.
 | `face` | one of the 68 shapes by hand, over everything else |
 | `gesture` | `wave`, `nod`, `no`, `shrug`, `clap`, `stop` from `GESTURES`, or one of one's own as data (below) |
 | `point`, `reach` | a straight arm at a place; a hand to a place as far as the arm goes (the hand on that side) |
+| `take`, `put` | takes a thing of the host's by its name `from` where it stands, carries it `upright` or `hanging`, puts it down at `to`; without `from` it is in the hand from then on |
 | `pose` | one of `POSES` by name, blended in and out |
 | `say` | the mouth moves a syllable at a time for a text; no sound |
 
@@ -351,8 +352,9 @@ second, in this order:
 6. hands on the thighs, or beside the hips when the arms are far too short, from early on when they sit down (the hips
    are on the seat before the back is up again: it has
    all of `DOWN` and `UP` in `legs.ts` to bow and straighten), then gestures, reaching and pointing;
+   An arm that carries something is held before the gestures, so a gesture with that hand moves the thing;
 7. the head: held steady in the world and turned to what they look at, the neck taking half; then the eyes;
-8. a named pose blended over all of it;
+8. a named pose blended over all of it, then the hands on their way to a thing, and the fingers of those that have one;
 9. the face: feelings, lids that follow the eyes, speech, blinks, shapes set by hand.
 
 **Sitting** (`hips.ts`): the hip joints come to `seat` over the seat. Would a leg have to be longer than it is to stand on the
@@ -437,10 +439,40 @@ hand as it was grown, a thumb goes a share of the way to where its bones point w
 `shapeHand(figure, pose, side, shape)` sets one in a pose, a gesture's key has `hands`, and
 `bun scripts/shot.ts … --hand fist --view hand,hand-side` shows one.
 
+**Things in a hand** (`things.ts`, `holding.ts`, `grasp.ts`). formfolk makes none: the host has the object, orders name it, and
+`thingAt(name, t)` says where it is at any second: `{ at, turn, hand, since }`. `placeThing(object, name, actors, t)` of
+`formfolk/three` puts an `Object3D` there.
+
+```ts
+const has = anna.take('cup', { at: 3, from: [-0.2, 0.8, 0.4], by: [0, 0.05, 0] }) // 3.9
+const there = anna.go({ at: has, to: [0, 0, 3] })
+anna.put('cup', { at: there, to: [-0.2, 0.8, 3.4] }) // the second it stands there
+anna.take('bag', { at: 0, hand: 'left', carry: 'hanging' }) // in the hand from the start
+stage.add(cup) // beside the people, not under one of them
+placeThing(cup, 'cup', [anna, bruno], seconds)
+```
+
+- **How a thing sits in a hand:** model it as it stands, y up, with its zero point where it is held, or say with `by` which
+  point that is. This point comes to the middle of the closed fingers. Carried `upright` (the usual way, on a bent arm
+  before them) the fingers run around the thing's y axis, little finger below, thumb above. Carried `hanging` (at the end of
+  the arm) they run around its z axis, with y up along the arm: the handle of a bag lies along z. Both ways the thing's z
+  points where they face and its x to their left, in either hand. A handle for a grown hand is 9 cm long or more
+  and 2 to 3 cm thick; `thick` (0.03 without, 0.09 at most) says how thick it is there, and each finger closes until it lies against that.
+- **How it is turned:** a hand comes to an upright thing from where they stand, whatever `facing` it has there, and the thing
+  keeps that turn against the hand from then on. So a mug has its handle towards them when they take it: the mug itself on the +z
+  side of the handle, and `facing` the way they face. To a `hanging` handle the hand turns along it.
+- **Reaching it:** hips and back bend, and the knees for what is low, only as far as the arm needs. A thing should stand about
+  0.4 m before them. Who looks at nothing in particular looks at it.
+- **No loop:** a look, a `point` or a `reach` may follow a thing (`(t) => anna.thingAt('cup', t)!.at`), also one in their own hand.
+  A thing in a hand needs the whole pose; asked for while any pose is being made, the holder answers with one that leaves out
+  every look, point and reach that is a function, so nobody asks further (`poseBy`). What this costs: while the
+  holder turns the chest to follow something far to the side, others look a little beside the thing, not at it.
+- One hand a thing, one thing a hand. Orders are checked against those told before them: tell them in the order of time.
+
 **Not there yet:** a clip player, eyes that converge on near things.
 
 Stills of motion: `bun scripts/shot.ts '{…}' --order 'go: {to: [0, 0, 4]}' --at 0,0.4,0.8 --view side --across`
-shows the orders (YAML, from second 0) at these seconds; `docs/pictures/README.md` has the `act-*.png` sheets. The
+shows the orders (YAML, from second 0) at these seconds, with `--thing` what they take and with `--block` a table; `docs/pictures/README.md` has the `act-*.png` sheets. The
 test page (`demo/view.ts`) plays an actor on its own clock and keeps every order it gave, so a person who is changed
 goes on with what the one before was doing.
 

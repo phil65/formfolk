@@ -22,6 +22,10 @@
  *            a walk as stills. Then `--pose` is not used.
  *   --check  with `--order`: prints what is wrong in how they move, from second 0 to one after the last order
  *   --seat   a plain block that high in metres where `sit` puts them: `--order 'sit: {at: 0, height: 0.45}' --seat 0.45`
+ *   --thing  a thing they are told to take, as boxes around its zero point, size and middle in metres:
+ *            `--order 'take: {thing: cup, from: [-0.2, 0.75, 0.4]}' --thing 'cup: {size: [0.07, 0.1, 0.07], at: [0, 0.05, 0]}'`,
+ *            or a list of boxes; several times for several things
+ *   --block  a plain box in the room, a table say: '{size: [0.8, 0.75, 0.4], at: [0, 0.375, 0.55]}'; several times
  *   --width, --height   of one picture in pixels (400 × 640; face views look best square)
  *   --grid   so many squares across each picture, numbered and the same in every one: `--grid 8`. What a thigh or an
  *            arm fills in one picture can be counted against another.
@@ -66,6 +70,8 @@ const { values, positionals } = parseArgs({
     under: { type: 'string' },
     mix: { type: 'string', default: '0.5' },
     check: { type: 'boolean', default: false },
+    thing: { type: 'string', multiple: true, default: [] },
+    block: { type: 'string', multiple: true, default: [] },
     width: { type: 'string', default: '400' },
     height: { type: 'string', default: '640' },
     background: { type: 'string', default: '#e8e6e1' },
@@ -147,6 +153,7 @@ if (!(Number(values.mix) >= 0 && Number(values.mix) <= 1)) {
 }
 const several = (list: unknown[]) => list.length > 1
 const orders = values.order.map((text) => parse(text.trim().startsWith('{') ? text : `{${text}}`))
+const things = Object.assign({}, ...values.thing.map((text) => parse(text.trim().startsWith('{') ? text : `{${text}}`)))
 const seconds = values.at.split(',').map(Number)
 for (const hand of values.hand) {
   if (!HAND_SHAPE_NAMES.includes(hand as HandShape)) {
@@ -211,6 +218,8 @@ const job: Job = {
   ...(values.seat !== undefined && { seat: Number(values.seat) }),
   ...(values.grid !== undefined && { grid: Number(values.grid) }),
   ...(values.under !== undefined && { under: Number(values.mix) }),
+  things,
+  blocks: values.block.map((text) => parse(text)),
   // Several people who move: a row for each, their seconds side by side. At one second they are side by side themselves.
   across: values.across || (orders.length > 0 && people.length > 1),
   ...(orders.length > 0 && several(seconds) && { wrap: seconds.length }),

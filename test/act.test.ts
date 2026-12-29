@@ -281,6 +281,8 @@ test('every order as data answers in words when it ends, and a wrong one says wh
     { pose: 'none' },
     { say: 'Good morning!' },
     { stand: {} },
+    { take: 'cup' },
+    { put: { thing: 'cup', to: [0.35, 0.85, 2.15] } },
   ]
   const actor = createActor(anna)
   let now = 0

@@ -1,0 +1,226 @@
+import { add, dot, inverse, length, scaled, sub, times, turned } from '../figure/math.js'
+import type { Pose, Quat, Vec3 } from '../figure/types.js'
+import type { Carry, Grasp } from './grasp.js'
+import type { Carried } from './hips.js'
+import { armTo, blendArm } from './limbs.js'
+import { clamp, forward, headingOf, leftward, mix, near, pitch, slerp, smooth, span, yaw } from './math.js'
+import type { Frame, Rig, Side } from './rig.js'
+import type { Told } from './told.js'
+
+/** A place where a thing stands, upright, and how it is turned there in degrees. */
+export interface Spot {
+  at: Vec3
+  facing: number
+}
+
+/** One thing in one hand, from where it stood to where it is put. */
+export interface Hold {
+  thing: string
+  side: Side
+  carry: Carry
+  grasp: Grasp
+  /** The point of the thing that is in the middle of the closed fingers, in the thing's own axes. */
+  by: Vec3
+  /** Where it stands before; without, it is in the hand from `taken` on. */
+  from?: Spot
+  /** The seconds the hand sets off and has it. */
+  start: number
+  taken: number
+  /** Where it is put, the seconds the hand sets off for that and the thing stands there. */
+  put?: { to: Vec3; start: number; down: number }
+}
+
+/** Seconds of taking and putting: the hand gets there, the fingers close or open, the arm goes back. */
+export const TAKING = { reach: 0.65, close: 0.25, back: 0.6 }
+export const PUTTING = { reach: 0.75, open: 0.25, back: 0.6 }
+/** Seconds an arm needs to get ready for something that is in the hand from a second on. */
+const READY = 0.5
+
+/** The way the hand comes to a place at a second: from the shoulder there, or along a handle that lies across. */
+function comes(told: Told, hold: Hold, t: number, to: Vec3, lies?: number): number {
+  const { rig, legs } = told
+  const { x, z, heading } = legs.at(t)
+  if (hold.carry === 'hanging') {
+    if (lies === undefined) return heading
+    const turn = near(heading, lies)
+    return Math.abs(turn - heading) > 90 ? turn - 180 : turn
+  }
+  const shoulder = turned(yaw(heading), rig.rest[rig.arms[hold.side].arm]!)
+  const ahead = scaled(forward(heading), 0.5 * rig.arms[hold.side].upper)
+  const way = headingOf(to[0] - x - shoulder[0] + ahead[0], to[2] - z - shoulder[2] + ahead[2])
+  return heading + clamp(near(heading, way) - heading, -60, 60)
+}
+
+/** How a held thing is turned against the way the hand points: as it stood when the hand came to it. */
+function askew(told: Told, hold: Hold): number {
+  const { from, taken } = hold
+  return from ? from.facing - comes(told, hold, taken, from.at, from.facing) : 0
+}
+
+/** Where a thing stands that was put down. */
+export function putAt(told: Told, hold: Hold): Spot {
+  const { to, down } = hold.put!
+  return { at: to, facing: comes(told, hold, down, to) + askew(told, hold) }
+}
+
+/** Where a thing is that a hand holds, by where the wrist is and how the hand stands. */
+export function thingIn(told: Told, hold: Hold, wrist: Vec3, hand: Quat): { at: Vec3; turn: Quat } {
+  const turn = times(times(hand, hold.grasp.mount), yaw(askew(told, hold)))
+  return { at: sub(add(wrist, turned(hand, hold.grasp.at)), turned(turn, hold.by)), turn }
+}
+
+/** Where a joint of a pose is and how it stands in the world. */
+export function jointIn(rig: Rig, pose: Pose, j: number): { at: Vec3; turn: Quat } {
+  const own: Quat = [pose.turns[j * 4]!, pose.turns[j * 4 + 1]!, pose.turns[j * 4 + 2]!, pose.turns[j * 4 + 3]!]
+  const parent = rig.parent[j]!
+  if (parent < 0) return { at: pose.root, turn: own }
+  const under = jointIn(rig, pose, parent)
+  return { at: add(under.at, turned(under.turn, rig.offset[j]!)), turn: times(under.turn, own) }
+}
+
+/** A hand on its way to a thing or a place and back, as it is at a second. */
+export interface Visit {
+  hold: Hold
+  /** Where the wrist has to be there, and how the hand stands. */
+  wrist: Vec3
+  hand: Quat
+  /** The point the fingers close round, for the eyes. */
+  thing: Vec3
+  /** 0 to 1: how far the hand is on its way there. */
+  share: number
+  /** Whether the thing is in the hand. */
+  full: boolean
+}
+
+function visit(told: Told, hold: Hold, t: number, putting: boolean): Visit | undefined {
+  const second = putting ? hold.put!.down : hold.taken
+  const { start } = putting ? hold.put! : hold
+  const { reach, back } = putting ? PUTTING : TAKING
+  const leaves = second + (putting ? PUTTING.open : 0)
+  if (t <= start || t >= leaves + back) return undefined
+  const spot = putting ? putAt(told, hold) : hold.from!
+  const points = comes(told, hold, second, spot.at, putting ? undefined : spot.facing)
+  const hand = times(yaw(points), inverse(hold.grasp.mount))
+  const thing = add(spot.at, turned(yaw(spot.facing), hold.by))
+  return {
+    ...{ hold, hand, thing, wrist: sub(thing, turned(hand, hold.grasp.at)) },
+    share: Math.min(span(t, start, start + reach), 1 - span(t, leaves, leaves + back)),
+    full: putting ? t < second : t >= second,
+  }
+}
+
+/** All hands on their way at a second. */
+export function visitsAt(told: Told, t: number): Visit[] {
+  return told.holds.flatMap((hold) =>
+    [hold.from && visit(told, hold, t, false), hold.put && visit(told, hold, t, true)].filter((v) => v !== undefined),
+  )
+}
+
+/** How far somebody bends at most to reach something: degrees of the hips and of the back, and the hips back and down. */
+const STOOP = { hips: 48, back: 36, away: 0.15, down: 0.45 }
+const lengthOf = (rig: Rig, side: Side) => rig.arms[side].upper + rig.arms[side].fore
+
+/**
+ * Bends the body as far as an arm needs to get to a thing: hips and back forward, the hips away from it and, for what is
+ * low, down. Answers the degrees the chest is bent.
+ */
+export function stoop(frame: Frame, told: Told, visits: readonly Visit[], { ahead, sitting }: Carried): number {
+  if (!visits.length) return 0
+  const { rig } = told
+  const spine = [rig.joint.spine_1, rig.joint.spine_2, rig.joint.spine_3]
+  const [root, hips, backs] = [frame.root, frame.get(0), spine.map((j) => frame.get(j))]
+  const stands = 1 - sitting.weight
+  const bend = (share: number) => {
+    const down = -STOOP.down * share ** 3 * rig.legLength * stands
+    frame.move(add(root, add(scaled(ahead, -STOOP.away * share * rig.scale * stands), [0, down, 0])))
+    frame.set(0, times(hips, pitch(STOOP.hips * share)))
+    spine.forEach((j, i) => frame.set(j, times(backs[i]!, pitch((STOOP.back / 3) * share))))
+  }
+  let most = 0
+  for (const { hold, wrist, share } of visits) {
+    const reach = 0.95 * lengthOf(rig, hold.side)
+    const { arm } = rig.arms[hold.side]
+    const missing = (at: number) => (bend(at), length(sub(wrist, frame.place(arm))) - reach)
+    if (missing(0) <= 0) continue
+    let [low, high] = [0, 0]
+    while (high < 1 && missing(high) > 0) [low, high] = [high, Math.min(1, high + 0.125)]
+    for (let i = 0; i < 7 && missing(high) <= 0; i++) {
+      const middle = (low + high) / 2
+      if (missing(middle) > 0) low = middle
+      else high = middle
+      if (high - low < 1e-3) break
+    }
+    most = Math.max(most, high * smooth(share))
+  }
+  bend(most)
+  return (STOOP.hips + STOOP.back) * most
+}
+
+/** Whether a thing is in a hand at a second, 0 to 1: an arm gets ready before a thing that is there from a second on. */
+function carries({ from, taken, put }: Hold, t: number): number {
+  if (put && t >= put.down) return 0
+  return from ? Number(t >= taken) : smooth(span(t, taken - READY, taken))
+}
+
+/** The arms with something in the hand, as they are held while nobody asks more of them. */
+export function carryThings(frame: Frame, told: Told, t: number, { sitting }: Carried): void {
+  const { rig } = told
+  for (const hold of told.holds) {
+    const weight = carries(hold, t)
+    if (weight === 0) continue
+    const arm = rig.arms[hold.side]
+    const [x, , z] = turned(frame.world(rig.joint.spine_3), [0, 0, 1])
+    const facing = headingOf(x, z)
+    const [ahead, out] = [forward(facing), scaled(leftward(facing), hold.side === 'left' ? 1 : -1)]
+    const shoulder = frame.place(arm.arm)
+    let to: Vec3
+    if (hold.carry === 'upright') {
+      const up = (0.12 * sitting.weight - 0.88) * arm.upper
+      to = add(add(shoulder, [0, up, 0]), add(scaled(ahead, 0.25 * arm.upper + 0.9 * arm.fore), scaled(out, 0.01)))
+    } else {
+      // What hangs from a hand slows its swing.
+      const swing = 0.3 * dot(sub(frame.place(arm.hand), shoulder), ahead)
+      const whole = lengthOf(rig, hold.side)
+      const wide = 0.23 + 0.1 * sitting.weight
+      to = add(add(shoulder, [0, -0.96 * whole, 0]), add(scaled(ahead, swing), scaled(out, wide * whole)))
+    }
+    blendArm(frame, arm, armTo(frame, arm, to, add(scaled(ahead, -1), scaled(out, 0.25))), weight)
+    const hand = times(yaw(facing), inverse(hold.grasp.mount))
+    frame.stand(arm.hand, slerp(frame.world(arm.hand), hand, weight))
+  }
+}
+
+/** The hands on their way to a thing, and the fingers of every hand that has one: over all else the arms do. */
+export function fetchThings(
+  frame: Frame,
+  told: Told,
+  t: number,
+  visits: readonly Visit[],
+  { ahead, aside }: Carried,
+): void {
+  const { rig } = told
+  for (const { hold, wrist, hand, share, full } of visits) {
+    const arm = rig.arms[hold.side]
+    const out = hold.side === 'left' ? 1 : -1
+    const long = length(hold.grasp.at)
+    // An empty hand comes from behind the thing and leaves that way; one that has it lifts it off and sets it down.
+    const off = full ? ([0, 0.6 * long, 0] as const) : scaled(turned(hand, hold.grasp.at), -1)
+    const last = 1 - smooth(span(share, 0.45, 1))
+    const to = add(mix(frame.place(arm.hand), wrist, smooth(share)), scaled(off, last * smooth(share / 0.45)))
+    const pole = add(scaled(aside, 0.7 * out), add(scaled(ahead, -0.5), [0, -0.5, 0]))
+    const stands = slerp(frame.world(arm.hand), hand, smooth(share / 0.75))
+    blendArm(frame, arm, armTo(frame, arm, to, pole), smooth(share / 0.3))
+    frame.stand(arm.hand, stands)
+  }
+  for (const hold of told.holds) {
+    const { closed, coming } = hold.grasp
+    const { taken, put, from } = hold
+    const share = Math.max(carries(hold, t), ...visits.filter((v) => v.hold === hold).map((v) => smooth(v.share)))
+    if (share === 0) continue
+    const shuts = from ? smooth(span(t, taken - TAKING.close, taken)) : 1
+    const opens = put ? smooth(span(t, put.down, put.down + PUTTING.open)) : 0
+    closed.forEach(([j, turn], i) => {
+      frame.set(j, slerp(frame.get(j), slerp(coming[i]![1], turn, shuts * (1 - opens)), share))
+    })
+  }
+}

@@ -5,9 +5,11 @@ import type { Actor } from './actor.js'
 import { type Feeling, FEELING_NAMES } from './feelings.js'
 import { type Gait, GAITS } from './gaits.js'
 import { type Gesture, type GestureName, GESTURE_NAMES } from './gestures.js'
+import type { Carry } from './grasp.js'
 import { HAND_SHAPE_NAMES } from './hands.js'
 import { EASES, headingOf, near } from './math.js'
 import type { Side } from './rig.js'
+import { putOrder, takeOrder } from './things-told.js'
 import type { Seat } from './types.js'
 
 interface When {
@@ -43,11 +45,26 @@ export type Order =
   | { gesture: GestureName | (When & { name: GestureName; hand?: Side }) | (When & Gesture & { hand?: Side }) }
   | { point: Vec3 | (When & { to: Vec3; hand?: Side }) }
   | { reach: Vec3 | (When & { to: Vec3; hand?: Side }) }
+  | {
+      take:
+        | string
+        | {
+            thing: string
+            from?: Vec3
+            facing?: number
+            by?: Vec3
+            carry?: Carry
+            thick?: number
+            hand?: Side
+            at?: number
+          }
+    }
+  | { put: { thing: string; to: Vec3; at?: number } }
   | { pose: PoseName | 'none' | (When & { name: PoseName | 'none'; blend?: number }) }
   | { say: string | { text: string; speed?: number; at?: number } }
 
 export const ORDER_NAMES = [
-  ...['go', 'turn', 'look', 'sit', 'stand', 'feel', 'face', 'gesture', 'point', 'reach', 'pose', 'say'],
+  ...['go', 'turn', 'look', 'sit', 'stand', 'feel', 'face', 'gesture', 'point', 'reach', 'take', 'put', 'pose', 'say'],
 ] as const
 
 /** What an order will do, in words, and the second it is over (the second it began, if it stays). */
@@ -122,6 +139,8 @@ export function ordersGuide(): string {
     '- { gesture: { seconds: 2, keys: [{ at: 0.2, reach: { right: { at: [-0.2, 0.17, 0.36], fingers: [0, 1, 0], palm: [0, 0, 1] } }, hands: { right: "open" }, ease: "out" }, { at: 0.8, … }] } }  a gesture of their own: each key is a moment, at a share of its time. reach puts the middle of a hand so many metres to their left, up and forward of the chest (from: another joint, as "right_eye", "hips", "left_hand"), fingers and palm say where they face, elbow where the elbow points',
     `  more in a key: hands: a shape (${HAND_SHAPE_NAMES.join(', ')}) or finger by finger { index: 0, thumb: 1 } from 0 straight to 1 closed; head: [down, to their left, tilted] in degrees; ease: to the next key (${EASES.join(', ')}). repeat: true goes on between the first and the last key; hand: "left" mirrors all of it`,
     '- { point: [2, 1, 3] }  with a straight arm; { reach: { to: [0.3, 1.1, 0.4], hand: "left" } } puts a hand there',
+    '- { take: { thing: "cup", from: [-0.2, 0.75, 0.4] } }  the hand goes to where a thing of yours stands (its zero point), closes round it and carries it upright before them; first go there, about 0.4 m away and facing it. facing: degrees it is turned there; by: [0, 0.05, 0] the point of it they hold; thick: 0.06 how thick it is there; carry: "hanging" for a bag, at the end of the arm; hand: "left". Without from it is in the hand from then on: { take: { thing: "bag", hand: "left", carry: "hanging" } }',
+    '- { put: { thing: "cup", to: [0.3, 0.75, 2.4] } }  puts down what they hold, standing at that place; taken again, it needs no from',
     `- { pose: "squat" }  poses: ${Object.keys(POSES).join(', ')}; { pose: "none" } lets go`,
     '- { say: "Good morning!" }  the mouth moves for the text, without sound',
     '- { face: { shape: "jaw_drop", amount: 0.5 } }  one shape of the face by hand',
@@ -261,6 +280,10 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
         ends,
       }
     }
+    case 'take':
+      return takeOrder(actor, typeof given === 'string' ? { thing: given } : o, at)
+    case 'put':
+      return putOrder(actor, o, at)
     case 'pose': {
       const pose = (typeof given === 'string' ? given : o.name) as PoseName | 'none'
       if (pose === 'none' || pose === undefined) {
