@@ -687,6 +687,28 @@ a nested bone tree would apply a twist twice. Face shapes are added on the CPU f
 normals for the triangles around them; three.js morph targets would need 68 targets a part. `joint(name)` is an
 `Object3D` that moves with a joint. A test compares three.js's own skinning with `posed`.
 
+### Toon
+
+`shading: 'toon'` (`src/three/toon.ts`) draws each part twice, as paint and as ink. Both patch a material of three.js
+through `onBeforeCompile`, so they need the `WebGLRenderer`; skinning, shadows, fog and tone mapping stay three.js's.
+
+- **Paint:** what arrives from all lamps together, shadows included, as a share of what would arrive without shadows on a
+  place that faces them all. Over a limit a place is lit, below it is in the shade: one step, however many lamps there are.
+  The limit is 0.36, on skin 0.05, because a natural face has many small slopes and gets stains otherwise. The shade is the
+  part's colour times three factors for its `material.kind` (`SHADE`), a little more saturated. Lit or not, both get the same
+  light (the sky's middle and 0.7 of the lamps), so at night they are dark. An environment map gives no light here, as with
+  every `MeshToonMaterial`: a scene needs lamps. Eyes and teeth have no shade.
+- **Ink:** a mesh with the part's geometry and skeleton that shows only back faces, pushed out along `inkNormal` by so many
+  pixels as `ink` says, at every distance: the size of the drawing comes in just before a part is drawn. It is never more than
+  4 mm on the figure, so far away and on small pictures the line gets thinner. Its colour is the part's, nearly black.
+- **`inkNormal`** is the normals themselves, the same buffer. Where vertices share a place (soles, boxes, all that forms
+  make with hard edges) it is the middle of their normals, or the line would tear open at the edge.
+- **Rims:** cloth and hair are open sheets, and a rim seen from the front has no back to push out. It gets a band of its
+  own: a small second mesh called like the ink, two vertices for each of the rim's, one of which is pushed on in the
+  direction of the cloth. That draws hems, the front of an open coat and the ends of locks.
+- **No ink** have eyes, teeth, and the parts called `tongue`, `mouth`, `lids`, `lashes` and `brows` (`hasInk`).
+- A part with a material of the host (`material(part)`) keeps its ink; `ink: 0` leaves out all of it.
+
 ## The pack
 
 `packFigure(figure)` gives bytes, `unpackFigure(bytes)` the figure again (`src/figure/pack.ts`): what a server builds

@@ -50,7 +50,7 @@ cloth simulation.
 | Body model | **Google GNM Body v4** (Apache 2.0) | drawn beside Meta's MHR: clearly better figures, real eyes, teeth and tongue; MHR is one closed skin without them |
 | Existing character tools | none forked; own code | their formats and UIs don't fit, and the best hair and faces around rest on MetaHuman data under Epic's EULA |
 | How a body is described | by measures in metres, solved to the most likely body that has them | no opaque sliders; measured, section 3 |
-| Look | a setting, not a decision: `style` goes from natural proportions to a cartoon, shading is smooth or faceted; clean colours, no skin textures | needs no photos, and a host with low-poly animals can match them |
+| Look | a setting, not a decision: `style` goes from natural proportions to a cartoon, shading is smooth, faceted or toon (flat colours and ink); clean colours, no skin textures | needs no photos, and a host with low-poly animals can match them |
 | Between server and stage | own small binary pack, not GLB | both reviewers agree; 68 sparse face shapes would become dense morph targets |
 | Face shapes | added on the CPU | few are active at a time; no 68-layer texture per person |
 | Walking | planned footsteps and leg IK; the rest of the body by code today, by clips later | clips alone slide as soon as leg length, speed or path differ |
@@ -603,6 +603,8 @@ A gesture is data as well (seconds, joints, turns), so a program can yield one l
 - Face shapes: only parts whose amounts changed; `rest + Σ amount · delta` on the vertices that move, normals of
   their triangles anew.
 - `MeshStandardMaterial` with vertex colours. No textures at first, so no UVs and no seams.
+- `toon`: `MeshToonMaterial` with a patch for one step over all lamps together and a colour of its own for the shade, and a
+  second mesh a part for the ink, its back faces pushed out along the normals (`docs/internals.md`, "Toon").
 - Later, `far`: about 7,500 vertices, 64 bones, a third of the shapes, for people in the distance and for faceted
   shading that shows.
 

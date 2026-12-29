@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- A third way to draw a figure: `figureObject(figure, { shading: 'toon' })` paints every part in flat colours with one hard
+  step from light to shade, whose colour is its own (rosy on skin, towards blue-violet on cloth and hair), and draws an ink
+  line around it. `ink` is the width of the line in pixels, 2 without it and 0 for none. It works for natural people,
+  puppets and figures drawn by programs; `scripts/shot.ts` and `scripts/try.ts` take `--shading toon`, and the test page has
+  a choice of three.
+
 ## [0.10.0] - 2026-12-29
 
 - People take things of the host's and put them down: `take('cup', { at, from })`, `put('cup', { at, to })`, also as orders

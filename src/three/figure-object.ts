@@ -15,12 +15,18 @@ import {
 import { pivotOf, placed, restPose } from '../figure/pose.js'
 import type { Figure, Part, Pose } from '../figure/types.js'
 import { type JointName, JOINTS, SHAPES } from '../model/names.js'
+import { hasInk, inkOf, inkShapes, paintOf } from './toon.js'
 
 export interface FigureObjectOptions {
   /** Your own material for a part; without an answer it gets the usual one. */
   material?: (part: Part) => Material | undefined
-  /** `flat` shows every triangle, as low-poly models do; default `smooth`. */
-  shading?: 'smooth' | 'flat'
+  /**
+   * `flat` shows every triangle, as low-poly models do; `toon` draws flat colours with one hard step from light to shade
+   * and an ink line around every part; default `smooth`.
+   */
+  shading?: 'smooth' | 'flat' | 'toon'
+  /** How wide the ink of `toon` is, in pixels; default 2, and 0 is none. A part with your own material has it too. */
+  ink?: number
 }
 
 export interface FigureObject {
@@ -48,6 +54,8 @@ interface Face {
   triangles: Uint32Array
   around: Uint32Array
   inside: Uint8Array
+  /** Lets the ink follow, where it has shapes of its own. */
+  reink?: (() => void) | undefined
 }
 
 /** The triangles that touch a moving vertex, and all vertices whose every triangle is among them. */
@@ -125,6 +133,7 @@ function reshape(face: Face, shapes: Float32Array): void {
   }
   position.needsUpdate = true
   normal.needsUpdate = true
+  face.reink?.()
   face.shown.set(shapes)
 }
 
@@ -152,9 +161,22 @@ function geometryOf(part: Part): BufferGeometry {
   return geometry
 }
 
+/** The usual material of a part. */
+function materialOf(part: Part, shading: FigureObjectOptions['shading']): Material {
+  if (shading === 'toon') return paintOf(part)
+  return new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: part.material.roughness,
+    metalness: 0,
+    flatShading: shading === 'flat',
+    side: part.material.doubleSided ? DoubleSide : FrontSide,
+  })
+}
+
 /**
- * A figure as three.js objects: one skinned mesh for each part on one skeleton. Its bones are flat: all of them hang
- * on the group and `applyPose` writes where each is (design §10), so a twist never reaches the next joint twice.
+ * A figure as three.js objects: one skinned mesh for each part on one skeleton, and with `toon` more of them for its
+ * ink. Its bones are flat: all of them hang on the group and `applyPose` writes where each is (design §10), so a twist
+ * never reaches the next joint twice.
  */
 export function figureObject(figure: Figure, options: FigureObjectOptions = {}): FigureObject {
   const { skinning } = figure.skeleton
@@ -171,19 +193,15 @@ export function figureObject(figure: Figure, options: FigureObjectOptions = {}):
     return new Matrix4().makeTranslation(-x, -y, -z)
   })
   const skeleton = new Skeleton(bones, inverses)
-  const own: Material[] = []
+  const width = options.shading === 'toon' ? (options.ink ?? 2) : 0
+  const ink = width > 0 ? inkOf(width) : undefined
+  const own: Material[] = ink ? [ink] : []
   const faces: Face[] = []
   for (const part of figure.parts) {
     const geometry = geometryOf(part)
     let material = options.material?.(part)
     if (!material) {
-      material = new MeshStandardMaterial({
-        vertexColors: true,
-        roughness: part.material.roughness,
-        metalness: 0,
-        flatShading: options.shading === 'flat',
-        side: part.material.doubleSided ? DoubleSide : FrontSide,
-      })
+      material = materialOf(part, options.shading)
       own.push(material)
     }
     const mesh = new SkinnedMesh(geometry, material)
@@ -193,8 +211,22 @@ export function figureObject(figure: Figure, options: FigureObjectOptions = {}):
     mesh.receiveShadow = true
     mesh.bind(skeleton, new Matrix4())
     object.add(mesh)
+    let reink: Face['reink']
+    if (ink && hasInk(part)) {
+      const { shapes, again } = inkShapes(geometry, part)
+      reink = again
+      for (const shape of shapes) {
+        const line = new SkinnedMesh(shape, ink)
+        line.name = `${part.name} ink`
+        line.frustumCulled = false
+        // A pointer that looks for the figure finds its parts, not their outline.
+        line.raycast = () => {}
+        line.bind(skeleton, new Matrix4())
+        object.add(line)
+      }
+    }
     if (part.shapes.length) {
-      faces.push({ part, geometry, shown: new Float32Array(SHAPES.length), ...movingRegion(part) })
+      faces.push({ part, geometry, shown: new Float32Array(SHAPES.length), ...movingRegion(part), reink })
     }
   }
   const handles = new Map<number, Object3D>()

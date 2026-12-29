@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
-import { type MeshStandardMaterial, type SkinnedMesh, Vector3 } from 'three'
+import { BackSide, type Material, MeshStandardMaterial, MeshToonMaterial, type SkinnedMesh, Vector3 } from 'three'
 import { buildFigure, express, jointsOf, posed, POSES } from '../src/figure'
 import { JOINTS } from '../src/model'
-import { figureObject } from '../src/three'
+import { type FigureObject, figureObject } from '../src/three'
 import { model } from './body'
 
 const figure = buildFigure({ body: { build: 'woman' }, style: { head: 1.2 }, wear: [] }, model)
@@ -126,4 +126,110 @@ test('normals stay normals however often the face moves', () => {
   }
   expect(worst).toBeLessThan(1e-3)
   thing.dispose()
+})
+
+const meshesOf = ({ object }: FigureObject) =>
+  object.children.filter((child): child is SkinnedMesh => (child as SkinnedMesh).isSkinnedMesh)
+const materialOf = (mesh: SkinnedMesh) => mesh.material as Material
+
+test('toon paints every part and draws ink around those that have an outline', () => {
+  const thing = figureObject(figure, { shading: 'toon' })
+  const meshes = meshesOf(thing)
+  for (const part of figure.parts) {
+    const paint = meshes.find((mesh) => mesh.name === part.name)!
+    expect(materialOf(paint)).toBeInstanceOf(MeshToonMaterial)
+    const ink = meshes.find((mesh) => mesh.name === `${part.name} ink`)
+    if (['eyes', 'teeth', 'tongue', 'brows', 'lashes'].includes(part.name)) {
+      expect(ink).toBeUndefined()
+      continue
+    }
+    expect(ink!.geometry).toBe(paint.geometry)
+    expect(ink!.skeleton).toBe(paint.skeleton)
+    expect(materialOf(ink!).side).toBe(BackSide)
+    expect(ink!.castShadow).toBe(false)
+  }
+  thing.dispose()
+  const bare = figureObject(figure, { shading: 'toon', ink: 0 })
+  expect(meshesOf(bare)).toHaveLength(figure.parts.length)
+  bare.dispose()
+})
+
+test('smooth and flat have no ink, and a material of the host wins over the paint', () => {
+  for (const shading of ['smooth', 'flat'] as const) {
+    const thing = figureObject(figure, { shading, ink: 3 })
+    expect(meshesOf(thing).map((mesh) => mesh.name)).toEqual(figure.parts.map((part) => part.name))
+    for (const mesh of meshesOf(thing)) {
+      expect(materialOf(mesh)).toBeInstanceOf(MeshStandardMaterial)
+      expect((mesh.material as MeshStandardMaterial).flatShading).toBe(shading === 'flat')
+      expect(mesh.geometry.getAttribute('inkNormal')).toBeUndefined()
+    }
+    thing.dispose()
+  }
+  const own = new MeshStandardMaterial()
+  const thing = figureObject(figure, {
+    shading: 'toon',
+    material: (part) => (part.name === 'skin' ? own : undefined),
+  })
+  expect(meshesOf(thing).find((mesh) => mesh.name === 'skin')!.material).toBe(own)
+  expect(materialOf(meshesOf(thing).find((mesh) => mesh.name === 'eyes')!)).toBeInstanceOf(MeshToonMaterial)
+  let freed = false
+  own.addEventListener('dispose', () => (freed = true))
+  thing.dispose()
+  expect(freed).toBe(false)
+})
+
+test('ink moves with the pose and the face, also at hard edges and along the rim of cloth', () => {
+  const at = new Vector3()
+  const other = new Vector3()
+  const puppet = buildFigure({ look: 'puppet', wear: [{ kind: 'jacket', open: true }] })
+  const dressed = buildFigure({ wear: [{ kind: 'sweater', neck: 'roll' }, { kind: 'skirt' }] }, model)
+  let bands = 0
+  for (const one of [puppet, dressed]) {
+    const thing = figureObject(one, { shading: 'toon' })
+    const before = new Vector3()
+    const skin = meshesOf(thing).find((mesh) => mesh.name === 'skin ink')!
+    thing.object.updateMatrixWorld(true)
+    skin.getVertexPosition(0, before)
+    const pose = POSES.squat(one)
+    express(pose, 'laugh')
+    thing.applyPose(pose)
+    thing.object.updateMatrixWorld(true)
+    expect(skin.getVertexPosition(0, at).distanceTo(before)).toBeGreaterThan(0.05)
+    for (const mesh of meshesOf(thing).filter(({ name }) => name.endsWith(' ink'))) {
+      const paint = meshesOf(thing).find(({ name }) => name === mesh.name.replace(' ink', ''))!
+      const way = mesh.geometry.getAttribute('inkNormal')
+      for (let v = 0; v < way.count; v++) {
+        expect(Number.isFinite(way.getX(v) + way.getY(v) + way.getZ(v))).toBe(true)
+      }
+      if (mesh.geometry === paint.geometry) continue
+      bands++
+      // Every vertex of the band lies on one of the cloth, wherever the pose has it.
+      const places = new Set<string>()
+      const round = (p: Vector3) =>
+        p
+          .toArray()
+          .map((n) => n.toFixed(4))
+          .join()
+      for (let v = 0; v < paint.geometry.getAttribute('position').count; v++) {
+        places.add(round(paint.getVertexPosition(v, other)))
+      }
+      for (let v = 0; v < way.count; v += 7) expect(places.has(round(mesh.getVertexPosition(v, at)))).toBe(true)
+    }
+    thing.dispose()
+  }
+  expect(bands).toBeGreaterThan(2)
+})
+
+test('toon frees every shape and material it made', () => {
+  const thing = figureObject(buildFigure({ wear: [{ kind: 'jacket', open: true }] }, model), { shading: 'toon' })
+  const left = new Set<object>()
+  for (const mesh of meshesOf(thing)) {
+    for (const one of [mesh.geometry, materialOf(mesh)]) {
+      left.add(one)
+      one.addEventListener('dispose', () => left.delete(one))
+    }
+  }
+  expect(left.size).toBeGreaterThan(10)
+  thing.dispose()
+  expect(left.size).toBe(0)
 })
