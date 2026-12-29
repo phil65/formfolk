@@ -4,7 +4,7 @@ import { SHAPES } from '../model/names.js'
 import { gestureAt } from './gestures.js'
 import { carriedAt, heightAt, seatingOf } from './hips.js'
 import { armAt, armTo, blendArm, setLeg } from './limbs.js'
-import { clamp, lerp, mix, near, pitch, RAD, roll, slerp, smooth, yaw } from './math.js'
+import { clamp, lerp, mix, near, pitch, RAD, roll, slerp, slerpPast, smooth, yaw } from './math.js'
 import { blink, drift, held } from './noise.js'
 import { Frame, ON_THIGH, SIDES, thighOf } from './rig.js'
 import { speak } from './say.js'
@@ -136,7 +136,7 @@ export function poseOf(told: Told, t: number): Pose {
     const { made } = gesture
     const now = gestureAt(made, t - gesture.at, gesture.until - gesture.at)
     made.joints.forEach((j, i) => {
-      const to = slerp(made.turns[now.key]![i]!, made.turns[now.next]![i]!, now.share)
+      const to = slerpPast(made.turns[now.key]![i]!, made.turns[now.next]![i]!, now.share)
       frame.set(j, slerp(frame.get(j), to, now.weight))
     })
     const more = mix(made.head[now.key]!, made.head[now.next]!, now.share)

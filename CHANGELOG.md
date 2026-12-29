@@ -7,6 +7,9 @@
   (`HAND_SHAPES`). A hand may also be given finger by finger, in a gesture's `hands` or with `shapeHand(figure, pose,
   side, shape)`: `{ index: 0, thumb: 1, pinky: { bend: [1, 1, 0], spread: 0.5 } }` closes each joint from 0 to 1 and leans
   a finger away from the middle one.
+- A key of a gesture says how the way to the next key is travelled, `ease`: `smooth` (as before, and without one),
+  `linear`, `in` (slow, then fast: a blow), `out` (fast, then slow: a landing), `hold`, `past` (a tenth beyond the key
+  and back) and `wind` (a tenth back before it sets off); `EASES` has the names. Hands that clap meet and part at speed.
 
 ## [0.9.1] - 2026-12-29
 

@@ -318,7 +318,7 @@ for an agent's prompt.
 | `sit`, `stand` | sits down on a seat behind them (`height`) or `on` one they stand before, the legs hanging when it is too high for them; gets up |
 | `feel`, `calm` | feelings from `FEELINGS` with a value, several at once; each is a face and a posture |
 | `face` | one of the 68 shapes by hand, over everything else |
-| `gesture` | `wave`, `nod`, `no`, `shrug`, `clap` from `GESTURES`, or one made as data with `makeGesture` |
+| `gesture` | `wave`, `nod`, `no`, `shrug`, `clap` from `GESTURES`, or one made as data with `makeGesture`: keys with `aims`, `turns`, `head`, `hands` and an `ease` to the next key (`smooth`, `linear`, `in`, `out`, `hold`, `past`, `wind`) |
 | `point`, `reach` | a straight arm at a place; a hand to a place as far as the arm goes (the hand on that side) |
 | `pose` | one of `POSES` by name, blended in and out |
 | `say` | the mouth moves a syllable at a time for a text; no sound |

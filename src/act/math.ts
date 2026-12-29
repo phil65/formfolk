@@ -21,6 +21,28 @@ export function smooth(x: number): number {
   return c * c * (3 - 2 * c)
 }
 
+/** How something travels from one key to the next. */
+export const EASES = ['smooth', 'linear', 'in', 'out', 'hold', 'past', 'wind'] as const
+export type Ease = (typeof EASES)[number]
+
+const BACK = 1.70158
+
+/**
+ * How far along something is at a share `x` of the time, by its ease: `in` sets off slowly and arrives fast (a blow),
+ * `out` sets off fast and arrives slowly (a landing), `hold` stays and jumps, `past` goes a tenth beyond and comes
+ * back, `wind` goes a tenth back before it sets off.
+ */
+export function eased(ease: Ease, x: number): number {
+  const c = clamp(x)
+  if (ease === 'linear') return c
+  if (ease === 'in') return c * c * c
+  if (ease === 'out') return 1 - (1 - c) ** 3
+  if (ease === 'hold') return c < 1 ? 0 : 1
+  if (ease === 'past') return 1 + (BACK + 1) * (c - 1) ** 3 + BACK * (c - 1) ** 2
+  if (ease === 'wind') return (BACK + 1) * c ** 3 - BACK * c * c
+  return c * c * (3 - 2 * c)
+}
+
 /** `to` as the angle nearest to `from`, in degrees. */
 export const near = (from: number, to: number): number => from + ((((to - from) % 360) + 540) % 360) - 180
 
@@ -41,6 +63,11 @@ export const headingOf = (x: number, z: number): number => Math.atan2(x, z) / RA
 export function slerp(a: Quat, b: Quat, t: number): Quat {
   if (t <= 0) return a
   if (t >= 1) return b
+  return slerpPast(a, b, t)
+}
+
+/** The same way from one turn to another, also before the first (`t` below 0) and past the second (above 1). */
+export function slerpPast(a: Quat, b: Quat, t: number): Quat {
   let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
   const sign = d < 0 ? -1 : 1
   d *= sign

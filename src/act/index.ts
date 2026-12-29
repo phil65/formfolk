@@ -19,6 +19,7 @@ export {
   type HandShape,
   shapeHand,
 } from './hands.js'
+export { type Ease, EASES } from './math.js'
 export { type Order, ORDER_NAMES, ordersGuide, tell, type Answer } from './orders.js'
 export { rigOf, type Rig, type Side } from './rig.js'
 export { ACTED_SHAPES } from './shapes.js'

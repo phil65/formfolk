@@ -2,7 +2,7 @@ import { times } from '../figure/math.js'
 import { aim, standPose, turn, turnOf } from '../figure/pose.js'
 import type { Figure, JointName, Quat, Vec3 } from '../figure/types.js'
 import { type Fingers, handJoints, type HandShape, shapeHand } from './hands.js'
-import { pitch, roll, smooth, yaw } from './math.js'
+import { type Ease, eased, EASES, pitch, roll, smooth, yaw } from './math.js'
 import type { Rig, Side } from './rig.js'
 
 /** A gesture at one moment. Directions are the person's own: x to their left, y up, z forward. */
@@ -17,6 +17,8 @@ export interface GestureKey {
   head?: Vec3
   /** A shape of the hand by its name (`HAND_SHAPES`), or finger by finger. */
   hands?: Partial<Record<Side, HandShape | Fingers>>
+  /** How the body travels from this key to the next one (`EASES`); `smooth` without: slow at both ends. */
+  ease?: Ease
 }
 
 /**
@@ -38,6 +40,8 @@ const waved = (at: number, x: number): GestureKey => ({
 })
 const clapped = (at: number, apart: number): GestureKey => ({
   at,
+  // The hands meet at speed and part at speed.
+  ease: apart > 0 ? 'in' : 'out',
   aims: {
     ...{ left_arm: [0.35, -0.75, 0.45], left_elbow: [-0.9 + apart, 0.42, 0.7] },
     ...{ right_arm: [-0.35, -0.75, 0.45], right_elbow: [0.9 - apart, 0.42, 0.7] },
@@ -107,6 +111,8 @@ export interface Made {
   seconds: number
   repeat: boolean
   at: number[]
+  /** For each key, how the way to the next one is travelled. */
+  ease: Ease[]
   joints: number[]
   /** For each key, a turn for each of `joints`. */
   turns: Quat[][]
@@ -128,6 +134,11 @@ const child = (figure: Figure, name: JointName): JointName => {
 /** Works a gesture out for a figure, as it is or mirrored to the other hand. */
 export function makeGesture(rig: Rig, gesture: Gesture, mirrored = false): Made {
   const { figure } = rig
+  for (const { ease } of gesture.keys) {
+    if (ease !== undefined && !EASES.includes(ease)) {
+      throw new Error(`There is no ease "${String(ease)}" for a key of a gesture. There are: ${EASES.join(', ')}`)
+    }
+  }
   const flip = (v: Vec3): Vec3 => (mirrored ? [-v[0], v[1], v[2]] : v)
   const named = (name: string): JointName => (mirrored ? mirrorName(name) : (name as JointName))
   const side = (name: Side): Side => (mirrored ? (name === 'left' ? 'right' : 'left') : name)
@@ -158,13 +169,17 @@ export function makeGesture(rig: Rig, gesture: Gesture, mirrored = false): Made 
     seconds: gesture.seconds,
     repeat: gesture.repeat ?? false,
     at: gesture.keys.map((key) => key.at),
+    ease: gesture.keys.map(({ ease = 'smooth' }) => ease),
     joints,
     turns: poses.map((pose) => joints.map((j) => turnOf(pose, j))),
     head: gesture.keys.map(({ head = [0, 0, 0] }) => (mirrored ? [head[0], -head[1], -head[2]] : head)),
   }
 }
 
-/** Where in a gesture a second is: how much of it shows (0 to 1), and between which keys. */
+/**
+ * Where in a gesture a second is: how much of it shows (0 to 1), and between which keys. `share` is how far from the
+ * one to the next, below 0 or above 1 where an ease winds up or goes past.
+ */
 export function gestureAt(
   made: Made,
   since: number,
@@ -185,7 +200,7 @@ export function gestureAt(
   let key = 0
   while (key + 2 < made.at.length && made.at[key + 1]! <= u) key++
   const next = Math.min(key + 1, made.at.length - 1)
-  const share = next === key ? 0 : smooth((u - made.at[key]!) / (made.at[next]! - made.at[key]!))
+  const share = next === key ? 0 : eased(made.ease[key]!, (u - made.at[key]!) / (made.at[next]! - made.at[key]!))
   const weight = Math.min(smooth(since / (rise || 1e-6)), smooth((seconds - since) / (fall || 1e-6)))
   return { weight, key, next, share }
 }
