@@ -3,7 +3,7 @@ import { puppetNotes } from '../src/puppet/notes.js'
 import { openChat, type Desk } from './chat.js'
 import { buildSliders } from './sliders.js'
 import { fieldOf, readText, withField, type Path } from './text.js'
-import { createView, type View } from './view.js'
+import { createView, type Shading, type View } from './view.js'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const source = $<HTMLTextAreaElement>('source')
@@ -176,8 +176,8 @@ if (view) {
   setInterval(() => {
     clock.textContent = `${stage.now().toFixed(1)} s`
   }, 100)
-  $<HTMLInputElement>('flat').addEventListener('change', (event) =>
-    stage.flat((event.target as HTMLInputElement).checked),
+  $<HTMLSelectElement>('shading').addEventListener('change', (event) =>
+    stage.shading((event.target as HTMLSelectElement).value as Shading),
   )
   $<HTMLInputElement>('turn').addEventListener('change', (event) =>
     stage.turn((event.target as HTMLInputElement).checked),

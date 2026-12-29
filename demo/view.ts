@@ -40,7 +40,9 @@ import {
   readModel,
   type Vec3,
 } from '../src/index.js'
-import { type FigureObject, figureObject } from '../src/three/index.js'
+import { type FigureObject, figureObject, type FigureObjectOptions } from '../src/three/index.js'
+
+export type Shading = NonNullable<FigureObjectOptions['shading']>
 
 /** What the page's controls show of the person: what they do that stays. */
 export interface Doing {
@@ -82,7 +84,7 @@ export interface View {
   /** Called when what `doing` answers has changed. */
   changed?: () => void
   pause(on: boolean): void
-  flat(on: boolean): void
+  shading(kind: Shading): void
   turn(on: boolean): void
 }
 
@@ -183,7 +185,7 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
   let actor: Actor | undefined
   let pose: Pose | undefined
   let grew: ReturnType<typeof grownOf> | undefined
-  let faceted = false
+  let shading: Shading = 'smooth'
   /** The body with fewer vertices, for faceted shading: loaded the first time it is asked for. */
   let coarse: Awaited<ReturnType<typeof readModel>> | undefined
   let shown: Person | undefined
@@ -349,10 +351,7 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
       scene.remove(thing.object)
       thing.dispose()
     }
-    thing = figureObject(figure, { shading: faceted ? 'flat' : 'smooth' })
-    thing.object.traverse((child) => {
-      child.castShadow = true
-    })
+    thing = figureObject(figure, { shading })
     scene.add(thing.object)
     repose()
   }
@@ -416,7 +415,7 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     judge: judged,
     show(person) {
       shown = person
-      figure = buildFigure(person, faceted && coarse ? coarse : model)
+      figure = buildFigure(person, shading === 'flat' && coarse ? coarse : model)
       grew = grownOf(model, person)
       recast()
       regrow()
@@ -518,18 +517,18 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
       doing.paused = on
       view.changed?.()
     },
-    flat(on) {
-      faceted = on
+    shading(kind) {
+      shading = kind
       const again = (): void => {
         if (shown) view.show(shown)
         else regrow()
       }
       // Flat faces want few and large triangles: the coarse body, if the page has it.
-      if (on && !coarse)
+      if (kind === 'flat' && !coarse)
         void fetch('body-coarse.bin').then(async (answer) => {
           if (!answer.ok) return
           coarse = await readModel(new Uint8Array(await answer.arrayBuffer()))
-          if (faceted) again()
+          if (shading === 'flat') again()
         })
       again()
     },

@@ -47,7 +47,14 @@
       <div class="bar top">
         <div class="group" id="views" role="group" aria-label="View"></div>
         <div class="group">
-          <label title="Flat faces like low-poly animals"><input type="checkbox" id="flat" /> faceted</label>
+          <label title="How they are drawn: round, with flat faces like low-poly animals, or with ink lines"
+            >shading
+            <select id="shading">
+              <option value="smooth">smooth</option>
+              <option value="flat">faceted</option>
+              <option value="toon">toon</option>
+            </select></label
+          >
           <label><input type="checkbox" id="turn" /> turn</label>
           <button id="chat-toggle" title="An agent that writes the person (your own API key or a local agent)">
             Agent
