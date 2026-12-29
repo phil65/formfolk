@@ -8,6 +8,8 @@ import {
   ORDER_NAMES,
   ordersGuide,
   tell,
+  GAITS,
+  type Gait,
 } from '../src/act'
 import { buildFigure, type Figure, jointsOf, type Pose } from '../src/figure'
 import { JOINTS, SHAPES } from '../src/model'
@@ -60,7 +62,7 @@ test('the same orders give the same pose at the same second, asked in any order'
 })
 
 test('a walk arrives where it was sent, and says when', () => {
-  for (const gait of ['stroll', 'walk', 'hurry', 'run'] as const) {
+  for (const gait of Object.keys(GAITS) as Gait[]) {
     const actor = createActor(anna)
     const there = actor.go({ at: 1, to: [2, 0, 3], gait })
     expect(there).toBeGreaterThan(1)
@@ -78,7 +80,7 @@ test('a walk arrives where it was sent, and says when', () => {
 })
 
 test('a foot on the floor stays where it is, to a few millimetres', () => {
-  for (const gait of ['stroll', 'walk', 'hurry'] as const) {
+  for (const gait of Object.keys(GAITS) as Gait[]) {
     const actor = createActor(anna, { idle: false })
     const there = actor.go({ at: 0, to: [1.5, 0, 4], via: [[0, 0, 2]], gait })
     for (const side of ['left', 'right'] as const) {
@@ -309,7 +311,7 @@ test('every order as data answers in words when it ends, and a wrong one says wh
   }
   expect(wrong({ walk: { to: [0, 0, 1] } })).toContain('The names are: go, turn, look')
   expect(wrong({ go: { to: 'the door' } })).toContain('like [0, 0, 2]')
-  expect(wrong({ go: { to: [0, 0, 1], gait: 'gallop' } })).toContain('There are: stroll, walk, hurry, run')
+  expect(wrong({ go: { to: [0, 0, 1], gait: 'gallop' } })).toContain('There are: stroll, walk, hurry, jog, run, sprint')
   expect(wrong({ feel: 'grumpy' })).toContain(`There are: ${FEELING_NAMES.join(', ')}`)
   expect(wrong({ gesture: 'bow' })).toContain(`There are: ${GESTURE_NAMES.join(', ')}`)
   expect(wrong({ pose: 'handstand' })).toContain('There are: a, stand')

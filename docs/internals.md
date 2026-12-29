@@ -312,7 +312,7 @@ for an agent's prompt.
 
 | Order | Does |
 | --- | --- |
-| `go` | walks to a place, also `via` places on a curve, with a `gait` (`stroll`, `walk`, `hurry`, `run`), `speed` or `seconds`, `gap` and what to face there; turns on the spot first if the way starts more than 60° off, but steps back or aside to a place up to 0.5 m away; `turn: false` steps there however far, `turn: true` turns also for a short way |
+| `go` | walks to a place, also `via` places on a curve, with a `gait` (`stroll`, `walk`, `hurry`, `jog`, `run`, `sprint`), `speed` or `seconds`, `gap` and what to face there; turns on the spot first if the way starts more than 60° off, but steps back or aside to a place up to 0.5 m away; `turn: false` steps there however far, `turn: true` turns also for a short way |
 | `turn` | turns on the spot in steps, to degrees or to a place |
 | `look` | at a place, at a direction, or at where something is at a second (a function); `null` lets go |
 | `sit`, `stand` | sits down on a seat behind them (`height`) or `on` one they stand before, the legs hanging when it is too high for them; gets up |
@@ -371,17 +371,19 @@ they cannot reach, the chest for what is far to the side or behind. Each layer h
 
 **Gaits and manners** are tables (`GAITS`, `MANNERS` in `gaits.ts`). A gait sets speed, the four times of a step,
 how the foot leaves and lands, lean, how the arms are held and swing, and how straight a leg gets. A gait whose toes
-leave before the other heel lands is a run (`flies`): longer steps are longer flights then, as a leg can only carry so
-far. The person's `manner` (`calm`, `lively`, `tired`, `proud`) scales step length, swing, carriage, breath, blinks and
+leave before the other heel lands is a run (`flies`: jog, run, sprint): longer steps are longer flights then, as a leg can
+only carry so far. A runner leans into a bend (`bankOf` in `hips.ts`) and, unless a speed or seconds were asked for, is as
+slow on the way as its tightest bend needs (`bendOf`, `GRIP`). The person's `manner` (`calm`, `lively`, `tired`, `proud`) scales step length, swing, carriage, breath, blinks and
 restlessness, in standing as in walking. The usual speed follows the legs (`1.25 · √(inseam / 0.8)` m/s), and a way is
 cut into a whole number of steps that end with the feet together.
 
 **Starts, stops and hills** (`way.ts`, `steps.ts`): a `Pace` brings the speed up and down again without a kick, over
 one or two steps of a walk and more of a run. The weight goes over to the foot that stays (`LEAD`) before the other
 heel comes up. `marksOver` sets the places where feet land, shorter ones where somebody is slower; every time of a step
-is a share of the steps around it. A run's slow first and last steps are walked, without a flight. With `seconds` a way
+is a share of the steps around it. A run's slow first and last steps are walked, without a flight; every run has all of its flight from a jog's speed on,
+and its steps are as long as the speed of the moment asks for. With `seconds` a way
 takes just that long from setting off until they stand there, a turn towards it included (one to `facing` comes after):
-`speedFor` looks for the speed, between 0.05 m/s and what the gait can do (about 2 m/s walked, 6 run), and what no gait
+`speedFor` looks for the speed, between 0.05 m/s and what the gait can do (about 2 m/s walked, a quarter more than its own speed in a jog, run or sprint), and what no gait
 can keep is an error that names the nearest seconds. Uphill and downhill
 steps are shorter and, unless a speed was asked for, slower, the hips hang a little lower, and uphill the heel behind
 comes up earlier.
@@ -404,7 +406,7 @@ before it is down, and the body turns evenly between them. A turn towards a
 way (`goesOn`) leaves out its last step: the foot that is behind takes the first one of the way instead. Who looks at
 nothing in particular looks where they turn to a third of a second before the body gets there.
 
-`test/motion.test.ts` has what a run, a turn, a walk and sitting down must hold, in numbers, `test/unturned.test.ts` the
+`test/motion.test.ts` has what a jog, a run, a sprint, a turn, a walk and sitting down must hold, in numbers, `test/unturned.test.ts` the
 same for steps back and aside. To look at it:
 `formshot anna.person.yaml --lib <this checkout, built> --view side --order 'go: {to: [0, 0, 8], gait: run}' --clip 0..4
 -o run.mp4`.

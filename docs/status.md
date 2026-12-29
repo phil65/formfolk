@@ -29,7 +29,7 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 - **Hair and looks** (`src/hair/`, `src/figure/colors.ts`): nine styles with `length`, `volume`, `part`, `color`; brows and
   lashes that follow the face shapes; blush, lips, iris with rim and pupil. Sheets: `hair-*.png`, `looks-*.png`.
 - **Acting** (`src/act/`, entry `formfolk/act`): `createActor(figure)` with orders as calls or as data (`tell`), a pure
-  function of orders and seconds: idle by manner and seed, `look`, `feel`, a walk made by code (four gaits, feet that
+  function of orders and seconds: idle by manner and seed, `look`, `feel`, a walk made by code (six gaits from a stroll to a sprint, feet that
   stay put and roll from heel to toes, on slopes too, starts and stops over several steps, a run with a flight, steps back and aside), turn, sit (with legs that hang from a high seat) and stand, gestures (six built in, or written as data: keys that put a hand at a place, with an ease), eight shapes of a hand with a thumb that closes, `say`. `scripts/shot.ts --order … --at …` makes
   stills, formshot's `--clip` videos. Sheets: `act-*.png`.
 - **Test page** (`demo/`, https://phil65.github.io/formfolk/, every push to `main` deploys it): text on the left with the
@@ -95,8 +95,9 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   A turn on the spot is four steps at most, and nobody pivots on the ball of a foot, so a foot opens up to a quarter
   of the way round against the other. In steps aside the hips are two thirds of the way over the foot that carries, not on it.
   On stairs feet stand level, but a foot that swings knows nothing of the edges between. Long steps end where legs do (a
-  walk of more than about 2 m/s and a run of more than 6 only get quicker), and a swinging foot may cut its way short
-  by 3 cm at such speeds. Arms stop when the feet do; they do not swing out.
+  walk of more than about 2 m/s and a sprint of more than about 7 only get quicker), and a swinging foot may cut its way short
+  by 3 cm at such speeds. A sprint starts out of standing with a walked step, not with a push from bent legs, and nobody
+  leans back to stop; one tight bend makes a runner slower on the whole way, not only there. Arms stop when the feet do; they do not swing out.
 - **Things in a hand:** around something thicker than about 3 cm the thumb stands up along it instead of going round; open
   fingers on their way to a mug's handle pass through the mug; nothing stops an arm or a
   thing from passing through a table. A bag swings with the hand, as one stiff piece: its handles do not give, the hand and the arm do

@@ -1,7 +1,7 @@
 import type { Walk } from '../person/types.js'
 
 /** How fast somebody goes. A host's animals call it the same (`walk`, `trot`, `gallop` there). */
-export type Gait = 'stroll' | 'walk' | 'hurry' | 'run'
+export type Gait = 'stroll' | 'walk' | 'hurry' | 'jog' | 'run' | 'sprint'
 
 export interface GaitShape {
   /** Speed against a plain walk. */
@@ -50,9 +50,17 @@ export const GAITS: Record<Gait, GaitShape> = {
     ...{ speed: 1.35, phases: [-1.92, -1.39, -0.53, -0.3], off: 62, strike: 23, lift: 0.05, width: 0.055 },
     ...{ lean: 6, swing: 1.55, back: 8, elbow: 28, inward: 0, crouch: 0.01, bounce: 0, reach: 0.996, fist: 0.2 },
   },
+  jog: {
+    ...{ speed: 2.4, phases: [-1.92, -1.6, -0.27, -0.15], off: 60, strike: 6, lift: 0.1, width: 0.03 },
+    ...{ lean: 16, swing: 1.9, back: 20, elbow: 78, inward: 22, crouch: 0.036, bounce: 0.03, reach: 0.985, fist: 0.6 },
+  },
   run: {
-    ...{ speed: 2.2, phases: [-1.92, -1.6, -0.27, -0.15], off: 60, strike: 6, lift: 0.125, width: 0.03 },
-    ...{ lean: 20, swing: 1.9, back: 20, elbow: 78, inward: 22, crouch: 0.036, bounce: 0.03, reach: 0.985, fist: 0.6 },
+    ...{ speed: 3.8, phases: [-1.92, -1.58, -0.26, -0.15], off: 64, strike: 4, lift: 0.165, width: 0.025 },
+    ...{ lean: 18, swing: 2.1, back: 8, elbow: 80, inward: 22, crouch: 0.042, bounce: 0.03, reach: 0.985, fist: 0.6 },
+  },
+  sprint: {
+    ...{ speed: 5.6, phases: [-1.92, -1.55, -0.23, -0.13], off: 68, strike: 2, lift: 0.25, width: 0.02 },
+    ...{ lean: 22, swing: 2.4, back: -4, elbow: 80, inward: 18, crouch: 0.045, bounce: 0.025, reach: 0.985, fist: 0.5 },
   },
 }
 

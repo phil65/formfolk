@@ -299,8 +299,9 @@ async function draw(job: Job): Promise<string> {
     return { figure, pose, built, shading, things, body: boxOf(figure, pose, 'body') }
   })
   // People who move stand on a floor with lines half a metre apart: a foot that slides shows against them.
+  let grid: GridHelper | undefined
   if (job.takes.some(({ orders }) => orders)) {
-    const grid = new GridHelper(40, 80, 0x9a968f, 0xc9c5bd)
+    grid = new GridHelper(40, 80, 0x9a968f, 0xc9c5bd)
     grid.position.y = 0.002
     scene.add(grid)
     console.log([...new Set(said)].join('\n'))
@@ -346,6 +347,9 @@ async function draw(job: Job): Promise<string> {
         centre.z + distance * Math.cos(turn) * Math.cos(up),
       )
       camera.lookAt(centre)
+      // The floor goes along with who runs far, by whole metres, so that its lines stay where they are.
+      for (const under of grid ? [floor, grid] : [])
+        under.position.set(Math.round(centre.x), under.position.y, Math.round(centre.z))
       // The lamp stands to the upper left of the camera, so every view is lit alike.
       const side = new Vector3(Math.cos(turn), 0, -Math.sin(turn))
       key.position

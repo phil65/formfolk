@@ -51,6 +51,9 @@ const WAYS: Record<string, (actor: Actor) => unknown> = {
       (actor: Actor) => actor.go({ at: 0, to: [1, 0, 4], via: [[0, 0, 2]], gait }),
     ]),
   ),
+  // Far enough for full speed, and round a bend.
+  'a run, far': (actor) => actor.go({ at: 0, to: [0, 0, 14], gait: 'run' }),
+  'a sprint, far': (actor) => actor.go({ at: 0, to: [8, 0, 24], via: [[0, 0, 14]], gait: 'sprint' }),
   back: (actor) => actor.go({ at: 0, to: [0, 0, -1.5], turn: false }),
   aside: (actor) => actor.go({ at: 0, to: [1, 0, 0], turn: false }),
   'behind them': (actor) => actor.go({ at: 0, to: [-0.5, 0, -2], facing: 90 }),

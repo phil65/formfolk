@@ -1,4 +1,4 @@
-import { clamp, headingOf, lerp, near, smooth } from './math.js'
+import { clamp, headingOf, lerp, near, RAD, smooth } from './math.js'
 
 /** Where somebody stands on the ground and where they face, in degrees. */
 export interface Place {
@@ -87,6 +87,16 @@ export function alongPath(path: Path, metres: number): Place {
     z: lerp(points[low * 2 + 1]!, points[high * 2 + 1]!, u),
     heading: lerp(headings[low]!, headings[high]!, u),
   }
+}
+
+/** How much a path bends where it bends most, over a metre of it: radians a metre. */
+export function bendOf(path: Path): number {
+  const parts = Math.ceil(path.total / 0.25)
+  const bends = Array.from({ length: parts + 1 }, (_, i) => {
+    const metres = (path.total * i) / parts
+    return Math.abs(alongPath(path, metres + 0.5).heading - alongPath(path, metres - 0.5).heading) * RAD
+  })
+  return Math.max(...bends)
 }
 
 /** Share of a way by share of its time: getting going over the share `ramp`, and stopping over as much. */

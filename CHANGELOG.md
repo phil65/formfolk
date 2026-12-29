@@ -5,6 +5,11 @@
 - What hangs from a hand swings: a bag taken with `carry: 'hanging'` goes forward and back with a walk, out in a turn, and
   hangs still about two seconds after a stop. It hangs down from a hand that waves or points, too; until now it turned with
   the hand. `thingAt` and `placeThing` have it in their answer, for any second in any order.
+- Six gaits instead of four, and people can really run: `stroll`, `walk`, `hurry`, `jog`, `run`, `sprint`. **`run` is faster
+  now**, about 4.7 m/s instead of 2.7 for a leg of 0.8 m; what was called `run` is `jog`, at 3 m/s. `sprint` is about 7 m/s
+  and needs some 20 m to get up to its speed and stop again; on a shorter way it gets as fast as it can.
+- Runners lean into a bend, and without a `speed` or `seconds` they are slower where a way bends tightly.
+- `seconds` that a gait can not keep name the slowest gait that can, when there is one.
 
 ## [0.11.0] - 2026-12-29
 

@@ -85,7 +85,7 @@ wrong with a figure that was built another way.
   text, and they act like all others. Your app runs the program in its sandbox and hands formfolk what it makes;
   [docs/figures.md](docs/figures.md) tells an agent how to write one. Two are in `examples/figures/`: people of blocks
   ([picture](docs/pictures/figures-blocks.png)) and stick people ([picture](docs/pictures/figures-sticks.png)).
-- **Acting:** walk in four gaits, step back and aside, turn, sit, look, feel, gestures, point, reach, speak; idle life by
+- **Acting:** six gaits from a stroll to a sprint, step back and aside, turn, sit, look, feel, gestures, point, reach, speak; idle life by
   manner. `ordersGuide()` lists the orders for an agent, with their fields.
 
 What is weak and what comes next: [docs/status.md](docs/status.md).

@@ -585,6 +585,24 @@ floor):
 swinging one follows an arc. Speed follows the leg (`1.25 · sqrt(inseam / 0.8)` m/s for a walk), gaits scale it; soft
 start and stop; `via` points rounded; knees point where hips and foot point; turning on the spot takes steps.
 
+The six gaits, for a leg of 0.8 m (steps grow with the leg, speeds with its root):
+
+| Gait | m/s | metres a step | steps a minute | both feet in the air |
+| --- | --- | --- | --- | --- |
+| `stroll` | 0.88 | 0.62 | 84 | no |
+| `walk` | 1.25 | 0.70 | 107 | no |
+| `hurry` | 1.69 | 0.80 | 127 | no |
+| `jog` | 3.0 | 1.16 | 156 | yes |
+| `run` | 4.75 | 1.59 | 180 | yes |
+| `sprint` | 7.0 | 2.08 | 202 | yes |
+
+A runner's step is `0.79 · inseam · (speed / walking speed)^0.69`: fitted to what people do, by usual figures and not
+by a data set (about 160 steps a minute at a jog, 180 at a run, a little over 200 at a sprint), and compared with the
+six paces of github.com/andrewtdiz/anime-pilot (`models/gaits.ts`, MIT), measured there from an anime figure: 162
+steps a minute at 3 m/s, 190 at 5.7, 205 at 7. Its thigh and knee angles (a knee bent to about 100 degrees and a thigh
+lifted to 64 at a sprint) were looked at too; ours bends the knee farther, as sprinters do. No number was taken over
+from it.
+
 **Clips, when they come,** are fitted to GNM's skeleton once, by the data script: turns relative to each rest pose
 after aligning the bones' directions (the A-pose is not the source's pose), root motion taken out and kept as speed,
 hip height scaled by leg length. Without fingers, 30 clips of 2 s are about 0.3 MB (computed). They replace layer 1

@@ -137,7 +137,7 @@ export class Legs {
       throw new Error(`There is no gait "${gait}". There are: ${Object.keys(GAITS).join(', ')}`)
     if (speed !== undefined && !(speed >= 0.05 && Number.isFinite(speed))) {
       throw new Error(
-        `Nobody goes at a speed of ${speed}: write metres a second, at least 0.05 (a walk is about 1.2, a run 2.7), or leave speed out for the gait's own`,
+        `Nobody goes at a speed of ${speed}: write metres a second, at least 0.05 (a walk is about 1.2, a jog 3, a run 4.7, a sprint 7), or leave speed out for the gait's own`,
       )
     }
     if (seconds !== undefined && speed !== undefined) {

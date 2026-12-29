@@ -105,7 +105,7 @@ const BUST = ['head', 'neck', 'spine_3', 'left_shoulder', 'right_shoulder']
 const POSE_NAMES = ['stand', ...Object.keys(POSES).filter((name) => name !== 'stand')]
 const FEELINGS = ['calm', ...FEELING_NAMES]
 const LOOKS = ['nothing', 'the camera', 'the pointer']
-const ACTS = ['walk', 'circle', 'run', 'turn', 'sit', ...GESTURE_NAMES, 'point', 'say']
+const ACTS = ['walk', 'circle', 'jog', 'run', 'sprint', 'turn', 'sit', ...GESTURE_NAMES, 'point', 'say']
 const GUIDE = `${ordersGuide()}
 On this page also: { look: "camera" } and { look: "pointer" }. Seconds are those of the page's clock, which runs on.`
 const SAID = ['Good morning! How are you today?', 'Hello there, nice to see you.', 'Well, I am not so sure about that.']
@@ -483,7 +483,7 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     act(name) {
       if (!actor) return 'There is nobody yet.'
       const orders: unknown[] = []
-      const legs = ['walk', 'circle', 'run', 'turn'].includes(name)
+      const legs = ['walk', 'circle', 'jog', 'run', 'sprint', 'turn'].includes(name)
       if (doing.sitting && (legs || name === 'sit')) orders.push({ stand: {} })
       // Where they will be when all they were told is done, and where they will face.
       const { at: here, facing } = actor.placeAt(Number.MAX_VALUE)
@@ -491,11 +491,10 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
         const angle = ((facing + degrees) * Math.PI) / 180
         return [here[0] + Math.sin(angle) * metres, 0, here[2] + Math.cos(angle) * metres]
       }
-      if (name === 'walk' || name === 'run') {
-        orders.push(
-          { go: { to: turned(0, name === 'run' ? 6 : 3), gait: name } },
-          { go: { to: here, gait: name, facing } },
-        )
+      if (name === 'walk' || name === 'jog' || name === 'run' || name === 'sprint') {
+        // Far enough to get up to speed and to stop again, and still on the floor.
+        const metres = { walk: 3, jog: 6, run: 12, sprint: 18 }[name]
+        orders.push({ go: { to: turned(0, metres), gait: name } }, { go: { to: here, gait: name, facing } })
       } else if (name === 'circle') {
         // Round to their left, a circle of 1.2 m.
         const centre = turned(90, 1.2)

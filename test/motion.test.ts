@@ -1,6 +1,7 @@
 // How a run, a turn and sitting down move, in numbers: what one sees in a video (formshot's `--clip`) and measures here.
 import { expect, test } from 'bun:test'
 import { type Actor, createActor, GAITS, type Gait, MANNERS, rigOf, tell } from '../src/act'
+import { Legs } from '../src/act/legs'
 import { footGap, footRoom, planWay, standing, standWidth } from '../src/act/steps'
 import { buildFigure, type Figure, jointsOf } from '../src/figure'
 import { times, turned } from '../src/figure/math'
@@ -16,6 +17,7 @@ const people = [
   buildFigure({ name: 'Bruno', body: { build: 'man', height: 1.9 } }, model),
 ]
 const FRAME = 1 / 120
+const RUNS = ['jog', 'run', 'sprint'] as const
 
 /** Where the joints of somebody are at a second. */
 function seen(actor: Actor, t: number): (name: Joint) => Place {
@@ -55,9 +57,9 @@ function going(figure: Figure, gait: Gait, metres: number) {
   return Array.from({ length: count }, (_, i) => seen(actor, from + i * FRAME))
 }
 
-test('a run: both feet leave the ground, and the body is low over the foot and high in the flight', () => {
+test('a jog: both feet leave the ground, and the body is low over the foot and high in the flight', () => {
   for (const figure of people) {
-    const frames = going(figure, 'run', 12)
+    const frames = going(figure, 'jog', 12)
     const flying = frames.map((at) => !down(figure, at, 'left') && !down(figure, at, 'right'))
     const share = flying.filter(Boolean).length / frames.length
     expect(share).toBeGreaterThan(0.25)
@@ -75,9 +77,9 @@ test('a run: both feet leave the ground, and the body is low over the foot and h
   }
 })
 
-test('a run: the leg that carries gives way to 50 degrees at most and pushes off nearly straight', () => {
+test('a jog: the leg that carries gives way to 50 degrees at most and pushes off nearly straight', () => {
   for (const figure of people) {
-    const frames = going(figure, 'run', 12)
+    const frames = going(figure, 'jog', 12)
     const knees = frames
       .filter((at) => down(figure, at, 'left'))
       .map((at) => bent(at, 'left_leg', 'left_knee', 'left_foot'))
@@ -87,9 +89,101 @@ test('a run: the leg that carries gives way to 50 degrees at most and pushes off
   }
 })
 
-test('a run: the arms swing at the sides with bent elbows, as far back as forth, and the trunk leans', () => {
+test('jog, run and sprint: each faster by longer and quicker steps, longer in the air, with knees and heels higher', () => {
   for (const figure of people) {
-    const frames = going(figure, 'run', 12)
+    // For a leg of 0.8 m, as `docs/design.md` has them: speeds and steps grow with its length, times with the root of it.
+    const leg = figure.measures.inseam / 0.8
+    const seen40 = RUNS.map((gait) => {
+      const frames = going(figure, gait, 40)
+      const flying = frames.map((at) => !down(figure, at, 'left') && !down(figure, at, 'right'))
+      const begins = flying.flatMap((now, i) => (now && i > 0 && !flying[i - 1] ? [i] : []))
+      const [first, last] = [begins[0]!, begins.at(-1)!]
+      const steps = begins.length - 1
+      const seconds = (last - first) * FRAME
+      const far = hipsOf(frames[last]!)[2] - hipsOf(frames[first]!)[2]
+      const thighs = frames.map((at) => {
+        const [, y, z] = minus(at('left_knee'), at('left_leg'))
+        return (Math.atan2(z, -y) * 180) / Math.PI
+      })
+      return {
+        speed: far / seconds / Math.sqrt(leg),
+        step: far / steps / leg,
+        rate: ((60 * steps) / seconds) * Math.sqrt(leg),
+        air: flying.slice(first, last).filter(Boolean).length / (last - first),
+        thigh: Math.max(...thighs),
+        knee: Math.max(...frames.map((at) => bent(at, 'left_leg', 'left_knee', 'left_foot'))),
+      }
+    })
+    const [jog, run, sprint] = seen40 as [Seen, Seen, Seen]
+    const between = (value: number, [low, high]: readonly [number, number]) => {
+      expect(value).toBeGreaterThan(low)
+      expect(value).toBeLessThan(high)
+    }
+    between(jog.speed, [2.8, 3.2])
+    between(run.speed, [4.5, 5])
+    between(sprint.speed, [6.7, 7.3])
+    between(jog.rate, [150, 170])
+    between(run.rate, [170, 195])
+    between(sprint.rate, [195, 220])
+    between(sprint.step, [1.9, 2.2])
+    between(sprint.thigh, [55, 80])
+    between(sprint.knee, [115, 135])
+    for (const what of ['speed', 'step', 'rate', 'air', 'thigh', 'knee'] as const) {
+      expect(run[what], what).toBeGreaterThan(jog[what])
+      expect(sprint[what], what).toBeGreaterThan(run[what])
+    }
+  }
+})
+type Seen = Record<'speed' | 'step' | 'rate' | 'air' | 'thigh' | 'knee', number>
+
+test('jog, run and sprint: no leg gets longer than it is, from the start to the stop and in a bend', () => {
+  for (const figure of people) {
+    const rig = rigOf(figure)
+    for (const gait of RUNS) {
+      const { manner, ground } = { manner: MANNERS.calm, ground: () => 0 }
+      const legs = new Legs(rig, manner, ground, { x: 0, z: 0, heading: 0 }, 'Somebody')
+      const through = [[2.4, 9] as const, [9, 14] as const]
+      const there = legs.go(0, through, { gait })
+      const actor = createActor(figure, { idle: false })
+      const to = [9, 0, 14] as const
+      expect(actor.go({ at: 0, to, via: [[2.4, 0, 9]], gait })).toBeCloseTo(there, 6)
+      for (let t = 0; t < there; t += 2 * FRAME) {
+        const at = seen(actor, t)
+        for (const side of SIDES) {
+          expect(long(minus(at(`${side}_foot`), legs.foot(side, t).ankle))).toBeLessThan(0.03)
+        }
+      }
+    }
+  }
+})
+
+test('a runner leans into a bend, and is slower where it is tight', () => {
+  const figure = people[0]!
+  const wide = { at: 0, to: [12, 0, 12], via: [[3.5, 0, 8.5]], gait: 'run' } as const
+  const actor = createActor(figure, { idle: false })
+  const there = actor.go(wide)
+  // The way bends to their left, which is +x at first: at 45 degrees the left is [0.7, 0, -0.7].
+  let most = 0
+  for (let t = 0; t < there; t += 0.05) {
+    const at = seen(actor, t)
+    const [x, y, z] = minus(at('neck'), hipsOf(at))
+    const facing = (actor.placeAt(t).facing * Math.PI) / 180
+    most = Math.max(most, Math.atan2(x * Math.cos(facing) - z * Math.sin(facing), y))
+  }
+  expect((most * 180) / Math.PI).toBeGreaterThan(8)
+  expect((most * 180) / Math.PI).toBeLessThan(32)
+  const speed = (via: Place) => {
+    const one = createActor(figure, { idle: false })
+    const half = one.go({ at: 0, to: [12, 0, 12], via: [via], gait: 'sprint' }) / 2
+    const [a, b] = [one.placeAt(half).at, one.placeAt(half + 0.02).at]
+    return Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.02
+  }
+  expect(speed([0, 0, 12])).toBeLessThan(0.65 * speed([5, 0, 7]))
+})
+
+test('a jog: the arms swing at the sides with bent elbows, as far back as forth, and the trunk leans', () => {
+  for (const figure of people) {
+    const frames = going(figure, 'jog', 12)
     const upright = leaning(seen(createActor(figure, { idle: false }), 0))
     for (const side of ['left', 'right'] as const) {
       const out = side === 'left' ? 1 : -1
@@ -118,14 +212,15 @@ test('a run: the arms swing at the sides with bent elbows, as far back as forth,
   }
 })
 
-test('a run: the ball of a foot that is down stays where it is, at every speed', () => {
-  for (const [figure, speed] of [
-    ...people.map((one) => [one, undefined] as const),
-    [people[0]!, 1.8] as const,
-    [people[1]!, 4.5] as const,
+test('a jog: the ball of a foot that is down stays where it is, at every speed', () => {
+  for (const [figure, gait, speed] of [
+    ...people.flatMap((one) => RUNS.map((gait) => [one, gait, undefined] as const)),
+    [people[0]!, 'jog', 1.8] as const,
+    [people[1]!, 'jog', 4.5] as const,
+    [people[1]!, 'sprint', 7] as const,
   ]) {
     const actor = createActor(figure, { idle: false })
-    const there = actor.go({ at: 0, to: [1, 0, 6], via: [[0, 0, 3]], gait: 'run', speed })
+    const there = actor.go({ at: 0, to: [1, 0, 9], via: [[0, 0, 4]], gait, speed })
     for (const side of ['left', 'right'] as const) {
       const floor = rest(figure, `${side}_toe_base`)[1]
       let stood: Place | undefined
@@ -148,11 +243,12 @@ test('a run: the ball of a foot that is down stays where it is, at every speed',
 
 test('nothing jerks: the hips change their speed evenly, whatever the legs do', () => {
   const ways: ((actor: Actor) => number)[] = [
-    ...(['stroll', 'walk', 'hurry', 'run'] as const).map(
-      (gait) => (actor: Actor) => actor.go({ at: 0, to: [0, 0, 5], gait }),
-    ),
+    ...(Object.keys(GAITS) as Gait[]).map((gait) => (actor: Actor) => actor.go({ at: 0, to: [0, 0, 5], gait })),
     (actor) => actor.go({ at: 0, to: [0, 0, 1.2], gait: 'run' }),
-    (actor) => actor.go({ at: 0, to: [0, 0, 8], gait: 'run', speed: 4.5 }),
+    (actor) => actor.go({ at: 0, to: [0, 0, 8], gait: 'jog', speed: 4.5 }),
+    (actor) => actor.go({ at: 0, to: [0, 0, 16], gait: 'run' }),
+    (actor) => actor.go({ at: 0, to: [0, 0, 24], gait: 'sprint' }),
+    (actor) => actor.go({ at: 0, to: [9, 0, 9], via: [[2.6, 0, 6.4]], gait: 'sprint' }),
     (actor) => actor.turn({ at: 0, to: 180 }),
   ]
   for (const [i, tell] of ways.entries()) {
@@ -251,6 +347,7 @@ test('whatever the speed, legs reach the floor where they stand, and a walker do
     ['hurry', 3],
     ['run', 1],
     ['run', 10],
+    ['sprint', undefined],
   ] as const) {
     const actor = createActor(figure, { idle: false })
     const there = actor.go({ at: 0, to: [0, 0, 9], gait, speed })
@@ -375,7 +472,7 @@ test('a start: the weight goes over to the foot that stays before the other one 
 
 test('a stop: the last steps are shorter and slower, and the body comes to rest over the feet', () => {
   for (const figure of people) {
-    for (const gait of ['walk', 'run'] as const) {
+    for (const gait of ['walk', 'jog'] as const) {
       const actor = createActor(figure, { idle: false })
       const there = actor.go({ at: 0, to: [0, 0, 8], gait })
       const speed = (t: number) => (hipsOf(seen(actor, t + FRAME))[2] - hipsOf(seen(actor, t))[2]) / FRAME
@@ -509,9 +606,9 @@ test('on stairs a foot stands level, also over an edge, and the body goes up wit
   }
 }, 30_000)
 
-test('an easy run: the heel of the leg that swings through stays below the knee, bent to about a right angle', () => {
+test('a jog: the heel of the leg that swings through stays below the knee, bent to about a right angle', () => {
   for (const figure of people) {
-    const frames = going(figure, 'run', 12)
+    const frames = going(figure, 'jog', 12)
     const bends = frames.map((at) => bent(at, 'left_leg', 'left_knee', 'left_foot'))
     expect(Math.max(...bends)).toBeGreaterThan(75)
     expect(Math.max(...bends)).toBeLessThan(102)
@@ -625,7 +722,10 @@ test('a way that is given its seconds takes just them, the turn towards it inclu
 test('seconds no gait can keep are an error that names the nearest ones, and nobody has moved', () => {
   const actor = createActor(people[0]!, { idle: false })
   const go = (o: { to: Place; seconds: number; speed?: number; gait?: Gait }) => () => actor.go({ at: 0, ...o })
-  expect(go({ to: [0, 0, 4], seconds: 2 })).toThrow(/at a walk takes at least 3\.\d+ s, not 2: .*gait: "run"/)
+  expect(go({ to: [0, 0, 4], seconds: 3.5 })).toThrow(/at a walk takes at least 3\.\d+ s, not 3.5: .*gait: "jog"/)
+  expect(go({ to: [0, 0, 20], seconds: 7 })).toThrow(/at a walk takes at least \d+\.\d+ s, not 7: .*gait: "run"/)
+  // No gait is as quick as that, so none is named.
+  expect(go({ to: [0, 0, 4], seconds: 1 })).toThrow(/not 1: write more seconds, or leave/)
   expect(go({ to: [0, 0, 30], seconds: 2, gait: 'run' })).toThrow(
     /at least \d+\.\d+ s, not 2: write more seconds, or leave/,
   )

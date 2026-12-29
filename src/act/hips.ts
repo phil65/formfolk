@@ -3,7 +3,7 @@ import type { Quat, Vec3 } from '../figure/types.js'
 import { flies, type GaitShape, GAITS } from './gaits.js'
 import type { PlaceNow, Sitting } from './legs.js'
 import { kneeYaw } from './limbs.js'
-import { clamp, forward, leftward, lerp, mix, pitch, roll, slerp, smooth, yaw } from './math.js'
+import { clamp, forward, leftward, lerp, mix, pitch, RAD, roll, slerp, smooth, yaw } from './math.js'
 import { drift, held } from './noise.js'
 import { type Rig, type Side, SIDES } from './rig.js'
 import { type FootNow, stepsAt } from './steps.js'
@@ -162,6 +162,16 @@ const reachUp = (reach: number, far: number): number =>
 /** Degrees somebody leans into what makes them faster or slower, for a metre a second each second. */
 const LEANING = 2.2
 
+/** Seconds around now over which a bend counts for how a runner leans: they go into it before it and come up after it. */
+const BENDING = [0.15, 0.3, 0.45]
+
+/** Degrees a runner leans into a bend, to the left when positive: as far as it takes not to fall out of it. */
+function bankOf({ legs }: Told, t: number, { speed }: PlaceNow): number {
+  const turning = BENDING.map((d) => (legs.at(t + d).heading - legs.at(t - d).heading) / (2 * d))
+  const mean = (turning.reduce((sum, one) => sum + one, 0) / BENDING.length) * RAD
+  return clamp(Math.atan((speed * mean) / 9.81) / RAD, -28, 28)
+}
+
 export function carriedAt(told: Told, t: number): Carried {
   const { rig, legs, manner, seed } = told
   const at = legs.at(t)
@@ -192,15 +202,16 @@ export function carriedAt(told: Told, t: number): Carried {
   const uphill = going * at.rise * slant
   const lean = going * gait.lean + clamp(LEANING * at.push * slant, -5, 9) + (uphill > 0 ? 26 : 4) * uphill
   const bow = sitting.bow * 48
-  const hips = times(yaw(at.heading + pelvis), times(roll(list), pitch(0.25 * lean + 0.4 * bow)))
-  const sideways = lerp(0.72, 0.45, going) * over + 0.03 * rig.scale * shift
+  const bank = way && flies(gait) ? bankOf(told, t, at) : 0
+  const hips = times(yaw(at.heading + pelvis), times(roll(list - bank), pitch(0.25 * lean + 0.4 * bow)))
+  const sideways = lerp(0.72, 0.45, going) * over + 0.03 * rig.scale * shift + Math.sin(bank * RAD) * rig.rest[0]![1]
   const along = rig.rest[0]![2] + still * 0.004 * drift(t, 3.1, seed, 'sway')
   let x = at.x + ahead[0] * along + aside[0] * sideways
   let z = at.z + ahead[2] * along + aside[2] * sideways
   const bob = bobOf({ at, gait, going }, rig.scale, rig.legLength)
   let free =
     (at.floor ?? legs.ground(at.x, at.z)) +
-    rig.rest[0]![1] -
+    rig.rest[0]![1] * Math.cos(bank * RAD) -
     (manner.sag + going * (gait.crouch + 0.17 * Math.abs(at.rise))) * rig.scale +
     bob
   if (sitting.on) {
