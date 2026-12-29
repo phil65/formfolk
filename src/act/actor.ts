@@ -10,6 +10,7 @@ import { headingOf, leftward, near } from './math.js'
 import { rigOf, seatHeight, type Side } from './rig.js'
 import { speechOf } from './say.js'
 import { poseBy, putBy, takeBy, type TakeOptions, thingBy, type ThingNow, thingsOf } from './things.js'
+import { keepTaken } from './taken.js'
 import { keepTold, type Told } from './told.js'
 import type { ActorOptions, Direction, Seat, Span, Where } from './types.js'
 
@@ -234,7 +235,11 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       told.reaches.push({ where, side: () => hand ?? nearer(where, at), ...span(o) })
       return actor
     },
-    take: (thing, o) => until(takeBy(told, thing, o, nearer)),
+    take(thing, o) {
+      const taken = takeBy(told, thing, o, nearer)
+      keepTaken(actor, thing, taken)
+      return until(taken)
+    },
     put: (thing, o) => until(putBy(told, thing, o)),
     pose(which, o) {
       if (which === null) {

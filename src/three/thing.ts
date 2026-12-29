@@ -1,11 +1,7 @@
 import type { Object3D } from 'three'
 import type { Actor } from '../act/actor.js'
+import { firstTaken } from '../act/taken.js'
 import type { ThingNow } from '../act/things.js'
-import { toldOf } from '../act/told.js'
-
-/** The second an actor has a thing for the first time; Infinity for who never has it. */
-const firstTaken = (actor: object, thing: string): number =>
-  Math.min(Infinity, ...(toldOf(actor)?.holds ?? []).filter((one) => one.thing === thing).map(({ taken }) => taken))
 
 /**
  * Puts a host's object where a thing is at a second: it stands, is in somebody's hand, or is hidden while nobody has it
