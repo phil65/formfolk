@@ -9,6 +9,7 @@
  *
  *   --set    options that are set, as YAML; then those are the usual ones
  *   --quick  only the usual options, not their ends
+ *   --shading  smooth, flat or toon for the sheets, as scripts/shot.ts has it
  * The file is run with a plain `import`, not in a sandbox: only programs you know.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,7 +29,12 @@ import {
 const { values, positionals } = parseArgs({
   args: Bun.argv.slice(2),
   allowPositionals: true,
-  options: { pictures: { type: 'string' }, set: { type: 'string' }, quick: { type: 'boolean', default: false } },
+  options: {
+    pictures: { type: 'string' },
+    set: { type: 'string' },
+    quick: { type: 'boolean', default: false },
+    shading: { type: 'string', default: 'smooth' },
+  },
 })
 const [file] = positionals
 if (!file) {
@@ -66,10 +72,13 @@ async function sheet(out: string, folder: string, drafts: string, people: readon
   const files = people.map((who) => join(drafts, `${who}.draft.json`))
   const to = resolve(folder, `${name}-${out}.png`)
   const shot = join(import.meta.dir, 'shot.ts')
-  const run = Bun.spawn(['bun', shot, ...files, '--across', '--label', ...args, '--out', to], {
-    stdout: 'ignore',
-    stderr: 'pipe',
-  })
+  const run = Bun.spawn(
+    ['bun', shot, ...files, '--across', '--label', '--shading', values.shading, ...args, '--out', to],
+    {
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+  )
   const wrong = (await run.exited) === 0 ? '' : await new Response(run.stderr).text()
   console.log(wrong ? `no picture ${out}: ${wrong.trim().split('\n').slice(-3).join(' | ')}` : to)
 }

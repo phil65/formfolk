@@ -20,6 +20,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 - **Body** (`src/model/`, `src/figure/`, `src/three/`): `buildFigure(person, model)` from `data/body.bin` (2.55 MB, 19,983
   vertices), `figureObject(figure)` for three.js. The tests compare the rig with GNM's own code: 0.2 mm apart on average,
   under 3 mm at worst; given measures are met to 0.1 mm. `docs/internals.md` says what to build on.
+- **Toon** (`src/three/toon.ts`): `figureObject(figure, { shading: 'toon' })` draws flat colours with one hard step to a shade
+  of its own colour, and ink around each part, for every look. `docs/internals.md`, "Toon", says how. Sheets: `toon-*.png`.
 - **Clothes** (`src/wear/`): shirt, sweater, jacket (open, closed), trousers, skirt, shoes, boots, sandals; necks `crew`,
   `v`, `collar`, `roll`; `fit`, `sleeves`, `length`, `flare`, `shaft`, `soleHeight`. A kind is a function to `Piece[]`
   (`cut`, `hang`, `solid`), one builder makes the parts; a closed layer hides the skin under it. Sheets: `wear-*.png`.
@@ -31,14 +33,14 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   stills, formshot's `--clip` videos. Sheets: `act-*.png`.
 - **Test page** (`demo/`, https://phil65.github.io/formfolk/, every push to `main` deploys it): text on the left with the
   examples and "Another one" (a new seed), the check's messages, sliders made from the schema that write into the text
-  and keep comments, views, poses, moods, faceted shading, and a chat (acp-web's `mountAcpChat`, loaded on first use)
+  and keep comments, views, poses, moods, the three ways of shading, and a chat (acp-web's `mountAcpChat`, loaded on first use)
   with the page tools `get_person`, `set_person`, `look` and `act`. `window.desk` drives the page from a console.
 - **Pack** (`src/figure/pack.ts`): `packFigure` / `unpackFigure`, a figure as bytes for the way from a server to a stage:
   1.9 MB for a dressed person (1.0 MB gzipped), 1.1 MB with the face shapes delivered once (`packShapes`) or left out;
   the same bytes in Bun and Node; an actor on the read figure gives the same poses to the last bit.
 - **Coarse body** (`formfolk/body-coarse.bin`, 8,001 vertices instead of 19,983): for faceted shading and people far
   away; a dressed person has half the vertices and bytes (about 1.0 MB packed, 0.5 MB gzipped). The test page's
-  `faceted` switch uses it.
+  choice `faceted` uses it.
 - **Puppets** (`src/puppet/`, an experiment): `look: puppet` in a person's text makes them simple, with a large round head
   and a simple face, without a body file (`needsModel(person)` tells). `buildFigure` builds both looks; puppets act, pack and
   draw like the others, `checkPerson` names the fields that do not show, `scripts/shot.ts --look puppet` draws anybody so,
@@ -101,6 +103,13 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
   Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the
   arms and the loop comes out 27 cm short. The cut itself has to learn where the trunk ends.
+- **Toon:** best on puppets and figures drawn by programs. On natural people the eyes, lips and blush keep their painted
+  gradients beside flat skin, and a wide smile can still leave a small stain of shade beside the mouth or under a brow. The
+  step shows every dent of the cloth, so lumpy collars and trousers have ragged shade. In short grey hair and curls each lock has
+  its line, which is busy from near. Where cloth lies close on the body a line can break or a short dash show through (the
+  back of a skirt on a seat), and a hand that sinks into a skirt has no line there. A line at a hard edge is up to a third thinner. Ink doubles
+  the triangles and draws of a figure. Tried with the lamps of `shot.ts` and of the test page only, not with point or spot
+  lamps, fog or an effect composer.
 - **Puppets:** told to sit in the middle of a deep seat, the lower legs are inside it (the thighs are short: `sit` could
   move them forward or take the seat's depth; until then sit near the front edge); from the side the face is little more than a nose and the rim of an eye; a waving hand touches the
   hair; getting on a chair of a usual height they float up to it, no hand or foot pushes; a short

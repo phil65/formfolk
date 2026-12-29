@@ -35,6 +35,22 @@ What to look for: in `style-range.png` eyes of 2 blow the face up, and a head of
 neck; in `smooth-flat.png` flat shading only shows from near, because the triangles are small; in `body-coarse.png` it
 shows from afar, and the smooth columns say what the coarse body costs (edges of clothes, creases in a face from near).
 
+## Toon
+
+People with `--shading toon`: flat colours, one hard step from light to shade, ink around every part.
+
+| Picture | Shows | Command |
+| --- | --- | --- |
+| `toon-people.png` | two natural people | `examples/anna.person.yaml examples/walter.person.yaml --shading toon --mood smile --view front,three-quarter,back,face --width 360 --height 520` |
+| `toon-puppets.png` | two puppets | `examples/anna.person.yaml examples/lotte.person.yaml --look puppet --shading toon --view front,three-quarter,back,face --width 360 --height 480` |
+| `toon-blocks.png` | the sixteen test people as a program draws them | `bun scripts/try.ts examples/figures/blocks.figure.ts --quick --shading toon --pictures sheets`, its `blocks-people.png` |
+| `toon-smooth-flat.png` | the same person smooth, flat and toon | `examples/mei.person.yaml --shading smooth --shading flat --shading toon --mood smile --view three-quarter,bust,face,hand,feet --width 360 --height 420 --label` |
+| `toon-walk.png` | ink on bent limbs and a skirt: a walk and a wave | `examples/anna.person.yaml examples/carla.person.yaml --shading toon --order 'go: {to: [0, 0, 3]}' --order 'gesture: {name: wave, at: 4}' --at 0.5,0.8,1.1,1.4,4.9 --view side,three-quarter --width 260 --height 400 --label` |
+| `toon-sit.png` | a skirt, an open jacket and long hair sitting | `examples/carla.person.yaml examples/walter.person.yaml examples/mei.person.yaml --across --shading toon --pose sit --view three-quarter,back --width 460 --height 460 --label` |
+
+What to look for: hems and the front of an open jacket have a line, fingers keep theirs apart; in `toon-sit.png` short dashes
+show on the back of the short skirt; from near the lips and the skin around the eyes keep soft colours.
+
 ## Pictures of acting
 
 A row is what a person was told (`--order`, YAML, from second 0), seen at several seconds (`--at`). Orders and the

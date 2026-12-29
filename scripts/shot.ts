@@ -13,7 +13,8 @@
  *   --hand   both hands in a shape: open, wide, relaxed, fist, grip, point, peace, thumb-up; several times for a row each
  *   --mood   calm, smile, laugh, angry, sad, surprised, asleep, disgusted
  *   --shape  face shapes by their name: jaw_drop=0.6,lip_corner_puller_l=1
- *   --shading smooth (default) or flat: every triangle shows, as on low-poly models
+ *   --shading smooth (default), flat: every triangle shows, as on low-poly models, or toon: flat colours, one hard step
+ *            from light to shade, an ink line around every part
  *   --body   fine (default) or coarse: grown from data/body-coarse.bin, with fewer vertices
  *   --look   natural or puppet: draws everybody so, whatever `look` their text has. What of a person does not show on
  *            a puppet is printed.
@@ -47,7 +48,7 @@ import { type MoodName, MOODS } from '../src/figure/moods.js'
 import { HAND_SHAPE_NAMES, type HandShape } from '../src/act/index.js'
 import { checkDraft } from '../src/draft/index.js'
 import { checkPerson, LOOKS } from '../src/person/index.js'
-import type { Job, Take } from './shot-page.ts'
+import type { Job, Shading, Take } from './shot-page.ts'
 
 const root = resolve(import.meta.dir, '..')
 const { values, positionals } = parseArgs({
@@ -162,13 +163,20 @@ for (const hand of values.hand) {
   }
 }
 const hands = values.hand.length ? (values.hand as HandShape[]) : [undefined]
+const shadings = values.shading as Shading[]
+for (const shading of shadings) {
+  if (!['smooth', 'flat', 'toon'].includes(shading)) {
+    console.error(`--shading is smooth, flat or toon, not "${shading}"`)
+    process.exit(2)
+  }
+}
 const still: Take[] = people.flatMap((person, i) =>
   values.pose.flatMap((pose) =>
     hands.flatMap((hand) =>
       faces.flatMap((face) =>
-        values.shading.map((shading) => {
+        shadings.map((shading) => {
           const given = positionals[i]!.trim()
-          const many = several(values.pose) || several(hands) || several(faces) || several(values.shading)
+          const many = several(values.pose) || several(hands) || several(faces) || several(shadings)
           const said = [
             ...(people.length > 1 || !many
               ? [person.name ?? (given.startsWith('{') ? given : given.split('/').pop())]
@@ -176,10 +184,10 @@ const still: Take[] = people.flatMap((person, i) =>
             ...(several(values.pose) ? [pose] : []),
             ...(several(hands) ? [hand] : []),
             ...(several(faces) ? [face.said] : []),
-            ...(several(values.shading) ? [shading] : []),
+            ...(several(shadings) ? [shading] : []),
           ]
           return {
-            ...{ person, pose, shapes: face.shapes, flat: shading === 'flat', label: said.join(' · ') },
+            ...{ person, pose, shapes: face.shapes, shading, label: said.join(' · ') },
             ...(hand && { hand }),
             ...(drafts[i] && { draft: drafts[i] }),
           }
@@ -198,7 +206,7 @@ const moving: Take[] = people.flatMap((person, i) =>
       person,
       pose: 'stand',
       shapes: face.shapes,
-      flat: values.shading[0] === 'flat',
+      shading: shadings[0]!,
       label: `${who}${at} s`,
       orders,
       at,

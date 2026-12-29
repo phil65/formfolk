@@ -36,7 +36,9 @@ import {
   SHAPES,
 } from '../src/index.js'
 import { checkMotion, createActor, type HandShape, type Order, shapeHand, tell } from '../src/act/index.js'
-import { figureObject, placeThing } from '../src/three/index.js'
+import { figureObject, type FigureObjectOptions, placeThing } from '../src/three/index.js'
+
+export type Shading = NonNullable<FigureObjectOptions['shading']>
 
 /** One person as one row of the sheet. */
 export interface Take {
@@ -45,7 +47,7 @@ export interface Take {
   draft?: Draft
   pose: string
   shapes: Record<string, number>
-  flat: boolean
+  shading: Shading
   label: string
   /** What they were told, from second 0 on, and the second to show them at: instead of the pose. */
   orders?: Order[]
@@ -247,15 +249,16 @@ async function draw(job: Job): Promise<string> {
   const notes: string[] = []
   // One material for each kind of surface, kept for all people: a new one would be compiled again.
   const materials = new Map<string, MeshStandardMaterial>()
-  const material = (part: Part, flat: boolean) => {
-    const key = `${part.material.roughness}:${part.material.doubleSided ?? false}:${flat}`
+  const material = (part: Part, shading: Shading) => {
+    if (shading === 'toon') return undefined
+    const key = `${part.material.roughness}:${part.material.doubleSided ?? false}:${shading}`
     if (!materials.has(key)) {
       materials.set(
         key,
         new MeshStandardMaterial({
           vertexColors: true,
           roughness: part.material.roughness,
-          flatShading: flat,
+          flatShading: shading === 'flat',
           side: part.material.doubleSided ? DoubleSide : FrontSide,
         }),
       )
@@ -265,7 +268,7 @@ async function draw(job: Job): Promise<string> {
 
   // All people first: whole bodies are drawn at one scale, so a sheet shows who is taller.
   const said: string[] = []
-  const cast = job.takes.map(({ person, draft, pose: poseName, shapes, flat, orders, at, hand }) => {
+  const cast = job.takes.map(({ person, draft, pose: poseName, shapes, shading, orders, at, hand }) => {
     const started = performance.now()
     const figure = draft ? buildDraft(draft, person) : buildFigure(person, model)
     const built = performance.now() - started
@@ -293,7 +296,7 @@ async function draw(job: Job): Promise<string> {
       if (at < 0) throw new Error(`There is no face shape "${name}". There are: ${SHAPES.join(', ')}`)
       pose.shapes[at] = amount
     }
-    return { figure, pose, built, flat, things, body: boxOf(figure, pose, 'body') }
+    return { figure, pose, built, shading, things, body: boxOf(figure, pose, 'body') }
   })
   // People who move stand on a floor with lines half a metre apart: a foot that slides shows against them.
   if (job.takes.some(({ orders }) => orders)) {
@@ -305,8 +308,8 @@ async function draw(job: Job): Promise<string> {
   const tallest = Math.max(...cast.map(({ body }) => body.max.y))
   const widest = Math.max(...cast.map(({ body }) => Math.max(body.max.x - body.min.x, body.max.z - body.min.z)))
 
-  cast.forEach(({ figure, pose, built, flat, things, body }, row) => {
-    const thing = figureObject(figure, { material: (part) => material(part, flat) })
+  cast.forEach(({ figure, pose, built, shading, things, body }, row) => {
+    const thing = figureObject(figure, { shading, material: (part) => material(part, shading) })
     thing.applyPose(pose)
     scene.add(thing.object, ...things)
     const seat = job.seat && seatFor(figure, job.seat)
@@ -382,7 +385,8 @@ async function draw(job: Job): Promise<string> {
       scene.remove(seat)
       seat.geometry.dispose()
     }
-    thing.dispose()
+    // The materials of `toon` are the figure's own: kept, the next one's are not compiled again.
+    if (shading !== 'toon') thing.dispose()
   })
   console.log(notes.join('; '))
   return sheet.toDataURL('image/png')
