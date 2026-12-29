@@ -737,3 +737,10 @@ person who gives them is a little different on the coarse body; all other measur
 WebGL, no window) and writes one sheet: people × views, and a row for each `--pose`, `--mood`, `--shape` or `--shading`
 given several times. About 3 s to start and 0.2 s a picture. The head of the script lists views and options;
 `docs/pictures/README.md` has the commands of the pictures there.
+
+**Comparing a pose with a picture.** `--grid 8` lays numbered squares over every picture of a sheet, the same in each,
+so what a thigh or an arm fills can be counted in one and in the other. `--under drawing.png` lays a picture (a
+drawing, a photo, an earlier shot) over every view at half strength, whole and in the middle, and the view `picture`
+shows it alone: `--view picture,side --under drawing.png --grid 8` (`docs/pictures/shot-grid.png`). A limb that looks
+wrong shows there before anybody changes joints or weights: is it too short, or only bent another way? The picture is
+not moved or scaled to fit: cut it to what the view frames.

@@ -22,6 +22,11 @@
  *            a walk as stills. Then `--pose` is not used.
  *   --seat   a plain block that high in metres where `sit` puts them: `--order 'sit: {at: 0, height: 0.45}' --seat 0.45`
  *   --width, --height   of one picture in pixels (400 × 640; face views look best square)
+ *   --grid   so many squares across each picture, numbered and the same in every one: `--grid 8`. What a thigh or an
+ *            arm fills in one picture can be counted against another.
+ *   --under  a picture to compare a pose with (a drawing, a photo, an earlier shot): it lies over every view at half
+ *            strength, whole and in the middle. The view `picture` shows it alone: `--view picture,side --under
+ *            drawing.png --grid 8`. `--mix 0.3` changes the strength, `--mix 0` keeps it to its own view.
  *   --label  write each person's name or text under its row
  *   --across people side by side, their views below each other; --wrap 8 begins a new row after so many
  * Figures drawn by a program, `blocks.figure.ts`: scripts/try.ts tries one out and makes its sheets with this script.
@@ -56,6 +61,9 @@ const { values, positionals } = parseArgs({
     order: { type: 'string', multiple: true, default: [] },
     at: { type: 'string', default: '0' },
     seat: { type: 'string' },
+    grid: { type: 'string' },
+    under: { type: 'string' },
+    mix: { type: 'string', default: '0.5' },
     width: { type: 'string', default: '400' },
     height: { type: 'string', default: '640' },
     background: { type: 'string', default: '#e8e6e1' },
@@ -123,6 +131,18 @@ const faces = [
     .filter((shape) => shape || !values.mood.length)
     .map((shape) => ({ said: shape || 'at rest', shapes: shapesOf(shape) })),
 ]
+if (values.grid !== undefined && !(Number(values.grid) >= 1 && Number(values.grid) <= 64)) {
+  console.error(`--grid is how many squares go across a picture, from 1 to 64, not "${values.grid}"`)
+  process.exit(2)
+}
+if (values.under !== undefined && !existsSync(values.under)) {
+  console.error(`--under is a picture file to compare with; there is no "${values.under}"`)
+  process.exit(2)
+}
+if (!(Number(values.mix) >= 0 && Number(values.mix) <= 1)) {
+  console.error(`--mix is how much of the picture shows over a view, from 0 to 1, not "${values.mix}"`)
+  process.exit(2)
+}
 const several = (list: unknown[]) => list.length > 1
 const orders = values.order.map((text) => parse(text.trim().startsWith('{') ? text : `{${text}}`))
 const seconds = values.at.split(',').map(Number)
@@ -186,6 +206,8 @@ const job: Job = {
   background: values.background,
   labels: values.label,
   ...(values.seat !== undefined && { seat: Number(values.seat) }),
+  ...(values.grid !== undefined && { grid: Number(values.grid) }),
+  ...(values.under !== undefined && { under: Number(values.mix) }),
   // Several people who move: a row for each, their seconds side by side. At one second they are side by side themselves.
   across: values.across || (orders.length > 0 && people.length > 1),
   ...(orders.length > 0 && several(seconds) && { wrap: seconds.length }),
@@ -224,6 +246,7 @@ const server = Bun.serve({
   fetch(request) {
     const { pathname } = new URL(request.url)
     if (pathname === '/body.bin') return new Response(Bun.file(join(root, body)))
+    if (pathname === '/under' && values.under) return new Response(Bun.file(values.under))
     if (pathname === '/page.js') return new Response(script, { headers: { 'content-type': 'text/javascript' } })
     return new Response('<!doctype html><body style="margin:0"><script type="module" src="/page.js"></script>', {
       headers: { 'content-type': 'text/html' },

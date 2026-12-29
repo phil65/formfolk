@@ -66,6 +66,10 @@ export interface Job {
   wrap?: number
   /** Height of a block where they sit down from the place they start at. */
   seat?: number
+  /** So many squares across each picture, numbered: the same in every one, to compare what fills which. */
+  grid?: number
+  /** A picture to compare with is served at `/under`; this much of it shows over each view, 0 to 1. */
+  under?: number
 }
 
 /** From where a view looks: degrees around the person (0 the front, 90 their left), and what it frames. */
@@ -128,7 +132,46 @@ function seatFor({ skeleton: { joints } }: Figure, height: number): Mesh<BoxGeom
   return seat
 }
 
+/** A picture to compare with, loaded once. */
+async function pictureOf(job: Job): Promise<HTMLImageElement | undefined> {
+  if (job.under === undefined) return undefined
+  const picture = new Image()
+  picture.src = '/under'
+  await picture.decode()
+  return picture
+}
+
+/** Lays a picture into a cell of the sheet, whole and in the middle. */
+function lay(pen: CanvasRenderingContext2D, picture: HTMLImageElement, x: number, y: number, job: Job): void {
+  const fit = Math.min(job.width / picture.width, job.height / picture.height)
+  const [w, h] = [picture.width * fit, picture.height * fit]
+  pen.drawImage(picture, x + (job.width - w) / 2, y + (job.height - h) / 2, w, h)
+}
+
+/** Squares over a cell, counted from its upper left corner: columns along the top, rows down the left. */
+function squares(pen: CanvasRenderingContext2D, x: number, y: number, job: Job): void {
+  const side = job.width / job.grid!
+  pen.save()
+  pen.beginPath()
+  pen.rect(x, y, job.width, job.height)
+  pen.clip()
+  pen.strokeStyle = 'rgba(40, 110, 220, 0.55)'
+  pen.fillStyle = 'rgba(20, 70, 170, 0.9)'
+  pen.lineWidth = 1
+  pen.font = `${Math.max(9, Math.min(12, side * 0.3))}px sans-serif`
+  for (let n = 0; n * side <= job.width; n++) {
+    pen.strokeRect(x + n * side + 0.5, y, 0, job.height)
+    pen.fillText(String(n), x + n * side + 3, y + 11)
+  }
+  for (let n = 0; n * side <= job.height; n++) {
+    pen.strokeRect(x, y + n * side + 0.5, job.width, 0)
+    if (n > 0) pen.fillText(String(n), x + 3, y + n * side + 11)
+  }
+  pen.restore()
+}
+
 async function draw(job: Job): Promise<string> {
+  const under = await pictureOf(job)
   const model = job.takes.some(({ person, draft }) => !draft && needsModel(person))
     ? await readModel(new Uint8Array(await (await fetch('/body.bin')).arrayBuffer()))
     : undefined
@@ -232,8 +275,18 @@ async function draw(job: Job): Promise<string> {
     const seat = job.seat && seatFor(figure, job.seat)
     if (seat) scene.add(seat)
     job.views.forEach((name, column) => {
+      const [x, y] = corner(row, column)
+      // The picture to compare with has a view of its own: itself, alone.
+      if (name === 'picture') {
+        if (!under) throw new Error('The view "picture" shows the picture given with --under: there is none.')
+        lay(pen, under, x, y, job)
+        if (job.grid) squares(pen, x, y, job)
+        return
+      }
       const view = VIEWS[name]
-      if (!view) throw new Error(`There is no view "${name}". There are: ${Object.keys(VIEWS).join(', ')}`)
+      if (!view) {
+        throw new Error(`There is no view "${name}". There are: ${Object.keys(VIEWS).join(', ')}, picture`)
+      }
       const box = view.frame === 'body' ? body.clone() : boxOf(figure, pose, view.frame)
       const centre = box.getCenter(new Vector3())
       const size = box.getSize(new Vector3())
@@ -267,7 +320,13 @@ async function draw(job: Job): Promise<string> {
       fill.target.position.copy(centre)
       fill.target.updateMatrixWorld()
       renderer.render(scene, camera)
-      pen.drawImage(renderer.domElement, ...corner(row, column), job.width, job.height)
+      pen.drawImage(renderer.domElement, x, y, job.width, job.height)
+      if (under && job.under) {
+        pen.globalAlpha = job.under
+        lay(pen, under, x, y, job)
+        pen.globalAlpha = 1
+      }
+      if (job.grid) squares(pen, x, y, job)
     })
     if (label) {
       pen.fillStyle = '#333'
