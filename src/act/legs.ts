@@ -133,7 +133,8 @@ export class Legs {
   go(at: number, through: readonly (readonly [number, number])[], order: GoOrder): number {
     const { gait, speed, seconds } = order
     this.#seated(at, 'go')
-    if (!(gait in GAITS)) throw new Error(`There is no gait "${gait}". There are: ${Object.keys(GAITS).join(', ')}`)
+    if (!Object.hasOwn(GAITS, gait))
+      throw new Error(`There is no gait "${gait}". There are: ${Object.keys(GAITS).join(', ')}`)
     if (speed !== undefined && !(speed >= 0.05 && Number.isFinite(speed))) {
       throw new Error(
         `Nobody goes at a speed of ${speed}: write metres a second, at least 0.05 (a walk is about 1.2, a run 2.7), or leave speed out for the gait's own`,
