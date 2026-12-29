@@ -265,7 +265,8 @@ less than 0.3 mm; joints and measures are the same.
 - `look` in a person's text would have to name a look that a host brings, and `buildFigure` to be handed the looks there are.
 - What does not show: the puppet's list is written by hand (`notes.ts`). A look could say which fields it read; a proxy
   around the person would know without being asked.
-- Limits: the check has some for lists and sizes, none for all vertices together or for time.
+- Limits: the check has them for lists, sizes and all vertices together, so building takes well under a second. The program that
+  yields the data needs its own for time.
 - A sheet and a run of every order for whoever writes a look, as "What the contract should say" has it. `checkDraft` sees no feet
   that float and no arm inside a trunk: that takes a picture.
 - Block people: eyes and mouths are round, there are no square ones. Limbs of boxes show a gap or an edge at the elbow when they

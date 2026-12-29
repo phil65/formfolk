@@ -38,6 +38,14 @@ test('colors in other writings get the one to write', () => {
   expect(checkPerson({ hair: { style: 'bob', color: '#D9A07E' } })).toEqual([])
 })
 
+test('a word that every object has is none of a table', () => {
+  const messages = ['constructor', '__proto__', 'toString'].flatMap((word) =>
+    checkPerson({ skin: { color: word }, body: { build: word }, hair: { style: word }, wear: [word, { kind: word }] }),
+  )
+  expect(messages.length).toBeGreaterThanOrEqual(15)
+  for (const { message } of messages) expect(message).not.toMatch(/native code|\[object|undefined/)
+})
+
 test('centimetres, millimetres and texts instead of metres', () => {
   expect(first({ body: { height: 168 } }).message).toBe('body.height is 168 m: measures are in metres, write 1.68')
   expect(first({ body: { height: 1680 } }).message).toMatch(/write 1\.68$/)

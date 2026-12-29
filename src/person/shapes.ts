@@ -40,6 +40,10 @@ export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 export const isGroup = (entry: Field | Group): entry is Group => 'fields' in entry
 
+/** What a table has for a word somebody wrote: its own entries only, not what every object has (`constructor`). */
+export const known = <T>(table: Record<string, T>, word: string): T | undefined =>
+  Object.hasOwn(table, word) ? table[word] : undefined
+
 /** A value as it would stand in a file, short. */
 export function got(value: unknown): string {
   if (value === undefined) return 'nothing'
@@ -121,7 +125,7 @@ export function metres(low: number, high: number): Test {
 
 /** A share from 0 to 1, which people write as a percentage or as a word. */
 function share(words: Record<string, number> = {}): Test {
-  const known = Object.keys(words)
+  const all = Object.keys(words)
   return test(
     '0 to 1',
     { type: 'number', minimum: 0, maximum: 1 },
@@ -131,8 +135,8 @@ function share(words: Record<string, number> = {}): Test {
         return `${name} must be a number from 0 to 1: for ${v} write ${words[v.toLowerCase()]}`
       const instead = meant(v, 0, 1, [100])
       if (instead !== undefined) return `${name} is ${got(v)}: it goes from 0 to 1, write ${instead}`
-      if (typeof v !== 'string' || !known.length) return undefined
-      return `${name} must be a number from 0 to 1 (${known.map((word) => `${word}: ${words[word]}`).join(', ')}), got ${got(v)}`
+      if (typeof v !== 'string' || !all.length) return undefined
+      return `${name} must be a number from 0 to 1 (${all.map((word) => `${word}: ${words[word]}`).join(', ')}), got ${got(v)}`
     },
   )
 }
@@ -189,8 +193,8 @@ function colorMistake(name: string, v: unknown): string | undefined {
     const hex = parts.slice(1, 4).map((part) => Math.min(255, Number(part)).toString(16).padStart(2, '0'))
     return `${start}, ${quoted(`#${hex.join('')}`)}`
   }
-  const known = COLOR_NAMES[text.toLowerCase().replace(/[\s_-]/g, '')]
-  return known ? `${start}, for ${text} ${quoted(known)}` : `${start}, got ${got(v)}`
+  const tone = known(COLOR_NAMES, text.toLowerCase().replace(/[\s_-]/g, ''))
+  return tone ? `${start}, for ${text} ${quoted(tone)}` : `${start}, got ${got(v)}`
 }
 
 export const color = test(
@@ -211,7 +215,7 @@ export function oneOf(values: readonly string[], also: Record<string, string> = 
     (v) => (values.includes(v as string) ? undefined : `one of ${all}`),
     (name, v) => {
       if (typeof v !== 'string') return undefined
-      const like = also[v.toLowerCase()] ?? nearest(v, values)
+      const like = known(also, v.toLowerCase()) ?? nearest(v, values)
       return like ? `${name}: there is no "${v}"; did you mean "${like}"? There are ${all}` : undefined
     },
   )

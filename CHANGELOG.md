@@ -5,7 +5,8 @@
 - Experimental: a figure as plain data. A `Draft` has a few proportions, a head with a face, a trunk and parts made of forms
   (`rings`, `ball`, `box`, `tube`, `cloth`, `flat`, `cap`), each with what it hangs on, and no vertices. `buildDraft(draft,
   person)` makes a `Figure` of it that acts, packs and draws like any other; `checkDraft(draft)` says what is wrong with
-  one, where, and what to write instead. `diceOf(person, look)` gives a look its named dice.
+  one, where, and what to write instead; it counts the vertices before any is made (at most 50,000). What passes gives a
+  figure that passes `checkFigure`. `diceOf(person, look)` gives a look its named dice.
 - The puppet is made of such data: `puppetDraft(person, dice)`. It looks the same, its bytes are others: `PUPPET` is now
   `puppet-1`.
 - `checkFigure(figure)` checks a built figure as data, for whoever builds figures another way than `buildFigure`: the 64
@@ -16,6 +17,8 @@
 - Fixed: an actor for a figure without a joint (the eyes, say) wrote that joint's turn over the hips' and turned the whole
   body, without a word. `createActor` now throws for a skeleton that lacks a joint, has them in another order than
   `JOINTS` or a joint before its parent, and says which.
+- Fixed: `checkPerson` threw for a color `constructor`, and named a piece of code as what was meant for such a word as a hair
+  style or a garment. Tables of words are asked for their own entries only.
 - The order `face` answers that nothing shows when the figure has not the shape (`tongue_out` on a puppet).
 - The warning for a height below 1.45 m now names the way to a child: `look: puppet`. A puppet has the same
   proportions at any height from 1 m up and nothing warns, so a small one is a child; the guide and the docs say so.

@@ -1,16 +1,18 @@
 import { rgb } from '../figure/colors.js'
-import type { Figure, FigureMeasures, MaterialKind, Part, Skeleton, Vec3 } from '../figure/types.js'
-import { JOINTS } from '../model/names.js'
+import { checkFigure } from '../figure/check.js'
+import type { Figure, MaterialKind, Part, Vec3 } from '../figure/types.js'
+import type { Problem } from '../person/problem.js'
 import { USUAL } from '../person/shapes.js'
 import type { Person } from '../person/types.js'
 import { boxOn } from './box.js'
 import { checkDraft } from './check.js'
 import { faceOn, noseOn } from './face.js'
-import { type Body, formOn } from './forms.js'
-import { Bones, lengthsOf } from './joints.js'
+import { type Body, bodyOf, formOn } from './forms.js'
+import type { Bones } from './joints.js'
+import { measuresOf } from './measures.js'
 import { Cut, type Hang, loft, type Ring } from './mesh.js'
 import { mirrored } from './mirror.js'
-import { Head, Trunk } from './surfaces.js'
+import type { Head, Trunk } from './surfaces.js'
 import { clamp } from './tools.js'
 import type { Draft, Form, PartDraft } from './types.js'
 
@@ -64,44 +66,6 @@ function cutOf(part: PartDraft, body: Body, own?: (cut: Cut) => void): Cut {
   return cut
 }
 
-/** Places of the vertices that follow a joint more than any other, free cloth left out. */
-function follow(parts: readonly Part[], { skinning }: Skeleton, name: string): Vec3[] {
-  const wanted = skinning.map(({ follows, drape }) => !drape && JOINTS[follows] === name)
-  return parts.flatMap(({ positions, joints }) =>
-    Array.from(positions.subarray(0, positions.length / 3), (_, v) => v)
-      .filter((v) => wanted[joints[v * 4]!])
-      .map((v): Vec3 => [positions[v * 3]!, positions[v * 3 + 1]!, positions[v * 3 + 2]!]),
-  )
-}
-const span = (places: readonly Vec3[], a: number) => {
-  const all = places.map((at) => at[a]!)
-  return all.length ? Math.max(...all) - Math.min(...all) : 0
-}
-
-/** What an actor and a reader want to know, from the bones, the trunk and what was drawn. */
-function measuresOf(draft: Draft, bones: Bones, trunk: Trunk | undefined, parts: readonly Part[]): FigureMeasures {
-  const { hip, shoulder, arm, shoulderWidth, height } = bones.sizes
-  const thigh = follow(parts, bones.skeleton, 'left_leg')
-  const upperArm = follow(parts, bones.skeleton, 'left_arm')
-  const hips = follow(parts, bones.skeleton, 'hips')
-  const joint = bones.at('left_leg')
-  const crotch = trunk?.bottom ?? Math.min(hip, ...hips.map(([, y]) => y))
-  // A thigh that lies level on a seat has its back down.
-  const back = Math.max(0, ...thigh.map(([, , z]) => joint[2] - z))
-  // Around a leg or an arm: as if it were as wide as it is deep.
-  const around = (places: readonly Vec3[]) => Math.PI * span(places, 2)
-  const waist = hip + 0.24 * (shoulder - hip)
-  const chest = waist + 0.55 * (shoulder - waist)
-  const at = (y: number) => trunk?.girth(y) ?? 0
-  return {
-    ...{ height, chest: at(chest), underbust: at((chest + waist) / 2), waist: at(waist), hip: at(hip) },
-    ...{ neck: at(shoulder), shoulders: shoulderWidth + span(upperArm, 2), arm, upperArm: around(upperArm) },
-    ...{ thigh: Math.max(0.05, around(thigh)), inseam: Math.max(0.05, crotch) },
-    ...{ eyeHeight: bones.at('left_eye')[1], soleHeight: 0, seat: Math.max(back, hip - crotch) },
-    ...draft.measures,
-  }
-}
-
 /** Everything `lift` higher: a figure on soles. */
 function lifted(figure: Figure, lift: number): Figure {
   const higher = ([x, y, z]: Vec3): Vec3 => [x, y + lift, z]
@@ -122,24 +86,34 @@ function lifted(figure: Figure, lift: number): Figure {
   }
 }
 
+const listed = (problems: readonly Problem[]) => problems.map(({ message }) => `- ${message}`).join('\n')
+
 /**
  * A figure from plain data: its joints laid by a few proportions, its forms as meshes that hang on them, a face that
  * moves. The name and the manner are the person's. It throws with all that is wrong with the data, as `checkDraft`
- * says it.
+ * says it, and never hands out a figure that `checkFigure` finds an error in.
  *
  * Experimental: the data and what comes of it may change in any release.
  */
 export function buildDraft(draft: Draft, person: Pick<Person, 'name' | 'manner'> = {}): Figure {
-  const errors = checkDraft(draft)
-  if (errors.length) {
-    throw new Error(`This is no figure yet:\n${errors.map(({ message }) => `- ${message}`).join('\n')}`)
+  const wrong = checkDraft(draft)
+  if (wrong.length) throw new Error(`This is no figure yet:\n${listed(wrong)}`)
+  const defect = `The draft ${draft.id} has no mistake that checkDraft knows, and no whole figure came of it: a defect of the look or of formfolk.`
+  let figure: Figure
+  try {
+    figure = drawn(draft, person)
+  } catch (cause) {
+    throw new Error(`${defect}\n- ${String(cause)}`, { cause })
   }
-  const lengths = lengthsOf(draft)
-  const head = new Head(draft.head, draft.height)
-  const [x, y] = draft.face?.eyes?.at ?? [0.3, 0.05]
-  const bones = new Bones(lengths, head, head.face(x, y), draft.bones?.places)
-  const trunk = draft.trunk && new Trunk(draft.trunk, lengths)
-  const body: Body = { bones, ...(trunk && { trunk }) }
+  const broken = checkFigure(figure).filter(({ severity }) => severity === 'error')
+  if (broken.length) throw new Error(`${defect}\n${listed(broken)}`)
+  return figure
+}
+
+function drawn(draft: Draft, person: Pick<Person, 'name' | 'manner'>): Figure {
+  const body = bodyOf(draft)
+  const { bones, trunk } = body
+  const { head } = bones
   const onHead = bones.joints('head')
 
   const [first, ...rest] = draft.parts
@@ -154,7 +128,7 @@ export function buildDraft(draft: Draft, person: Pick<Person, 'name' | 'manner'>
   const figure: Figure = {
     ...(person.name !== undefined && { name: person.name }),
     model: draft.id,
-    measures: measuresOf(draft, bones, trunk, parts),
+    measures: measuresOf(draft, body, parts),
     manner: person.manner ?? USUAL.manner,
     skeleton: bones.skeleton,
     parts,

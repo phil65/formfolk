@@ -1,12 +1,12 @@
 /** Each kind of form as vertices. */
 import { rgb } from '../figure/colors.js'
-import { add, cross, scaled, sub, turned, unit } from '../figure/math.js'
+import { add, cross, length, scaled, sub, turned, unit } from '../figure/math.js'
 import type { ShapeName } from '../model/names.js'
 import type { Vec3 } from '../figure/types.js'
 import { boxOn } from './box.js'
-import { type Bones, type Frame, placed, turnBy } from './joints.js'
+import { Bones, type Frame, lengthsOf, placed, turnBy } from './joints.js'
 import { ball, type Cut, disc, type Hang, loft, onRing, patch, type Ring, strip } from './mesh.js'
-import { type Trunk, wayTo } from './surfaces.js'
+import { Head, Trunk, wayTo } from './surfaces.js'
 import { around, clamp, lerp, pointsOf, smooth, valueAt } from './tools.js'
 import type {
   BallForm,
@@ -14,6 +14,7 @@ import type {
   CapForm,
   ClothForm,
   Curve,
+  Draft,
   FlatForm,
   Form,
   Move,
@@ -27,6 +28,14 @@ const WHOLE: Vec3 = [1, 1, 1]
 export interface Body {
   bones: Bones
   trunk?: Trunk
+}
+/** The joints, the head and the trunk of a draft: what its forms are laid on. */
+export function bodyOf(draft: Draft): Body {
+  const lengths = lengthsOf(draft)
+  const head = new Head(draft.head, draft.height)
+  const [x, y] = draft.face?.eyes?.at ?? [0.3, 0.05]
+  const bones = new Bones(lengths, head, head.face(x, y), draft.bones?.places)
+  return { bones, ...(draft.trunk && { trunk: new Trunk(draft.trunk, lengths) }) }
 }
 
 function ringsOn(cut: Cut, form: RingsForm, frame: Frame, hang: (at: Vec3) => Hang): void {
@@ -57,7 +66,16 @@ function solidOn(cut: Cut, form: BallForm | BoxForm, frame: Frame, hang: (at: Ve
 
 /** Shares of a limb of two bones where it gets a ring; with more bones each has as many. */
 const ALONG = [0.08, 0.2, 0.32, 0.4, 0.45, 0.5, 0.55, 0.6, 0.68, 0.8, 0.92]
-const ROUND = [0.03, 0.14, 0.28, 0.4]
+export const ROUND = [0.03, 0.14, 0.28, 0.4]
+
+/** Where a tube over so many joints gets rings between its two ends. */
+export function betweenOf(joints: number, from: number, to: number): number[] {
+  const last = joints - 1
+  const inner = [...Array(Math.max(1, last - 1)).keys()].flatMap((n) =>
+    ALONG.map((t) => (last === 1 ? t : (n + t * 2) / last)),
+  )
+  return [...new Set(inner)].filter((t) => t > from + 0.02 && t < to - 0.02).sort((a, b) => a - b)
+}
 
 /** Everything of a ring follows its middle: a limb bends as a whole. */
 function tubeOn(cut: Cut, form: TubeForm, { bones }: Body): void {
@@ -72,7 +90,9 @@ function tubeOn(cut: Cut, form: TubeForm, { bones }: Body): void {
   const wayAt = (t: number): Vec3 => {
     const near = Math.round(t * last)
     const bend = near > 0 && near < last && Math.abs(t * last - near) < 1e-6
-    return bend ? unit(add(ways[near - 1]!, ways[near]!)) : ways[clamp(Math.floor(t * last), 0, last - 1)]!
+    const both = bend ? add(ways[near - 1]!, ways[near]!) : NONE
+    // Where a tube turns right back there is no way in the middle.
+    return length(both) > 1e-3 ? unit(both) : ways[clamp(Math.floor(t * last), 0, last - 1)]!
   }
   const ring = (t: number, place = at(t), share = 1): Ring => {
     const way = wayAt(t)
@@ -86,10 +106,7 @@ function tubeOn(cut: Cut, form: TubeForm, { bones }: Body): void {
       const [c, s] = around(share * 0.5)
       return ring(t, add(at(t), scaled(wayAt(t), (sign * c * valueAt(thick, t)) / 2)), s)
     })
-  const inner = [...Array(Math.max(1, last - 1)).keys()].flatMap((n) =>
-    ALONG.map((t) => (last === 1 ? t : (n + t * 2) / last)),
-  )
-  const between = [...new Set(inner)].filter((t) => t > from + 0.02 && t < to - 0.02).sort((a, b) => a - b)
+  const between = betweenOf(joints.length, from, to)
   const first = from === 0 ? end(0, -1) : []
   const tail = form.round ? end(to, 1).toReversed() : []
   const rows = [...first.map(() => 0), from, ...between, to, ...tail.map(() => to)]
@@ -105,7 +122,7 @@ function tubeOn(cut: Cut, form: TubeForm, { bones }: Body): void {
 }
 
 /** Shares from the shoulders down, closer together where the trunk is round. */
-const FALL = [0, 0.03, 0.07, 0.14, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 0.93, 1]
+export const FALL = [0, 0.03, 0.07, 0.14, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 0.93, 1]
 const EVEN = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1]
 
 function clothOn(cut: Cut, form: ClothForm, { bones, trunk }: Body, hang: (at: Vec3) => Hang): void {
@@ -113,7 +130,7 @@ function clothOn(cut: Cut, form: ClothForm, { bones, trunk }: Body, hang: (at: V
   const { height, hip } = bones.sizes
   const color = rgb(form.color)
   if (closed) {
-    const falls = FALL.map((t) => lerp(trunk!.top, to, t)).filter((y) => y < from - 0.005)
+    const falls = FALL.map((t) => lerp(Math.max(from, trunk!.top), to, t)).filter((y) => y < from - 0.005)
     const rings = [from, ...falls].map((y) => trunk!.ring(y, valueAt(out, y)))
     loft(cut, rings, { color, hang, segments: 28 })
     return
@@ -182,7 +199,10 @@ function flatOn(cut: Cut, form: FlatForm, { bones, trunk }: Body, hang: (at: Vec
 /** How thick hair is, by degrees and height: between two rows it goes slowly from one to the other. */
 function thickAt(thick: CapForm['thick'], turn: number, high: number): number {
   if (typeof thick === 'number') return thick
-  const eased = thick.map(([at, curve]) => [at, onBothSides(curve, turn)] as const)
+  // Only the rows around that height are asked: each is a curve.
+  const next = thick.findIndex(([at]) => at >= high)
+  const rows = next <= 0 ? [thick.at(next)!] : [thick[next - 1]!, thick[next]!]
+  const eased = rows.map(([at, curve]) => [at, onBothSides(curve, turn)] as const)
   return valueAt({ eased }, high)
 }
 const onBothSides = (curve: Curve, turn: number) => valueAt(curve, pointsOf(curve)[0]![0] < 0 ? turn : Math.abs(turn))

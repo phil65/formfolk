@@ -103,6 +103,8 @@ export function wayTo(turn: number, high: number): Vec3 {
 }
 
 const SQUARE = 0.05
+/** A millimetre: nothing is thinner. */
+const THIN = 0.001
 
 /** The trunk: a bell around the middle, every outline of it level. */
 export class Trunk {
@@ -123,12 +125,14 @@ export class Trunk {
   ring(y: number, out: number): Ring {
     const [top, bottom] = this.#round
     // The shoulders are round, and the crotch closes under the hips.
-    const above = clamp((y - (this.top - top)) / (top || 1))
-    const below = clamp((this.bottom + bottom - y) / (bottom || 1))
+    const above = clamp((y - (this.top - top)) / Math.max(top, THIN))
+    const below = clamp((this.bottom + bottom - y) / Math.max(bottom, THIN))
     const round = Math.sqrt(1 - 0.75 * above * above) * Math.sqrt(1 - 0.8 * below * below)
     const wide = valueAt(this.draft.wide, y) / 2
     const deep = wide * (this.draft.deep ?? 0.76)
-    return { at: [0, y, 0], u: [(wide + out) * round, 0, 0], v: [0, 0, (deep + out) * round], square: SQUARE }
+    // What lies inside of it stays inside, and never comes out on the other side.
+    const half = (size: number) => Math.max(size + out, THIN) * round
+    return { at: [0, y, 0], u: [half(wide), 0, 0], v: [0, 0, half(deep)], square: SQUARE }
   }
 
   /** A place on its front at a height, as seen from there. */

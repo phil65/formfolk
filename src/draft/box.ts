@@ -5,6 +5,8 @@ import type { Vec3 } from '../figure/types.js'
 import type { Cut, Hang } from './mesh.js'
 import { clamp } from './tools.js'
 
+/** An edge rounder than this many metres gets rows of its own. */
+const SHARP = 0.0005
 /** On each side of a round edge so many rows, closer together towards the edge itself. */
 const EDGE = [0, 0.2, 0.42, 0.68, 1]
 
@@ -17,7 +19,7 @@ export function boxOn(
   color: Rgb,
   hang: (at: Vec3) => Hang,
 ): void {
-  const edge = Math.min(round, ...half)
+  const edge = round < SHARP ? 0 : Math.min(round, ...half)
   const core = half.map((x) => x - edge) as [number, number, number]
   // A round edge is one skin with its neighbours, a sharp one has the vertices of each side for itself.
   const known = new Map<string, number>()

@@ -11,6 +11,7 @@ import {
   isGroup,
   isRecord,
   KIND_WORDS,
+  known,
   LATER,
   LOOKS,
   MEASURE_NAMES,
@@ -179,7 +180,7 @@ function kindError(kind: unknown, path: Path): Problem {
 function garmentErrors(item: unknown, path: Path): Problem[] {
   const name = nameOf(path)
   if (!isRecord(item)) {
-    const kind = typeof item === 'string' ? (KIND_WORDS[plain(item)] ?? nearest(item, GARMENT_KINDS)) : undefined
+    const kind = typeof item === 'string' ? (known(KIND_WORDS, plain(item)) ?? nearest(item, GARMENT_KINDS)) : undefined
     if (kind) return [error(`${name} has fields of its own: write { kind: ${kind} }`, path)]
     return [error(`${name} must be a garment like { kind: shirt, color: "#c8553d" }, got ${got(item)}`, path)]
   }

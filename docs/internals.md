@@ -437,7 +437,8 @@ a missing joint went to the first one, the hips. It does not run the whole check
 A look is a function from a person and their dice to a figure as plain data, a `Draft` (`src/draft/types.ts`, experimental):
 forms, no vertices. `buildDraft(draft, person)` makes the `Figure`: it lays the 64 joints, draws the forms, hangs them on
 the joints, makes the face move and works out the measures. `checkDraft(draft)` says before that what is wrong, with the
-place in the data and what to write instead; `buildDraft` throws with the same list. The puppet is made so
+place in the data and what to write instead; `buildDraft` throws with the same list, and with that of `checkFigure` if a
+figure came out broken all the same (a defect of the look or of formfolk; it costs about 1 ms). The puppet is made so
 (`src/puppet/look.ts`, `hair.ts`, `sizes.ts`).
 
 ```ts
@@ -527,6 +528,21 @@ A curve (`thick`, `out`, `line`, `trunk.wide`) is a number, points `[at, value]`
 a function): pure, and with the same digits in every engine. `diceOf(person, look)` gives named dice: `dice.chance('curl', 7)` from
 0 to 1, `dice.normal('height')` 0 on average and always 0 for a person without a seed, `dice.body` and `dice.face` for
 those with seeds of their own.
+
+**What the check holds back,** so that whatever passes gives a whole figure:
+
+- **Vertices** are counted from the numbers before any is made (`src/draft/count.ts`): at most 50,000 for a figure (a puppet has
+  about 9,000), and 100,000 moved places, a vertex counted once for each face shape in `moves` (a puppet's own face has
+  about 10,000). So no part comes near the 65,536 vertices that a face shape can name.
+- **Smallest sizes,** because something is divided by them: 1 mm for a ball, a box, a round flat piece and the thickest place of a
+  tube; 1 cm for the head and for cloth from edge to edge; 2 cm for the trunk's width, between its ends, between ankle, hip and
+  shoulder, and for the widths between joints. 0 stays possible where it means something: the tip of a tail, a sharp edge.
+- **Joints** lie at least 1 mm from the one they hang on, also those from `bones.places`.
+- **Measures:** those the look gives, the girths of the trunk and the height of the eyes have to be what `checkFigure` allows.
+  What is worked out from the forms (`thigh`, `upperArm`, `shoulders`, `seat`) is a guess and is cut to that.
+- `sides` is a whole number; points of a curve and rows of `thick` go up.
+
+A test changes one field at a time to values that are nothing, tiny, huge or of another kind, and builds what passes.
 
 ## three.js
 

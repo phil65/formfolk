@@ -102,21 +102,30 @@ function skinningProblems({ joints, skinning }: Skeleton): Problem[] {
 /** Lengths an actor walks and sits by: none of them can be nothing. */
 const ACTED_MEASURES = ['inseam', 'thigh'] as const
 
+/** What a measure of a figure may be, in metres. */
+export function measureRange(name: string): readonly [low: number, high: number] {
+  if (name === 'height' || name === 'eyeHeight') return HEIGHTS
+  if (name === 'soleHeight') return [0, 0.5]
+  if (name === 'seat') return [0, 1]
+  return [(ACTED_MEASURES as readonly string[]).includes(name) ? 0.01 : 0, HEIGHTS[1]]
+}
+
 function measureProblems({ measures, manner }: Figure): Problem[] {
   const problems: Problem[] = []
-  const outside = (name: string, value: number | undefined, low: number, high: number, least = '') => {
+  const outside = (name: string, value: number | undefined, least = '') => {
+    const [low, high] = measureRange(name)
     if (value === undefined || !(value >= low && value <= high)) {
       problems.push(error(`measures.${name} is ${value}: metres ${least}from ${low} to ${high}`, ['measures', name]))
     }
   }
-  outside('height', measures.height, ...HEIGHTS)
-  outside('eyeHeight', measures.eyeHeight, ...HEIGHTS)
-  outside('soleHeight', measures.soleHeight, 0, 0.5)
-  if (measures.seat !== undefined) outside('seat', measures.seat, 0, 1)
+  outside('height', measures.height)
+  outside('eyeHeight', measures.eyeHeight)
+  outside('soleHeight', measures.soleHeight)
+  if (measures.seat !== undefined) outside('seat', measures.seat)
   for (const name of MEASURE_NAMES) {
     if (name === 'height') continue
     const acted = (ACTED_MEASURES as readonly string[]).includes(name)
-    outside(name, measures[name], acted ? 0.01 : 0, HEIGHTS[1], acted ? 'an actor steps and sits by, ' : '')
+    outside(name, measures[name], acted ? 'an actor steps and sits by, ' : '')
   }
   if (!WALKS.includes(manner)) {
     problems.push(error(`manner is ${String(manner)}: one of ${WALKS.join(', ')}`, ['manner']))

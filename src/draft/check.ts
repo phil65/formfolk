@@ -4,8 +4,15 @@ import { nearest } from '../person/find.js'
 import { nameOf, type Problem } from '../person/problem.js'
 import { boolean, color, got, isRecord, MEASURE_NAMES, metres, oneOf, type Test } from '../person/shapes.js'
 import { MATERIAL_KINDS } from '../figure/pack.js'
-import { lengthsOf } from './joints.js'
+import { measureRange } from '../figure/check.js'
+import { sub, length as far } from '../figure/math.js'
+import type { JointName } from '../figure/types.js'
+import { countOf, MOST_MOVED, MOST_VERTICES } from './count.js'
+import { type Body, bodyOf } from './forms.js'
+import { across, lengthsOf } from './joints.js'
+import { plainMeasures } from './measures.js'
 import { Trunk } from './surfaces.js'
+import { pointsOf } from './tools.js'
 import type { Curve, Draft, Form, FormKind } from './types.js'
 
 type Path = Problem['path']
@@ -28,6 +35,12 @@ const by =
     if (!what) return []
     return [error(test.mistake?.(nameOf(path), value) ?? `${nameOf(path)} must be ${what}, got ${got(value)}`, path)]
   }
+const whole =
+  (low: number, high: number): Check =>
+  (value, path) =>
+    inside(value, low, high) && Number.isInteger(value)
+      ? []
+      : [wrong(path, `a whole number from ${low} to ${high}`, value)]
 const inside = (v: unknown, low: number, high: number) => typeof v === 'number' && v >= low && v <= high
 const number =
   (low: number, high: number, what = ''): Check =>
@@ -38,19 +51,26 @@ const numbers =
   (names: string, low: number, high: number, what: string): Check =>
   (value, path) => {
     const count = names.split(', ').length
-    const fine = Array.isArray(value) && value.length === count && value.every((one) => inside(one, low, high))
+    // `Array.from`: a list with holes has nothing there, and `every` would pass over it.
+    const fine =
+      Array.isArray(value) && value.length === count && Array.from(value).every((one) => inside(one, low, high))
     return fine ? [] : [wrong(path, `[${names}], each from ${low} to ${high} (${what})`, value)]
   }
 
 /** Nothing of a figure is further away: a place beyond is one in centimetres. */
 const FAR = 4
 const place = numbers('x, y, z', -FAR, FAR, 'metres: left, up, front')
-const size = numbers('x, y, z', 0, FAR, 'metres from edge to edge')
+/** Nothing is smaller: a millimetre. What is worked out from a size divides by it. */
+const LEAST = 0.001
+const size = numbers('x, y, z', LEAST, FAR, 'metres from edge to edge')
 const turn = numbers('x, y, z', -360, 360, 'degrees')
 const length = by(metres(0, FAR))
+/** A length that has to be one, or a height a figure can have. */
+const real = (low: number, high = 3) => by(metres(low, high))
 const facePoint = numbers('x, y', -1.5, 1.5, 'from the middle of the head: 1 is the crown, -1 the chin')
-const faceSize = numbers('wide, tall', 0, 2, 'the head is 2 tall')
+const faceSize = numbers('wide, tall', 0.005, 2, 'the head is 2 tall')
 const ofFace = number(0, 2, 'the head is 2 tall')
+const inFace = number(0.005, 2, 'the head is 2 tall')
 const tone = by(color)
 const joint = by(oneOf(JOINTS))
 
@@ -61,8 +81,18 @@ const list =
       const has = Array.isArray(value) ? `a list of ${value.length}` : got(value)
       return [error(`${nameOf(path)} must be a list of ${low} to ${high} ${what}, got ${has}`, path)]
     }
-    return value.flatMap((item, i) => one(item, [...path, i]))
+    return Array.from(value).flatMap((item, i) => one(item, [...path, i]))
   }
+
+type Pairs = readonly (readonly [at: number, value: unknown])[]
+/** Points of a curve, or rows: each after the one before. */
+function inOrder(pairs: Pairs, path: Path, what: string): Problem[] {
+  const at = pairs.findIndex(([x], i) => i > 0 && x <= pairs[i - 1]![0])
+  if (at < 0) return []
+  return [
+    error(`${nameOf(path)} goes from low to high, but its ${what} ${at} is not after the one before`, [...path, at]),
+  ]
+}
 
 const curveOf = (one: Check): Check => {
   const pair: Check = (value, path) => {
@@ -74,11 +104,7 @@ const curveOf = (one: Check): Check => {
   const points: Check = (value, path) => {
     const found = list(pair, 1, 400, 'points [at, value]')(value, path)
     if (found.length) return found
-    const at = (value as [number, unknown][]).findIndex(([x], i, all) => i > 0 && x <= all[i - 1]![0])
-    if (at < 0) return []
-    return [
-      error(`${nameOf(path)} goes from low to high, but its point ${at} is not after the one before`, [...path, at]),
-    ]
+    return inOrder(value as Pairs, path, 'point')
   }
   return (value, path) => {
     if (typeof value === 'number') return one(value, path)
@@ -167,7 +193,7 @@ const moves = named(
 const thickness = curveOf(length)
 const shared = { kind: () => [], color: tone, on, moves } satisfies Fields
 const flag = by(boolean)
-const sides = number(3, 64)
+const sides = whole(3, 64)
 const ring = object(
   { at: place, wide: length, deep: length, tip: number(-360, 360, 'degrees') },
   ['at', 'wide', 'deep'],
@@ -175,6 +201,15 @@ const ring = object(
 )
 const solid = { ...shared, base, both: flag, at: place, size, turn }
 const point = numbers('x, y', -FAR, FAR, 'left and up')
+
+/** How thick hair is, by height. */
+const rows = list(
+  (row, at) =>
+    Array.isArray(row) && row.length === 2 && inside(row[0], -6, 1)
+      ? curveOf(ofFace)(row[1], [...at, 1])
+      : [wrong(at, 'a row [height, thickness]', row)],
+  ...([1, 16, 'rows [height, thickness]'] as const),
+)
 
 interface Kind {
   fields: Fields
@@ -226,7 +261,7 @@ const KINDS: Record<FormKind, Kind> = {
   flat: {
     fields: {
       ...{ ...shared, both: flag, lies: by(oneOf(['trunk', 'face'])), out: thickness, over: number(0, 1), at: point },
-      ...{ corners: list(point, 4, 4, 'corners [x, y]'), size: numbers('wide, tall', 0, FAR, 'edge to edge') },
+      ...{ corners: list(point, 4, 4, 'corners [x, y]'), size: numbers('wide, tall', LEAST, FAR, 'edge to edge') },
     },
     needed: ['lies', 'color'],
     like: '{ kind: "flat", color: "#1c1c1c", lies: "trunk", at: [0, 0.8], size: [0.03, 0.03] }',
@@ -234,16 +269,11 @@ const KINDS: Record<FormKind, Kind> = {
   cap: {
     fields: {
       ...{ ...shared, line: curveOf(number(-6, 1, '1 the crown, -1 the chin')), hangs: number(-1, 1) },
-      thick: (value, path) =>
-        typeof value === 'number'
-          ? ofFace(value, path)
-          : list(
-              (row, at) =>
-                Array.isArray(row) && row.length === 2 && inside(row[0], -6, 1)
-                  ? curveOf(ofFace)(row[1], [...at, 1])
-                  : [wrong(at, 'a row [height, thickness]', row)],
-              ...([1, 16, 'rows [height, thickness]'] as const),
-            )(value, path),
+      thick: (value, path) => {
+        if (typeof value === 'number') return ofFace(value, path)
+        const found = rows(value, path)
+        return found.length ? found : inOrder(value as Pairs, path, 'row')
+      },
     },
     needed: ['line', 'thick', 'color'],
     like: '{ kind: "cap", color: "#4a3324", line: [[0, 0.5], [90, 0], [180, -0.4]], thick: 0.1 }',
@@ -286,12 +316,12 @@ const face = object(
       '{ at: [0.3, 0.35], size: [0.35, 0.06], color: "#4a3324" }',
     ),
     nose: object(
-      { y: number(-1, 1), wide: ofFace, long: ofFace, deep: ofFace, color: tone },
+      { y: number(-1, 1), wide: inFace, long: inFace, deep: inFace, color: tone },
       ['y', 'wide', 'long', 'deep', 'color'],
       '{ y: -0.1, wide: 0.17, long: 0.26, deep: 0.26, color: "#c08a6c" }',
     ),
     mouth: object(
-      { y: number(-1, 1), wide: ofFace, lips: number(0, 0.5), color: tone, inside: tone, teeth: tone, tongue: tone },
+      { y: number(-1, 1), wide: inFace, lips: number(0, 0.5), color: tone, inside: tone, teeth: tone, tongue: tone },
       ['y', 'wide', 'lips', 'color'],
       '{ y: -0.5, wide: 0.5, lips: 0.03, color: "#7c2430" }',
     ),
@@ -301,16 +331,21 @@ const face = object(
 )
 const bones = object(
   {
-    ...{ hip: length, hipWidth: length, shoulder: length, shoulderWidth: length, arm: length, hand: length },
-    ...{ ankle: length, foot: length, places: named(JOINTS, place, 'joints with places, like { hips: [0, 0.9, 0] }') },
+    ...{ hip: real(0.02), hipWidth: real(0.02), shoulder: real(0.04), shoulderWidth: real(0.02), arm: real(0.01) },
+    ...{ hand: real(0.005), ankle: real(0), foot: real(0.01) },
+    ...{ places: named(JOINTS, place, 'joints with places, like { hips: [0, 0.9, 0] }') },
   },
   [],
   '{ hip: 0.9, shoulder: 1.4 }',
 )
+/** So many letters a name may have. */
+const LONGEST = 60
 const part = object(
   {
     name: (value, path) =>
-      typeof value === 'string' && value.trim() ? [] : [wrong(path, 'a name like "hair"', value)],
+      typeof value === 'string' && value.trim() && value.length <= LONGEST
+        ? []
+        : [wrong(path, `a name like "hair", of up to ${LONGEST} letters`, value)],
     ...{ material: by(oneOf(MATERIAL_KINDS)), roughness: share, forms: list(form, 0, 300, 'forms') },
   },
   ['name', 'material', 'forms'],
@@ -319,13 +354,14 @@ const part = object(
 const draft = object(
   {
     id: (value, path) =>
-      typeof value === 'string' && /^[a-z][a-z0-9-]*$/.test(value)
+      typeof value === 'string' && /^[a-z][a-z0-9-]*$/.test(value) && value.length <= LONGEST
         ? []
         : [wrong(path, 'the name of the look with a number, like "puppet-1"', value)],
     ...{ height: by(metres(0.3, 3)), sole: by(metres(0, 0.5)), bones, face, parts: list(part, 1, 40, 'parts') },
     head: object(
       {
-        ...{ kind: by(oneOf(['egg', 'box'])), middle: length, wide: length, tall: length, deep: length, round: length },
+        ...{ kind: by(oneOf(['egg', 'box'])), middle: real(0), round: length },
+        ...{ wide: real(0.01), tall: real(0.01), deep: real(0.01) },
         ...{ cheeks: number(-0.1, 0.2), color: tone },
       },
       ['wide', 'tall', 'deep', 'color'],
@@ -333,13 +369,23 @@ const draft = object(
     ),
     trunk: object(
       {
-        ...{ top: length, bottom: length, wide: thickness, deep: number(0.05, 5, 'a share of its width'), color: tone },
+        ...{
+          top: real(0),
+          bottom: real(0),
+          wide: curveOf(real(0.02)),
+          deep: number(0.05, 5, 'a share of its width'),
+          color: tone,
+        },
         round: numbers('top, bottom', 0, 1, 'metres'),
       },
       ['wide', 'color'],
       '{ wide: [[0.8, 0.3], [1.3, 0.35]], color: "#d9a07e" }',
     ),
-    measures: named([...MEASURE_NAMES, 'seat'], by(metres(0, 3)), 'measures in metres, like { thigh: 0.5 }'),
+    measures: named(
+      [...MEASURE_NAMES, 'seat'],
+      (value, path) => real(...measureRange(`${path.at(-1)}`))(value, path),
+      'measures in metres, like { thigh: 0.5 }',
+    ),
   },
   ['id', 'height', 'head', 'parts'],
   '{ id: "block-1", height: 1.7, head: { … }, parts: [ … ] }',
@@ -347,7 +393,11 @@ const draft = object(
 
 /** Parts of the face that are drawn from `face`. */
 const FACE_PARTS = ['eyes', 'lids', 'mouth', 'brows', 'lashes']
-const isNothing = (curve: Curve) => curve === 0
+const most = (curve: Curve) => Math.max(...pointsOf(curve).map(([, value]) => value))
+/** Edges of the trunk, and joints that carry it and the legs, are at least so far from each other. */
+const APART = 0.02
+/** A number for a message. */
+const short = (value: number) => Number(value.toFixed(4))
 
 /** What can only be said when every field is right by itself. */
 function togetherErrors(given: Draft): Problem[] {
@@ -357,24 +407,25 @@ function togetherErrors(given: Draft): Problem[] {
     ['ankle', 'hip'],
     ['hip', 'shoulder'],
   ] as const) {
-    if (lengths[low] < lengths[high]) continue
+    if (lengths[high] - lengths[low] >= APART) continue
     const written = given.bones?.[low] === undefined ? high : low
     problems.push(
       error(
-        `bones.${low} ${lengths[low]} is not below bones.${high} ${lengths[high]}: both are heights over the floor`,
+        `bones.${low} ${short(lengths[low])} is not ${APART} m below bones.${high} ${short(lengths[high])}: both are heights over the floor`,
         ['bones', written],
       ),
     )
   }
   if (given.trunk) {
     const { top, bottom } = new Trunk(given.trunk, lengths)
-    if (top <= bottom) {
-      problems.push(error(`the trunk goes from its top ${top} down to its bottom ${bottom}: swap them`, ['trunk']))
+    if (top - bottom < APART) {
+      problems.push(
+        error(
+          `the trunk goes from its top ${short(top)} down to its bottom ${short(bottom)}: write a top that is at least ${APART} m higher`,
+          ['trunk'],
+        ),
+      )
     }
-  }
-  for (const side of ['wide', 'tall', 'deep'] as const) {
-    if (given.head[side] === 0)
-      problems.push(error(`head.${side} is 0: the face lies on it, give it a size`, ['head', side]))
   }
   given.parts.forEach(({ name, forms }, p) => {
     const path = ['parts', p]
@@ -394,8 +445,111 @@ function togetherErrors(given: Draft): Problem[] {
     }
     forms.forEach((one, f) => problems.push(...formErrors(one, [...path, 'forms', f], given)))
   })
+  problems.push(...countErrors(given))
+  // What is laid out from here on needs all of that to be right.
+  if (problems.length) return problems
+  const body = bodyOf(given)
+  return [...jointErrors(given, body), ...measureErrors(given, body)]
+}
+
+/** More vertices than a stage can be asked to draw: counted from the numbers, before any is made. */
+function countErrors(given: Draft): Problem[] {
+  const { parts, all, moved } = countOf(given)
+  const said = (n: number) => n.toLocaleString('en-US')
+  const problems: Problem[] = []
+  if (all > MOST_VERTICES) {
+    const p = parts.indexOf(Math.max(...parts))
+    problems.push(
+      error(
+        `the draft asks for up to ${said(all)} vertices, ${said(parts[p]!)} of them in ${nameOf(['parts', p])}, and a figure has at most ${said(MOST_VERTICES)} (a puppet has about 9,000): take fewer forms, rings or sides`,
+        ['parts', p],
+      ),
+    )
+  }
+  if (moved > MOST_MOVED) {
+    problems.push(
+      error(
+        `moves asks for up to ${said(moved)} places, one for each vertex and each face shape that moves it, and a figure has at most ${said(MOST_MOVED)}: give moves to fewer forms, or fewer face shapes to each`,
+        ['parts'],
+      ),
+    )
+  }
   return problems
 }
+
+/** Joints in one place have no way from one to the next: nothing can turn or hang there. */
+function jointErrors({ bones = {}, parts }: Draft, { bones: laid }: Body): Problem[] {
+  const near = (a: JointName, b: JointName) => far(sub(laid.at(a), laid.at(b))) < LEAST
+  const { joints } = laid.skeleton
+  const pairs = joints.flatMap(({ name, parent }): [JointName, JointName][] =>
+    parent < 0 ? [] : [[name, joints[parent]!.name]],
+  )
+  // Free cloth lies over the whole leg too.
+  const legs: [JointName, JointName][] = [
+    ['left_foot', 'left_leg'],
+    ['right_foot', 'right_leg'],
+  ]
+  const together = [...pairs, ...legs].filter(([a, b]) => near(a, b))
+  if (together.length) {
+    return together.map(([a, b]) => {
+      const placed = [a, across(a), b, across(b)].find((name) => bones.places?.[name])
+      return error(
+        `the joints ${b} and ${a} are in the same place: ${placed ? 'put one of them somewhere else' : 'change the heights and lengths in bones, or give one of them a place in bones.places'}`,
+        placed ? ['bones', 'places', placed] : ['bones'],
+      )
+    })
+  }
+  return parts.flatMap(({ forms }, p) =>
+    forms.flatMap((form, f) => {
+      if (form.kind !== 'tube') return []
+      const i = form.joints.findIndex((name, n) => n > 0 && near(name, form.joints[n - 1]!))
+      if (i < 0) return []
+      const path = ['parts', p, 'forms', f]
+      return [
+        error(
+          `${nameOf(path)}: the joints ${form.joints[i - 1]} and ${form.joints[i]} are in the same place, a tube has no way between them`,
+          [...path, 'joints', i],
+        ),
+      ]
+    }),
+  )
+}
+
+/** Measures that follow from the numbers alone and are more or less than a figure may say of itself. */
+function measureErrors({ measures = {}, sole = 0, head, bones = {} }: Draft, body: Body): Problem[] {
+  const { eyeHeight, ...girths } = plainMeasures(body)
+  const eyes = eyeHeight + sole
+  const problems = Object.entries(girths).flatMap(([name, value]) => {
+    const [, high] = measureRange(name)
+    if (value <= high || measures[name as keyof typeof measures] !== undefined) return []
+    return [
+      error(
+        `the trunk is ${short(value)} m around at the height of its ${name}, and a figure has up to ${high}: make it narrower, or say measures.${name}`,
+        ['trunk', 'wide'],
+      ),
+    ]
+  })
+  const [low, high] = measureRange('eyeHeight')
+  if (eyes >= low && eyes <= high) return problems
+  const eye = (['left_eye', 'right_eye'] as const).find((name) => bones.places?.[name])
+  const path = eye ? ['bones', 'places', eye] : head.middle === undefined ? ['height'] : ['head', 'middle']
+  return [
+    ...problems,
+    error(
+      `the eyes are ${short(eyes)} m over the floor${sole ? ' with the soles' : ''}, and a figure has them from ${low} to ${high}: change ${nameOf(path)}`,
+      path,
+    ),
+  ]
+}
+
+/** What four corners go around. */
+const areaOf = (corners: readonly (readonly [number, number])[]) =>
+  Math.abs(
+    corners.reduce((sum, [x, y], i) => {
+      const [nx, ny] = corners[(i + 1) % corners.length]!
+      return sum + (x * ny - nx * y) / 2
+    }, 0),
+  )
 
 function formErrors(form: Form, path: Path, given: Draft): Problem[] {
   const name = nameOf(path)
@@ -406,23 +560,30 @@ function formErrors(form: Form, path: Path, given: Draft): Problem[] {
       `${form.kind === 'cloth' ? 'cloth' : 'a flat piece'} lies on the trunk, and there is none: give the draft a trunk, or ${instead}`,
     )
   }
-  if (form.kind === 'cloth' && form.from <= form.to) {
+  if (form.kind === 'cloth' && form.from - form.to < 0.01) {
     return say(
-      `it goes from its upper edge (from: ${form.from}) down to its lower one (to: ${form.to}): swap them`,
+      `it goes from its upper edge (from: ${form.from}) down to its lower one (to: ${form.to}): write a from that is at least 0.01 m higher`,
       'to',
     )
   }
   if (form.kind === 'tube') {
     const { from = 0, to = 1 } = form
-    if (from >= to) return say(`it ends (to: ${to}) before it begins (from: ${from})`, 'to')
+    if (to - from < 0.01)
+      return say(`it ends (to: ${to}) before it begins (from: ${from}): write a to that is at least 0.01 more`, 'to')
     const twice = form.joints.find((one, i) => form.joints.indexOf(one) !== i)
     if (twice) return say(`it goes to the joint ${twice} twice`, 'joints')
-    if (isNothing(form.thick)) return say('it is 0 thick: give its diameter in metres', 'thick')
+    if (most(form.thick) < LEAST) return say('it is 0 thick: give its diameter in metres', 'thick')
+  }
+  if (form.kind === 'rings' && form.rings.every(({ wide, deep }) => Math.min(wide, deep) < LEAST)) {
+    return say('no ring of it is wide and deep: give one of them a size in metres', 'rings')
   }
   if (form.kind === 'flat') {
     const round = form.at !== undefined && form.size !== undefined
     if (round === (form.corners !== undefined)) {
       return say('a flat piece has either four corners, or at and size when it is round')
+    }
+    if (form.corners && areaOf(form.corners) < LEAST * LEAST) {
+      return say('its corners lie in a line or cross over: write them one after the other around it', 'corners')
     }
   }
   return []

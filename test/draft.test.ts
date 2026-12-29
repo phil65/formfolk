@@ -1,8 +1,19 @@
 // A figure as plain data: what the check says about it, and that one written by hand draws, packs and acts.
 import { expect, test } from 'bun:test'
-import { buildDraft, checkDraft, checkFigure, type Draft, packFigure, type Part, puppetDraft, SHAPES } from '../src'
+import {
+  buildDraft,
+  checkDraft,
+  checkFigure,
+  type Draft,
+  type Form,
+  packFigure,
+  type Part,
+  puppetDraft,
+  SHAPES,
+} from '../src'
 import { ACTED_SHAPES, createActor } from '../src/act'
 import { diceOf } from '../src/draft'
+import { countOf } from '../src/draft/count'
 import { shapeAcross } from '../src/draft/mirror'
 import { posed } from '../src/figure'
 
@@ -172,7 +183,7 @@ test('a wrong value says where it is and what to write', () => {
   expect(said(draft)).toEqual([
     'height | height is 160 m: measures are in metres, write 1.6',
     'face.eyes | face.eyes needs size: write fields like { at: [0.3, 0.05], size: [0.1, 0.16], color: "#1c1c1c" }',
-    'parts.0.forms.0.size | parts[0].forms[0].size must be [x, y, z], each from 0 to 4 (metres from edge to edge), got [0.1,0.1]',
+    'parts.0.forms.0.size | parts[0].forms[0].size must be [x, y, z], each from 0.001 to 4 (metres from edge to edge), got [0.1,0.1]',
     expect.stringMatching(
       /^parts\.0\.forms\.1\.base \| parts\[0\]\.forms\[1\]\.base: there is no "left_hnad"; did you mean "left_hand"\?/,
     ),
@@ -203,7 +214,7 @@ test('what does not fit together is told when each field is right', () => {
   )
   const problems = said(draft)
   expect(problems[0]).toBe(
-    'bones.hip | bones.hip 1.2 is not below bones.shoulder 1.14: both are heights over the floor',
+    'bones.hip | bones.hip 1.2 is not 0.02 m below bones.shoulder 1.14: both are heights over the floor',
   )
   expect(problems[1]).toBe('parts.1.name | parts[0] and parts[1] are both called "skin": put their forms in one')
   expect(problems[2]).toMatch(/^parts\.2\.name \| parts\[2\] is called mouth, a part that is made from face/)
@@ -215,7 +226,7 @@ test('what does not fit together is told when each field is right', () => {
   expect(problems).toHaveLength(6)
   // A height that is left out counts as what it comes to.
   expect(said({ ...block, bones: { hip: 1.5 } })[0]).toMatch(
-    /^bones\.hip \| bones\.hip 1\.5 is not below bones\.shoulder 1\.3/,
+    /^bones\.hip \| bones\.hip 1\.5 is not 0\.02 m below bones\.shoulder 1\.3/,
   )
   expect(said({ ...block, trunk: { wide: 0.3, top: 0.5, bottom: 0.6, color } })[0]).toMatch(
     /^trunk \| the trunk goes from/,
@@ -233,4 +244,311 @@ test('the puppet is such data: small, whole through JSON, thrown by named dice',
   expect(dice.normal('a')).toBe(dice.body.normal('a'))
   expect(dice.normal('a')).not.toBe(dice.face.normal('a'))
   expect(diceOf({}, 'puppet').normal('a')).toBe(0)
+})
+
+// ── What passes the check gives a whole figure ──────────────────────────────
+
+const color = '#112233'
+const stick: Draft = {
+  id: 'stick-1',
+  height: 1.6,
+  bones: { hip: 0.72, hipWidth: 0.06, shoulder: 1.2, shoulderWidth: 0.08, arm: 0.46, ankle: 0.03, foot: 0.08 },
+  head: { wide: 0.36, tall: 0.36, deep: 0.1, color: '#f4f2ec' },
+  parts: [
+    {
+      name: 'skin',
+      material: 'skin',
+      forms: [
+        { kind: 'tube', joints: ['hips', 'spine_1', 'spine_2', 'spine_3', 'neck', 'head'], thick: 0.035, color },
+        { kind: 'tube', joints: ['left_arm', 'left_elbow', 'left_hand'], thick: 0.035, round: true, both: true, color },
+        { kind: 'tube', joints: ['left_leg', 'left_knee', 'left_foot'], thick: 0.035, round: true, both: true, color },
+      ],
+    },
+  ],
+}
+/** One with every field that the others leave out. */
+const all: Draft = {
+  id: 'all-1',
+  height: 1.7,
+  sole: 0.03,
+  bones: {
+    ...{ hip: 0.85, hipWidth: 0.17, shoulder: 1.4, shoulderWidth: 0.36, arm: 0.5, hand: 0.08, ankle: 0.07, foot: 0.14 },
+    places: { left_knee: [0.1, 0.45, 0.02], head: [0, 1.47, 0] },
+  },
+  head: { kind: 'egg', middle: 1.55, wide: 0.2, tall: 0.3, deep: 0.22, cheeks: 0.05, color },
+  trunk: {
+    ...{ top: 1.4, bottom: 0.8, deep: 0.7, round: [0.08, 0.05], color },
+    wide: [
+      [0.8, 0.3],
+      [1.4, 0.35],
+    ],
+  },
+  measures: { thigh: 0.5, seat: 0.1, inseam: 0.8, chest: 0.9 },
+  face: {
+    eyes: {
+      at: [0.3, 0.05],
+      size: [0.2, 0.2],
+      tilt: 0.1,
+      color,
+      white: '#ffffff',
+      iris: color,
+      lids: color,
+      lash: color,
+    },
+    brows: { at: [0.3, 0.35], size: [0.3, 0.06], tilt: 0.1, color },
+    nose: { y: -0.1, wide: 0.17, long: 0.26, deep: 0.26, color },
+    mouth: { y: -0.5, wide: 0.5, lips: 0.03, color, inside: color, teeth: color, tongue: color },
+  },
+  parts: [
+    {
+      name: 'skin',
+      material: 'skin',
+      roughness: 0.5,
+      forms: [
+        {
+          ...{ kind: 'rings', base: 'left_hand', square: 0.1, sides: 8, both: true, color },
+          on: {
+            axis: 'y',
+            stops: [
+              [-0.1, 'left_hand_index_1'],
+              [0, { left_hand: 0.5, left_elbow: 0.5 }],
+            ],
+          },
+          rings: [
+            { at: [0, 0, 0], wide: 0, deep: 0, tip: 5 },
+            { at: [0, -0.1, 0], wide: 0.08, deep: 0.04 },
+          ],
+        },
+        {
+          kind: 'tube',
+          joints: ['left_arm', 'left_hand'],
+          thick: { eased: [[0, 0.08]] },
+          from: 0.1,
+          to: 0.9,
+          sides: 7,
+          color,
+        },
+      ],
+    },
+    {
+      name: 'hair',
+      material: 'hair',
+      forms: [
+        {
+          ...{ kind: 'cap', line: [[0, 0.5]], hangs: -0.4, on: { head: 0.7, neck: 0.3 }, color },
+          thick: [
+            [-1, 0.1],
+            [0.5, [[0, 0.2]]],
+          ],
+        },
+        {
+          ...{ kind: 'ball', base: { turn: 180, high: 0.5, over: 0.02 }, size: [0.08, 0.08, 0.08], sides: 9, color },
+          ...{ turn: [10, 20, 30], moves: { jaw_drop: { by: [0, 0.01, 0], size: [1, 1.1, 1], turn: [5, 0, 0] } } },
+        },
+        {
+          kind: 'flat',
+          lies: 'face',
+          at: [0.5, -0.2],
+          size: [0.2, 0.1],
+          moves: { mouth_left: { by: [0, 0.05, 0] } },
+          color,
+        },
+      ],
+    },
+    {
+      name: 'clothes',
+      material: 'cloth',
+      forms: [
+        { kind: 'cloth', from: 1.4, to: 0.5, out: 0.02, gap: 20, on: 'cloth', color },
+        { kind: 'cloth', from: 0.95, to: 0.8, out: 0.01, closed: true, color },
+        {
+          ...{ kind: 'flat', lies: 'trunk', out: 0.02, over: 0.005, color },
+          corners: [
+            [0, 1.3],
+            [0.05, 1.3],
+            [0.05, 1.2],
+            [0, 1.2],
+          ],
+        },
+        { kind: 'box', base: 'left_foot', size: [0.1, 0.08, 0.25], turn: [0, 5, 0], round: 0.02, color },
+      ],
+    },
+  ],
+}
+
+type Way = (string | number)[]
+/** The ways to everything in some data. */
+const ways = (at: unknown, way: Way = []): Way[] =>
+  typeof at === 'object' && at !== null
+    ? [...(way.length ? [way] : []), ...Object.entries(at).flatMap(([key, one]) => ways(one, [...way, key]))]
+    : [way]
+const inside = (at: unknown, way: Way) => way.reduce((one, key) => (one as Record<string, unknown>)[key], at)
+function put(data: unknown, way: Way, value: unknown): unknown {
+  const copy = structuredClone(data)
+  ;(inside(copy, way.slice(0, -1)) as Record<string, unknown>)[way.at(-1)!] = value
+  return copy
+}
+const HOSTILE: readonly unknown[] = [
+  ...[0, -1, 1e-320, 1e-9, 0.001, 0.02, 0.5, 1, 2, 3, 3.5, 64, 1e9, 1e308, null, true, '', 'constructor', '__proto__'],
+  ...['head', 'cloth', [], {}, [0, 0], [0, 0, 0], [1e-320, 1e-320, 1e-320], [4, 4, 4], [[0, 0]], { constructor: 1 }],
+  ...[JSON.parse('{ "__proto__": 1 }'), Array.from({ length: 5000 }, (_, i) => [i, 1])],
+]
+/** Vertices of a figure. */
+const sizeOf = ({ parts }: { parts: readonly Part[] }) =>
+  parts.reduce((sum, { positions }) => sum + positions.length / 3, 0)
+
+test('whatever is put into a draft, it is refused with its place or gives a whole figure', () => {
+  const next = diceOf({ seed: 1 }, 'hostile')
+  let n = 0
+  const pick = <T>(from: readonly T[]): T => from[Math.floor(next.chance(`${n++}`) * from.length)]!
+  const puppet = puppetDraft({ seed: 5, hair: { style: 'curls' } }, diceOf({ seed: 5 }, 'puppet'))
+  const through: string[] = []
+  let [refused, built] = [0, 0]
+  const run = (draft: Draft, way: Way, value: unknown) => {
+    const given = put(draft, way, value)
+    const said = `${draft.id} ${way.join('.')} = ${JSON.stringify(value).slice(0, 40)}`
+    try {
+      const problems = checkDraft(given)
+      if (problems.length) {
+        refused++
+        if (problems.some(({ path, message }) => !path.length || /undefined|NaN|native code|\[object/.test(message))) {
+          through.push(`${said}: ${problems[0]!.message}`)
+        }
+        return
+      }
+      const made = buildDraft(given as Draft)
+      built++
+      if (checkFigure(made).some(({ severity }) => severity === 'error')) through.push(`${said}: a broken figure`)
+      if (sizeOf(made) > countOf(given as Draft).all) through.push(`${said}: more vertices than counted`)
+    } catch (thrown) {
+      through.push(`${said}: ${String(thrown)}`)
+    }
+  }
+  const numbersOf = (draft: Draft) => ways(draft).filter((way) => typeof inside(draft, way) === 'number')
+  // Every number of the body itself at nothing and next to nothing: what is worked out from it divides by it.
+  const skirt: Form = { kind: 'cloth', from: 1.4, to: 0.5, out: 0.02, color }
+  const body: Draft = { ...all, parts: [{ name: 'skirt', material: 'cloth', forms: [skirt] }] }
+  for (const way of numbersOf(body)) {
+    if (way[0] !== 'face') run(body, way, 0)
+    if (way[0] !== 'parts') run(body, way, 1e-320)
+  }
+  // And anything anywhere, by chance.
+  for (const [draft, times] of [
+    [block, 120],
+    [stick, 60],
+    [all, 60],
+    [puppet, 8],
+  ] as const) {
+    const numbers = numbersOf(draft)
+    for (let i = 0; i < times; i++) {
+      // Every fourth time a number gets larger or smaller, which passes more often than what is no number at all.
+      const way = pick(i % 4 ? ways(draft) : numbers)
+      run(draft, way, i % 4 ? pick(HOSTILE) : (inside(draft, way) as number) * pick([0.1, 0.5, 0.8, 1.3, 2, -1]))
+    }
+  }
+  expect(through).toEqual([])
+  expect(refused).toBeGreaterThan(200)
+  expect(built).toBeGreaterThan(60)
+  // A second or two; more only on a machine that is busy.
+}, 30_000)
+
+test('more vertices than a stage can draw are refused before any is made', () => {
+  const ring = { at: [0, 1, 0], wide: 0.1, deep: 0.1 }
+  const tail = { kind: 'rings', rings: Array(100).fill(ring), sides: 64, color, on: 'left_leg' }
+  expect(said(changed(['parts.1.forms', Array(100).fill(tail)]))).toEqual([
+    expect.stringMatching(
+      /^parts\.1 \| the draft asks for up to 65\d,\d{3} vertices, 65\d,\d{3} of them in parts\[1\], and a figure has at most 50,000/,
+    ),
+  ])
+  const moves = Object.fromEntries(SHAPES.map((name) => [name, { by: [0, 0.01, 0] }]))
+  expect(said(changed(['parts.1.forms', [{ ...tail, moves }]]))).toEqual([
+    expect.stringMatching(/^parts \| moves asks for up to 444,\d{3} places/),
+  ])
+  // Near the limit every vertex is there, and moves.
+  const large = buildDraft(
+    changed([
+      'parts.1.forms',
+      [...Array(6).fill(tail), { ...tail, moves: { jaw_drop: { by: [0, 0.01, 0] } } }],
+    ]) as Draft,
+  )
+  expect(checkFigure(large)).toEqual([])
+  expect(sizeOf(large)).toBeGreaterThan(45_000)
+})
+
+test('sizes that are none, counts that are no whole numbers and names that are none of the table', () => {
+  expect(said({ ...stick, head: { ...stick.head, color: 'constructor' } })).toEqual([
+    'head.color | head.color: write a color as "#rrggbb", got "constructor"',
+  ])
+  expect(said(changed(['parts.1.forms.0.kind', '__proto__']))[0]).toMatch(/kind must be one of .*got "__proto__"$/)
+  expect(said({ ...stick, head: { ...stick.head, tall: 1e-320 } })[0]).toMatch(/^head\.tall \| .*from 0\.01 to 3/)
+  expect(said(changed(['bones.hipWidth', 0]))[0]).toMatch(/^bones\.hipWidth \| .*from 0\.02 to 3/)
+  expect(said(changed(['parts.2.forms.0.sides', 3.5]))[0]).toMatch(/must be a whole number from 3 to 64, got 3\.5$/)
+  const thick = [
+    [0.8, 0.2],
+    [-0.2, 0.05],
+  ]
+  expect(said(changed(['parts.1.forms', [{ kind: 'cap', line: 0, thick, color }]]))).toEqual([
+    'parts.1.forms.0.thick.1 | parts[1].forms[0].thick goes from low to high, but its row 1 is not after the one before',
+  ])
+})
+
+test('measures a figure cannot say of itself, and joints in one place', () => {
+  const measures = { height: 0.1, inseam: 0, thigh: 0, seat: 2 }
+  expect(checkDraft({ ...block, measures }).map(({ path }) => path.join('.'))).toEqual(
+    Object.keys(measures).map((name) => `measures.${name}`),
+  )
+  expect(said({ ...stick, height: 2.9, sole: 0.4 })).toEqual([
+    'height | the eyes are 3.129 m over the floor with the soles, and a figure has them from 0.3 to 3: change height',
+  ])
+  expect(said({ ...block, trunk: { wide: 2.5, color } })[0]).toMatch(/^trunk\.wide \| the trunk is 7\.\d+ m around/)
+  expect(said(changed(['bones.places', { left_leg: [0.1, 0.5, 0], left_knee: [0.1, 0.5, 0] }]))).toContain(
+    'bones.places.left_knee | the joints left_leg and left_knee are in the same place: put one of them somewhere else',
+  )
+  // What is worked out from the forms stays within what a figure may say.
+  const wide = buildDraft({
+    ...block,
+    parts: [{ ...block.parts[0]!, forms: [{ kind: 'box', base: 'left_leg', size: [4, 4, 4], color }] }],
+  })
+  expect(wide.measures).toMatchObject({ thigh: 3, seat: 1 })
+})
+
+test('a cone from its tip looks out, and cloth that closes keeps its wall', () => {
+  const drawn = (form: Form, trunk = all.trunk) =>
+    buildDraft({
+      ...{ id: 'one-1', height: 1.7, head: all.head, ...(trunk && { trunk }) },
+      parts: [
+        { name: 'skin', material: 'skin', forms: [] },
+        { name: 'it', material: 'cloth', forms: [form] },
+      ],
+    }).parts.at(-1)!
+  for (const [from, to] of [
+    [0, 0.5],
+    [0.5, 0],
+  ] as const) {
+    const cone = drawn({
+      ...{ kind: 'rings', color },
+      rings: [
+        { at: [0, from, 0], wide: 0, deep: 0 },
+        { at: [0, to, 0], wide: 0.2, deep: 0.2 },
+      ],
+    })
+    const v = 20 * 3
+    expect(cone.positions[v]).toBeCloseTo(0.1, 5)
+    expect(cone.normals[v]).toBeGreaterThan(0.9)
+  }
+  const thin = drawn({ kind: 'cloth', from: 0.96, to: 0.95, out: 0.02, closed: true, color })
+  expect(thin.positions.length / 3).toBe(2 * 28 + 2 * 29)
+  expect(
+    said({ ...all, parts: [{ ...all.parts[2], forms: [{ kind: 'cloth', from: 0.9, to: 0.896, out: 0, color }] }] })[0],
+  ).toMatch(/^parts\.0\.forms\.0\.to \| .*at least 0\.01 m higher/)
+  // Over the top of the trunk it goes down row by row, too.
+  const high = drawn({ kind: 'cloth', from: 1.5, to: 1.45, out: 0.02, closed: true, color })
+  const [low, top] = span(high, 1)
+  expect([low, top].map((y) => Math.round(y * 1e4) / 1e4)).toEqual([1.45, 1.5])
+})
+
+test('a figure that came out broken is not handed out', () => {
+  expect(() => buildDraft(block, { manner: 'sideways' as never })).toThrow(
+    /^The draft block-1 has no mistake that checkDraft knows, and no whole figure came of it.*\n- manner is sideways/,
+  )
 })

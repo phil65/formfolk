@@ -104,7 +104,7 @@ export class Cut {
       joints: Uint8Array.from(this.joints),
       weights: Uint8Array.from(this.weights),
       index,
-      moving: shapes.reduce((most, { vertices }) => Math.max(most, ...vertices.map((v) => v + 1)), 0),
+      moving: shapes.reduce((most, { vertices }) => vertices.reduce((far, v) => Math.max(far, v + 1), most), 0),
       shapes,
     }
   }
@@ -139,10 +139,10 @@ const sizeOf = ({ u, v }: Ring) => Math.max(length(u), length(v))
 
 /** A skin over rings, one after the other, with a flat lid and a sharp edge at each end that is open. */
 export function loft(cut: Cut, rings: readonly Ring[], { color, hang, segments = 20 }: Loft): void {
-  const first = rings[0]!
-  const last = rings.at(-1)!
-  // Which way round the rings go decides which side of a triangle is outside.
-  const out = dot(cross(first.u, first.v), sub(last.at, first.at)) < 0
+  // Which way round the rings go decides which side of a triangle is outside. All of them say it: one may be a point.
+  const ways = rings.map(({ u, v }) => cross(u, v))
+  const along = rings.slice(1).map(({ at }, r) => dot(add(ways[r]!, ways[r + 1]!), sub(at, rings[r]!.at)))
+  const out = along.reduce((sum, one) => sum + one, 0) < 0
   const face = (a: number, b: number, c: number) => (out ? cut.face(a, c, b) : cut.face(a, b, c))
   const row = (r: number) =>
     Array.from({ length: segments }, (_, i) => {
