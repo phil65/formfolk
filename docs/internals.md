@@ -531,7 +531,8 @@ Each has a `color`, and most of them:
 **Who sits, sits on their skirt.** Free cloth turns with the legs, and a wide skirt turned so by 90° stood up around them
 like a hoop. So `src/draft/lap.ts` measures on the drawn cloth how far it is from the bones in front and behind, and gives its
 skinning joints a `lies` (`Drape`): from a lift of 0.6 rad on the cloth comes down to the thickness of the thighs and to the
-seat, and nothing changes in a walk. Boxes and rings `on: 'cloth'` do the same.
+seat, and nothing changes in a walk. Cloth that ends above the knees lies nearly flat: a cone that is only thinner still rises
+to its hem, and one would look into it. Boxes and rings `on: 'cloth'` do the same.
 
 **Vertices.** A box with round edges has 488 of them; with `steps` 4 it has 152, with 2 56 and with 1, a bevel, 24, as many as
 a sharp one. A line has 11 vertices in an outline (`sides` + 1), 8 outlines for its ends and 3 from point to point (1 if
@@ -597,7 +598,10 @@ if (look) {
 
 **Trying one out:** `tryProgram(program, { options })` draws `TEST_PEOPLE`, at the usual options and with every option at each end, and
 `rehearse` lets each figure walk, speak, sit and wave. The result has every run with its problems, time, vertices and draft, and a `text`
-for the writer, where the same mistake of many people is said once.
+for the writer, where the same mistake of many people is said once. `bun scripts/try.ts <file> --pictures <folder>` does that
+for a file here (with a plain `import`: only for programs you know) and makes five sheets: people, faces, moods, a walk, sitting
+down. `examples/figures/` has `blocks` (tapering boxes, a square face), `sticks` (lines, a trunk that is not drawn) and `pegs`, the
+small one of the guide.
 
 The guide shows the types as they are in the code: `bun scripts/format.ts` copies them into `src/program/shown.ts` and writes
 `docs/figures.md`; a test fails when they are stale.

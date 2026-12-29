@@ -83,7 +83,8 @@ wrong with a figure that was built another way.
   ([picture](docs/pictures/puppet-people.png)). The same calls build, pack, draw and move it, without the body file.
 - **Your own kind of people** (experimental): `look: blocks.figure.ts` names a small program that draws them from the same
   text, and they act like all others. Your app runs the program in its sandbox and hands formfolk what it makes;
-  [docs/figures.md](docs/figures.md) tells an agent how to write one.
+  [docs/figures.md](docs/figures.md) tells an agent how to write one. Two are in `examples/figures/`: people of blocks
+  ([picture](docs/pictures/figures-blocks.png)) and stick people ([picture](docs/pictures/figures-sticks.png)).
 - **Acting:** walk in four gaits, step back and aside, turn, sit, look, feel, gestures, point, reach, speak; idle life by
   manner. `ordersGuide()` lists the orders for an agent, with their fields.
 

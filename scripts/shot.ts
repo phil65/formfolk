@@ -22,7 +22,8 @@
  *   --seat   a plain block that high in metres where `sit` puts them: `--order 'sit: {at: 0, height: 0.45}' --seat 0.45`
  *   --width, --height   of one picture in pixels (400 × 640; face views look best square)
  *   --label  write each person's name or text under its row
- *   --across people side by side, their views below each other
+ *   --across people side by side, their views below each other; --wrap 8 begins a new row after so many
+ * Figures drawn by a program, `blocks.figure.ts`: scripts/try.ts tries one out and makes its sheets with this script.
  * The browser is Chromium's headless shell, as playwright installs it (`bunx playwright install chromium`).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -57,6 +58,7 @@ const { values, positionals } = parseArgs({
     background: { type: 'string', default: '#e8e6e1' },
     label: { type: 'boolean', default: false },
     across: { type: 'boolean', default: false },
+    wrap: { type: 'string' },
   },
 })
 if (!values.out || !positionals.length) {
@@ -172,6 +174,7 @@ const job: Job = {
   // Several people who move: a row for each, their seconds side by side. At one second they are side by side themselves.
   across: values.across || (orders.length > 0 && people.length > 1),
   ...(orders.length > 0 && several(seconds) && { wrap: seconds.length }),
+  ...(values.wrap !== undefined && { wrap: Number(values.wrap) }),
 }
 
 /** The newest headless shell that playwright has put on this computer. */

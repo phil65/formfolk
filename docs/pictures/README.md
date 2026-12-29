@@ -125,3 +125,12 @@ whose text says `look: puppet`, as `examples/lotte.person.yaml` does, is drawn a
 | `puppet-walk.png` | a walk as stills, in short trousers and in a long skirt | `examples/pip.person.yaml examples/carla.person.yaml --look puppet --order 'go: {to: [0, 0, 3]}' --at 0.2,0.5,0.8,1.1,1.4,1.7 --view side,three-quarter --width 250 --height 360` |
 | `puppet-act.png` | sitting down on a chair of 0.45 m, legs hanging, glad, speaking, getting up, waving | `examples/anna.person.yaml --look puppet --across --label --order 'sit: {at: 0, height: 0.45}' --seat 0.45 --order 'feel: {name: happy, value: 0.6, at: 1}' --order 'say: {text: "Good morning, how are you?", at: 2}' --order 'stand: {at: 4}' --order 'gesture: {name: wave, at: 6}' --at 0.7,1.9,2.1,2.3,2.8,4.6,6.9 --view three-quarter,side --width 250 --height 340` |
 | `puppet-children.png` | a man of 1.82 m beside puppets of 1.25 m and 1.05 m: small ones read as children | `'{look: puppet, body: {build: man, height: 1.82}, hair: {style: crop}}' '{look: puppet, body: {height: 1.25}, hair: {style: bob}}' '{look: puppet, body: {height: 1.05}, style: {head: 1.25}, hair: {style: bun}}' --across --view front --width 300 --height 640` |
+
+## People drawn by programs
+
+The sixteen test people (`TEST_PEOPLE`) as the programs of `examples/figures/` draw them, with the usual options.
+
+| Picture | Shows | Command |
+| --- | --- | --- |
+| `figures-blocks.png` | people of blocks | `bun scripts/try.ts examples/figures/blocks.figure.ts --quick --pictures sheets`, its `blocks-people.png` |
+| `figures-sticks.png` | stick people | `bun scripts/try.ts examples/figures/sticks.figure.ts --quick --pictures sheets`, its `sticks-people.png` |

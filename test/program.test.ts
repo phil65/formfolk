@@ -27,7 +27,9 @@ import {
   usualValues,
 } from '../src'
 import { ACTED_SHAPES } from '../src/act'
+import * as blocks from '../examples/figures/blocks.figure'
 import * as pegs from '../examples/figures/pegs.figure'
+import * as sticks from '../examples/figures/sticks.figure'
 import { shownFile } from './format'
 
 const root = resolve(import.meta.dir, '..')
@@ -279,6 +281,22 @@ test('the small program of the guide draws everybody, at both ends of its option
   expect(ends.text).toMatch(/^pegs: 4 people, 16 figures with every option at its ends, nothing to fix; up to \d+ ms/)
   expect(ends.runs.every(({ draft }) => draft)).toBe(true)
 }, 60_000)
+
+test('the two large examples draw everybody too, and stay small', async () => {
+  for (const [program, most] of [
+    [programOfFile('blocks', blocks), 8000],
+    [programOfFile('sticks', sticks), 18_000],
+  ] as const) {
+    const { options, name } = program
+    const everybody = await tryProgram(program, { options, ends: false })
+    expect(everybody.text).toMatch(new RegExp(`^${name}: 16 people, nothing to fix; `))
+    expect(Math.max(...everybody.runs.map(({ vertices }) => vertices))).toBeLessThan(most)
+    const ends = await tryProgram(program, { options, people: TEST_PEOPLE.slice(-3) })
+    expect(ends.text).toMatch(
+      new RegExp(`^${name}: 3 people, 18 figures with every option at its ends, nothing to fix; `),
+    )
+  }
+}, 120_000)
 
 test('a trial says what is wrong once, with who has it and at which option', async () => {
   const options = {

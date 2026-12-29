@@ -39,6 +39,8 @@ uv run scripts/data.py        # data/body.bin again from Google's GNM files (see
   GNM's files. `scripts/simplify.ts` reduces the mesh for it.
 - `scripts/shot.ts`: pictures of people without a screen, for looking at what you built:
   `bun scripts/shot.ts '{body: {build: woman}}' --view front,side,face --pose squat --mood smile --out sheet.png`.
+- `scripts/try.ts`: tries a figure program out on the test people and makes five sheets of it:
+  `bun scripts/try.ts examples/figures/blocks.figure.ts --pictures <folder>`.
 - `docs/internals.md`: how a person grows, what is in `body.bin`, and how clothes or hair add a `Part`.
 - `src/index.ts` and the `index.ts` of each folder are the public API, name by name.
 
