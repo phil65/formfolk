@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+
 - Experimental: a figure as plain data. A `Draft` has a few proportions, a head with a face, a trunk and parts made of forms
   (`rings`, `ball`, `box`, `tube`, `cloth`, `flat`, `cap`), each with what it hangs on, and no vertices. `buildDraft(draft,
   person)` makes a `Figure` of it that acts, packs and draws like any other; `checkDraft(draft)` says what is wrong with
