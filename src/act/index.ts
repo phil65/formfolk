@@ -7,10 +7,18 @@ export {
   type GestureName,
   GESTURE_NAMES,
   GESTURES,
-  type HandShape,
   type Made,
   makeGesture,
 } from './gestures.js'
+export {
+  type Finger,
+  type Fingers,
+  type FingerShape,
+  HAND_SHAPE_NAMES,
+  HAND_SHAPES,
+  type HandShape,
+  shapeHand,
+} from './hands.js'
 export { type Order, ORDER_NAMES, ordersGuide, tell, type Answer } from './orders.js'
 export { rigOf, type Rig, type Side } from './rig.js'
 export { ACTED_SHAPES } from './shapes.js'

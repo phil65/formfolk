@@ -402,8 +402,14 @@ same for steps back and aside. To look at it:
 and an animal: `gait`, `feel(name, value, span)`, `sit({ at, until })`. `poseAt` and `placeAt`
 are named for what they answer; `stand` is its own order.
 
-**Not there yet:** a clip player, fingers beyond open, relaxed, fist and pointing, eyes
-that converge on near things.
+**Hands.** A hand has a shape by its name (`HAND_SHAPES`: open, wide, relaxed, fist, grip, point, peace, thumb-up) or
+finger by finger: `{ index: 0, thumb: 1, pinky: { bend: [1, 1, 0], spread: 0.5 } }` closes each joint from 0 to 1 and
+leans a finger away from the middle one; a finger left out is straight. The four fingers close on hinges found from the
+hand as it was grown, a thumb goes a share of the way to where its bones point when it lies over the folded fingers.
+`shapeHand(figure, pose, side, shape)` sets one in a pose, a gesture's key has `hands`, and
+`bun scripts/shot.ts … --hand fist --view hand,hand-side` shows one.
+
+**Not there yet:** a clip player, eyes that converge on near things.
 
 Stills of motion: `bun scripts/shot.ts '{…}' --order 'go: {to: [0, 0, 4]}' --at 0,0.4,0.8 --view side --across`
 shows the orders (YAML, from second 0) at these seconds; `docs/pictures/README.md` has the `act-*.png` sheets. The

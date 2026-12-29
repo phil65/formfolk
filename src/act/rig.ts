@@ -4,7 +4,7 @@ import { standPose } from '../figure/pose.js'
 import { turnOf } from '../figure/pose.js'
 import type { Figure, JointName, Quat, Vec3 } from '../figure/types.js'
 import { clamp } from './math.js'
-import { handJoints, type HandShape, shapeHand } from './gestures.js'
+import { HAND_SHAPE_NAMES, handJoints, type HandShape, shapeHand } from './hands.js'
 
 export type Side = 'left' | 'right'
 export const SIDES: readonly Side[] = ['left', 'right']
@@ -106,7 +106,7 @@ export function rigOf(figure: Figure): Rig {
   }
   const hand = (side: Side) =>
     Object.fromEntries(
-      (['open', 'relaxed', 'fist', 'point'] as const).map((shape) => {
+      HAND_SHAPE_NAMES.map((shape) => {
         const pose = standPose(figure)
         shapeHand(figure, pose, side, shape)
         return [shape, handJoints(side).map((name) => [joint[name], turnOf(pose, joint[name])])]

@@ -34,7 +34,7 @@ import {
   readModel,
   SHAPES,
 } from '../src/index.js'
-import { createActor, type Order, tell } from '../src/act/index.js'
+import { createActor, type HandShape, type Order, shapeHand, tell } from '../src/act/index.js'
 import { figureObject } from '../src/three/index.js'
 
 /** One person as one row of the sheet. */
@@ -49,6 +49,8 @@ export interface Take {
   /** What they were told, from second 0 on, and the second to show them at: instead of the pose. */
   orders?: Order[]
   at?: number
+  /** Both hands in this shape. */
+  hand?: HandShape
 }
 
 export interface Job {
@@ -80,6 +82,10 @@ const VIEWS: Record<string, { turn: number; frame: 'body' | 'face' | 'bust' | 'h
   'face-above': { turn: 20, frame: 'face', up: 40 },
   bust: { turn: 15, frame: 'bust' },
   hand: { turn: 60, frame: 'hand' },
+  'hand-front': { turn: 0, frame: 'hand' },
+  'hand-side': { turn: 90, frame: 'hand' },
+  'hand-back': { turn: 180, frame: 'hand' },
+  'hand-above': { turn: 60, frame: 'hand', up: 60 },
   feet: { turn: 30, frame: 'feet', up: 25 },
 }
 
@@ -189,7 +195,7 @@ async function draw(job: Job): Promise<string> {
 
   // All people first: whole bodies are drawn at one scale, so a sheet shows who is taller.
   const said: string[] = []
-  const cast = job.takes.map(({ person, draft, pose: poseName, shapes, flat, orders, at }) => {
+  const cast = job.takes.map(({ person, draft, pose: poseName, shapes, flat, orders, at, hand }) => {
     const started = performance.now()
     const figure = draft ? buildDraft(draft, person) : buildFigure(person, model)
     const built = performance.now() - started
@@ -201,6 +207,7 @@ async function draw(job: Job): Promise<string> {
       for (const order of orders) said.push(tell(actor, order, 0).text)
       pose = actor.poseAt(at ?? 0)
     }
+    if (hand) for (const side of ['left', 'right'] as const) shapeHand(figure, pose, side, hand)
     for (const [name, amount] of Object.entries(shapes)) {
       const at = SHAPES.indexOf(name as (typeof SHAPES)[number])
       if (at < 0) throw new Error(`There is no face shape "${name}". There are: ${SHAPES.join(', ')}`)

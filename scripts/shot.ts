@@ -8,8 +8,9 @@
  * is a figure as data (docs/internals.md, "A look as data"): a `Draft`, or `{ person, draft }`. `--pose`, `--mood`,
  * `--shape` and `--shading` may be there several times: then every person has a row for each.
  *   --view   front, side, back, three-quarter, above, face, face-side, face-three-quarter, face-back, face-above,
- *            bust, hand, feet; several with commas. Default front.
+ *            bust, hand, hand-front, hand-side, hand-back, hand-above, feet; several with commas. Default front.
  *   --pose   a, stand, arms-up, squat, sit, stride, twist. Default stand.
+ *   --hand   both hands in a shape: open, wide, relaxed, fist, grip, point, peace, thumb-up; several times for a row each
  *   --mood   calm, smile, laugh, angry, sad, surprised, asleep, disgusted
  *   --shape  face shapes by their name: jaw_drop=0.6,lip_corner_puller_l=1
  *   --shading smooth (default) or flat: every triangle shows, as on low-poly models
@@ -33,6 +34,7 @@ import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { parse } from 'yaml'
 import { type MoodName, MOODS } from '../src/figure/moods.js'
+import { HAND_SHAPE_NAMES, type HandShape } from '../src/act/index.js'
 import { checkDraft } from '../src/draft/index.js'
 import { checkPerson, LOOKS } from '../src/person/index.js'
 import type { Job, Take } from './shot-page.ts'
@@ -45,6 +47,7 @@ const { values, positionals } = parseArgs({
     out: { type: 'string' },
     view: { type: 'string', default: 'front' },
     pose: { type: 'string', multiple: true, default: ['stand'] },
+    hand: { type: 'string', multiple: true, default: [] },
     mood: { type: 'string', multiple: true, default: [] },
     shape: { type: 'string', multiple: true, default: [''] },
     shading: { type: 'string', multiple: true, default: ['smooth'] },
@@ -123,24 +126,36 @@ const faces = [
 const several = (list: unknown[]) => list.length > 1
 const orders = values.order.map((text) => parse(text.trim().startsWith('{') ? text : `{${text}}`))
 const seconds = values.at.split(',').map(Number)
+for (const hand of values.hand) {
+  if (!HAND_SHAPE_NAMES.includes(hand as HandShape)) {
+    console.error(`There is no shape of a hand "${hand}". There are: ${HAND_SHAPE_NAMES.join(', ')}`)
+    process.exit(2)
+  }
+}
+const hands = values.hand.length ? (values.hand as HandShape[]) : [undefined]
 const still: Take[] = people.flatMap((person, i) =>
   values.pose.flatMap((pose) =>
-    faces.flatMap((face) =>
-      values.shading.map((shading) => {
-        const given = positionals[i]!.trim()
-        const said = [
-          ...(people.length > 1 || !(several(values.pose) || several(faces) || several(values.shading))
-            ? [person.name ?? (given.startsWith('{') ? given : given.split('/').pop())]
-            : []),
-          ...(several(values.pose) ? [pose] : []),
-          ...(several(faces) ? [face.said] : []),
-          ...(several(values.shading) ? [shading] : []),
-        ]
-        return {
-          ...{ person, pose, shapes: face.shapes, flat: shading === 'flat', label: said.join(' · ') },
-          ...(drafts[i] && { draft: drafts[i] }),
-        }
-      }),
+    hands.flatMap((hand) =>
+      faces.flatMap((face) =>
+        values.shading.map((shading) => {
+          const given = positionals[i]!.trim()
+          const many = several(values.pose) || several(hands) || several(faces) || several(values.shading)
+          const said = [
+            ...(people.length > 1 || !many
+              ? [person.name ?? (given.startsWith('{') ? given : given.split('/').pop())]
+              : []),
+            ...(several(values.pose) ? [pose] : []),
+            ...(several(hands) ? [hand] : []),
+            ...(several(faces) ? [face.said] : []),
+            ...(several(values.shading) ? [shading] : []),
+          ]
+          return {
+            ...{ person, pose, shapes: face.shapes, flat: shading === 'flat', label: said.join(' · ') },
+            ...(hand && { hand }),
+            ...(drafts[i] && { draft: drafts[i] }),
+          }
+        }),
+      ),
     ),
   ),
 )

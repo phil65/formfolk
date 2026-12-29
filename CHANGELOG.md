@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Hands have a thumb that closes: a fist has it over the folded fingers (a runner's fists left it out), and pointing
+  folds it away. Four more shapes, `wide`, `grip`, `peace` and `thumb-up`, beside `open`, `relaxed`, `fist` and `point`
+  (`HAND_SHAPES`). A hand may also be given finger by finger, in a gesture's `hands` or with `shapeHand(figure, pose,
+  side, shape)`: `{ index: 0, thumb: 1, pinky: { bend: [1, 1, 0], spread: 0.5 } }` closes each joint from 0 to 1 and leans
+  a finger away from the middle one.
+
 ## [0.9.1] - 2026-12-29
 
 - `look.from` may lead up or start at a root: `../styles/blocks.figure.ts` and `/styles/blocks.figure.ts` are fine now, so

@@ -1,10 +1,9 @@
 import { times } from '../figure/math.js'
-import { aim, bend, standPose, turn, turnOf } from '../figure/pose.js'
-import type { Figure, JointName, Pose, Quat, Vec3 } from '../figure/types.js'
+import { aim, standPose, turn, turnOf } from '../figure/pose.js'
+import type { Figure, JointName, Quat, Vec3 } from '../figure/types.js'
+import { type Fingers, handJoints, type HandShape, shapeHand } from './hands.js'
 import { pitch, roll, smooth, yaw } from './math.js'
 import type { Rig, Side } from './rig.js'
-
-export type HandShape = 'open' | 'relaxed' | 'fist' | 'point'
 
 /** A gesture at one moment. Directions are the person's own: x to their left, y up, z forward. */
 export interface GestureKey {
@@ -16,7 +15,8 @@ export interface GestureKey {
   turns?: Partial<Record<JointName, Vec3>>
   /** The head: degrees down, to their left, and tilted to their left. */
   head?: Vec3
-  hands?: Partial<Record<Side, HandShape>>
+  /** A shape of the hand by its name (`HAND_SHAPES`), or finger by finger. */
+  hands?: Partial<Record<Side, HandShape | Fingers>>
 }
 
 /**
@@ -113,7 +113,6 @@ export interface Made {
   head: Vec3[]
 }
 
-const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const
 const mirrorName = (name: string): JointName =>
   (name.startsWith('left_')
     ? `right_${name.slice(5)}`
@@ -125,22 +124,6 @@ const child = (figure: Figure, name: JointName): JointName => {
   const at = figure.skeleton.joints.findIndex((joint) => joint.name === name)
   return figure.skeleton.joints.find((joint) => joint.parent === at)!.name
 }
-
-/** Sets the fingers of one hand. */
-export function shapeHand(figure: Figure, pose: Pose, side: Side, shape: HandShape): void {
-  const index = (name: string) => figure.skeleton.joints.findIndex((joint) => joint.name === name)
-  for (const finger of FINGERS) {
-    const curl = shape === 'open' ? 0 : shape === 'relaxed' ? 12 : shape === 'point' && finger === 'index' ? 3 : 78
-    for (const n of [1, 2, 3] as const) {
-      const name = `${side}_hand_${finger}_${n}` as JointName
-      pose.turns.set([0, 0, 0, 1], index(name) * 4)
-      if (curl) bend(figure, pose, name, `${side}_hand_${finger}_${n + 1}` as JointName, [0, -1, 0.4], curl)
-    }
-  }
-}
-
-export const handJoints = (side: Side): JointName[] =>
-  FINGERS.flatMap((finger) => [1, 2, 3].map((n) => `${side}_hand_${finger}_${n}` as JointName))
 
 /** Works a gesture out for a figure, as it is or mirrored to the other hand. */
 export function makeGesture(rig: Rig, gesture: Gesture, mirrored = false): Made {
