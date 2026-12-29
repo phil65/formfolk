@@ -14,7 +14,8 @@ const CENTRE = [0, 1, 0] as const
 /** Positions in steps of 0.05 mm, what a face shape moves in steps of 0.01 mm; twice that until all of a part fits. */
 const POSITION_STEP = 0.00005
 const DELTA_STEP = 0.00001
-const KINDS: readonly MaterialKind[] = ['skin', 'eye', 'tooth', 'cloth', 'hair', 'leather']
+/** What a part can be made of. */
+export const MATERIAL_KINDS: readonly MaterialKind[] = ['skin', 'eye', 'tooth', 'cloth', 'hair', 'leather']
 
 export interface PackOptions {
   /** `false` leaves the face shapes out: for somebody whose face never moves. About a third fewer bytes. */
@@ -387,9 +388,9 @@ export function unpackFigure(bytes: Uint8Array, shapes?: Uint8Array): Figure {
     for (const s of joints)
       if (s >= skeleton.skinning.length)
         throw new Error(`${what} follows a joint the figure has not: it was changed after packing.`)
-    if (!KINDS.includes(part.material.kind))
+    if (!MATERIAL_KINDS.includes(part.material.kind))
       throw new Error(
-        `${what} is of "${part.material.kind}", this formfolk knows ${KINDS.join(', ')}: unpack with the formfolk that packed it.`,
+        `${what} is of "${part.material.kind}", this formfolk knows ${MATERIAL_KINDS.join(', ')}: unpack with the formfolk that packed it.`,
       )
     let own: Part['shapes'] = []
     if (part.shapes && 'apart' in part.shapes) {

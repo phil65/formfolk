@@ -1,7 +1,6 @@
 import { add, inverse, scaled, sub, times, turned } from '../figure/math.js'
 import type { Pose, Quat, Vec3 } from '../figure/types.js'
 import { SHAPES } from '../model/names.js'
-import { shapeIndex } from './feelings.js'
 import { gestureAt } from './gestures.js'
 import { carriedAt, heightAt, seatingOf } from './hips.js'
 import { armAt, armTo, blendArm, setLeg } from './limbs.js'
@@ -9,20 +8,13 @@ import { clamp, lerp, mix, near, pitch, RAD, roll, slerp, smooth, yaw } from './
 import { blink, drift, held } from './noise.js'
 import { Frame, ON_THIGH, SIDES, thighOf } from './rig.js'
 import { speak } from './say.js'
+import { EYE_SHAPES } from './shapes.js'
 import { feltAt, following, type Look, lookedAt, shown, type Told } from './told.js'
 
 /** How far each part turns to what is looked at, in degrees: the chest only when it is far to the side. */
 const chestFor = (around: number): number => Math.sign(around) * clamp((Math.abs(around) - 35) * 0.5, 0, 40)
 const headFor = (around: number): number => clamp((around - chestFor(around)) * 0.8, -70, 70)
 const EYES = { around: 28, up: 18, down: 24 }
-
-const EYE_SHAPES = {
-  left: [shapeIndex('eyes_look_left_l'), shapeIndex('eyes_look_left_r')],
-  right: [shapeIndex('eyes_look_right_l'), shapeIndex('eyes_look_right_r')],
-  up: [shapeIndex('eyes_look_up_l'), shapeIndex('eyes_look_up_r')],
-  down: [shapeIndex('eyes_look_down_l'), shapeIndex('eyes_look_down_r')],
-  closed: [shapeIndex('eyes_closed_l'), shapeIndex('eyes_closed_r')],
-}
 
 /** Where the head is by the first pass alone: over where they stand, lower when they sit. */
 export function headBy(told: Told, t: number): Vec3 {

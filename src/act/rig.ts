@@ -1,3 +1,4 @@
+import { jointProblems } from '../figure/check.js'
 import { inverse, length, sub, times, turned, unit } from '../figure/math.js'
 import { standPose } from '../figure/pose.js'
 import { turnOf } from '../figure/pose.js'
@@ -65,6 +66,13 @@ export const ON_THIGH = { along: 0.55, over: 0.75, out: 0.45 }
 
 export function rigOf(figure: Figure): Rig {
   const { joints } = figure.skeleton
+  const [wrong] = jointProblems(figure.skeleton)
+  // A joint that is not there would be turned all the same, at the place of the first one: the hips.
+  if (wrong) {
+    throw new Error(
+      `${figure.name ?? 'This figure'} can not act: ${wrong.message}. checkFigure(figure) says all that is wrong with a figure`,
+    )
+  }
   const joint = Object.fromEntries(joints.map(({ name }, j) => [name, j])) as Record<JointName, number>
   const rest = joints.map(({ rest }) => rest)
   const offset = joints.map(({ rest, parent }) => (parent < 0 ? rest : sub(rest, joints[parent]!.rest)))

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- `checkFigure(figure)` checks a built figure as data, for whoever builds figures another way than `buildFigure`: the 64
+  joints in the order of `JOINTS` with parents first, joints of free cloth, parts whose arrays fit each other, a known
+  material, corners and skinning joints that exist, weights that sum to 255, face shapes, measures in metres, the manner.
+  A face shape an actor uses and no part moves with is a warning. `ACTED_SHAPES` in `formfolk/act` lists those 46,
+  `MATERIAL_KINDS` what a part can be made of.
+- Fixed: an actor for a figure without a joint (the eyes, say) wrote that joint's turn over the hips' and turned the whole
+  body, without a word. `createActor` now throws for a skeleton that lacks a joint, has them in another order than
+  `JOINTS` or a joint before its parent, and says which.
+- The order `face` answers that nothing shows when the figure has not the shape (`tongue_out` on a puppet).
 - The warning for a height below 1.45 m now names the way to a child: `look: puppet`. A puppet has the same
   proportions at any height from 1 m up and nothing warns, so a small one is a child; the guide and the docs say so.
 

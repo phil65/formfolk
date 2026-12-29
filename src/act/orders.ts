@@ -1,6 +1,6 @@
 import { type PoseName, POSES } from '../figure/pose.js'
 import type { Vec3 } from '../figure/types.js'
-import type { ShapeName } from '../model/names.js'
+import { type ShapeName, SHAPES } from '../model/names.js'
 import type { Actor } from './actor.js'
 import { type Feeling, FEELING_NAMES } from './feelings.js'
 import { type Gait, GAITS } from './gaits.js'
@@ -223,6 +223,11 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
     case 'face': {
       const amount = typeof o.amount === 'number' ? o.amount : 1
       actor.face(o.shape as ShapeName, amount, { at, until })
+      const shape = SHAPES.indexOf(o.shape as ShapeName)
+      // Asked for by hand and not there: nothing would show, and nobody would know why.
+      if (!actor.figure.parts.some(({ shapes }) => shapes.some((one) => one.shape === shape))) {
+        return { text: `${who} has no shape ${String(o.shape)} in the face: nothing shows.`, ends: until ?? at }
+      }
       return { text: `The shape ${String(o.shape)} is at ${amount} from ${s(at)}, ${lasting}.`, ends: until ?? at }
     }
     case 'gesture': {

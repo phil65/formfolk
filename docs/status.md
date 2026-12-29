@@ -105,7 +105,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 2. Fixes by what that film shows (below), then hair (curls), the skirt's hem.
 3. A docs page beside the test page.
 4. A second style of people, far from the first (design §2b, "Other styles of people"): the first step is built, next
-   are a field in the text and a check of a figure as data.
+   are a field in the text and a check of a figure as data (both done: `look`, `checkFigure`), then a style as a
+   program.
 
 ## What the first host showed
 

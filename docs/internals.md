@@ -410,6 +410,28 @@ shows the orders (YAML, from second 0) at these seconds; `docs/pictures/README.m
 test page (`demo/view.ts`) plays an actor on its own clock and keeps every order it gave, so a person who is changed
 goes on with what the one before was doing.
 
+### A figure from elsewhere
+
+A figure need not come from `buildFigure`: an actor, the pack and `figureObject` take any `Figure`. `checkFigure(figure)`
+(`src/figure/check.ts`) says what is wrong with one, as problems with a path into it:
+
+- **Errors:**
+  - Joints: the 64 of `JOINTS` in that order (an actor finds them by name, a stage by their place), `hips` first and
+    the only one without a parent, every other after its parent.
+  - Skinning joints: each follows a joint that is there; one of free cloth hangs on -1 or one before it and has lines
+    with a length between joints that are there.
+  - Parts: a known material; three numbers a vertex in `positions`, `normals` and `colors`, four in `joints` and
+    `weights`; corners in `index` and skinning joints that exist; four weights that sum to 255; no number that is none;
+    face shapes within `SHAPES` that move vertices among the first `moving`.
+  - Measures: every one a number of metres, `height` and `eyeHeight` from 0.3 to 3, `inseam` and `thigh` above nothing
+    (an actor steps and sits by them); a `manner` there is.
+- **A warning,** only when there are no errors: the face shapes an actor moves by itself (`ACTED_SHAPES`, 46 of the 68:
+  feelings, speech, looking, blinking) that no part moves with. The figure acts, and shows less; somebody packed with
+  `face: false` has this warning on purpose.
+
+`createActor` itself throws for a figure whose joints are not so, with the first of those errors: before, the turn of
+a missing joint went to the first one, the hips. It does not run the whole check (2 to 20 ms a figure).
+
 ## three.js
 
 `figureObject(figure)` (`src/three/figure-object.ts`): one `SkinnedMesh` a part on one `Skeleton` with a bone for every

@@ -130,7 +130,9 @@ look. Steps, in this order:
    must have, which face shapes an actor may count on, what a person's fields mean where there is no waist to measure
    (a field that a style cannot show warns, it is no error).
 2. Then name the choice in the person's text (**done:** `look`, see "In the text") and check a built `Figure` like any
-   other data (joints known, weights that sum, sizes within limits; not done).
+   other data (**done:** `checkFigure(figure)` says what is wrong with one: the 64 joints in the order of `JOINTS` and parents
+   first, joints of free cloth, parts whose numbers fit each other, weights that sum, face shapes, measures; and an actor
+   refuses a figure whose joints are not so).
 3. Then a style as a program, by the contract above: `figure(person, dice)` yields a `Figure`, checked. Not before
    two builders exist: one cannot tell from one what is general.
 
@@ -165,8 +167,10 @@ parent. The puppet has all 64 and moves vertices with 25 of them (and up to twel
 
 - Fingers: a mitten closes with the index finger, because `point` keeps that one straight and `fist` bends it; the other
   three and the tips are places inside the mitten. An actor that skipped fingers a figure has not would save 32 joints.
-- Eyes: they only say where somebody looks from. Without them nothing throws, but the eyes' turn is written over that of
-  the hips (`Frame.set` with a joint that is `undefined`), and the whole body turns instead.
+- Eyes: they only say where somebody looks from. Without them nothing threw, but the eyes' turn was written over that of
+  the hips (`Frame.set` with a joint that is `undefined`), and the whole body turned instead. Since then `createActor`
+  refuses a figure that lacks any of the 64 and names them, the thumbs included, and one whose joints are in another
+  order than `JOINTS`: one rule, and a thumb that an actor bends one day breaks no figure.
 - Toes and heel: a foot rolls about the joint of the toes and about a heel that `rigOf` puts 0.4 of the way from ankle to
   toes behind the ankle; the tip is taken to be 0.45 of it in front. A shoe has to be drawn to those numbers.
 
@@ -174,8 +178,9 @@ parent. The puppet has all 64 and moves vertices with 25 of them (and up to twel
 `outer_brow_raiser`, `cheek_raiser`, `lid_tightener`, `upper_lid_raiser`, `eyes_closed`, `eyes_look_down`, `_left`,
 `_right`, `_up`, `nose_wrinkler`, `lip_corner_puller`, `lip_corner_depressor`, `lip_pressor`, `lip_pucker`,
 `lip_stretcher`, `lower_lip_depressor`, `upper_lip_raiser` (each left and right), the four `lip_funneler`, and
-`jaw_drop`, `lips_toward`, `chin_raiser_b`, `mouth_left`. A shape that a figure lacks does nothing and nobody is told:
-`face('tongue_out', 1)` is accepted for a puppet and shows nothing. Shapes add up in straight lines, so a flat
+`jaw_drop`, `lips_toward`, `chin_raiser_b`, `mouth_left`. A shape that a figure lacks does nothing. Who is told:
+`checkFigure` warns of each of the 46 (`ACTED_SHAPES` in `formfolk/act`) that no part moves with, and the order
+`face: { shape: tongue_out }` answers a puppet that nothing shows; it is no error, the same orders play for every look. Shapes add up in straight lines, so a flat
 piece that slides over a round head needs room under it.
 
 A look comes twice, as a turn of the eye joints and as the `eyes_look_*` shapes (meant for GNM's lids). The puppet

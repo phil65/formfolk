@@ -33,6 +33,12 @@ const VOWELS: Record<string, [number, number][]> = {
   o: [...jaw(0.42), ...funnel(0.6)],
   u: [...jaw(0.22), ...pair('lip_pucker', 0.8), ...funnel(0.3)],
 }
+const PRESS = shapeIndex('lips_toward')
+/** Every shape speech moves, by its number. */
+export const SPEECH_SHAPES: readonly number[] = [
+  PRESS,
+  ...Object.values(VOWELS).flatMap((mouth) => mouth.map(([shape]) => shape)),
+]
 const SAME: Record<string, string> = { y: 'i', ä: 'e', ö: 'o', ü: 'u', é: 'e', è: 'e', á: 'a', à: 'a', ó: 'o', í: 'i' }
 
 /** Seconds a syllable takes at speed 1, and the rests after a word and after marks. */
@@ -80,11 +86,10 @@ export function speechOf(text: string, from: number, speed = 1): Speech {
 /** Adds what the mouth does at a second to the amounts of the shapes. */
 export function speak(speech: Speech, t: number, shapes: Float32Array): void {
   if (t < speech.from || t > speech.to) return
-  const press = shapeIndex('lips_toward')
   for (const sound of speech.sounds) {
     if (t < sound.from - 0.06 || t > sound.to) continue
     if (t < sound.from) {
-      if (sound.shut) shapes[press] = Math.max(shapes[press]!, 1 - (sound.from - t) / 0.06)
+      if (sound.shut) shapes[PRESS] = Math.max(shapes[PRESS]!, 1 - (sound.from - t) / 0.06)
       continue
     }
     const u = (t - sound.from) / (sound.to - sound.from)

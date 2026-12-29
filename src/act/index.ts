@@ -13,4 +13,5 @@ export {
 } from './gestures.js'
 export { type Order, ORDER_NAMES, ordersGuide, tell, type Answer } from './orders.js'
 export { rigOf, type Rig, type Side } from './rig.js'
+export { ACTED_SHAPES } from './shapes.js'
 export type { ActorOptions, Direction, Seat, Span, Where } from './types.js'
