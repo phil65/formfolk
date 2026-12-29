@@ -1,4 +1,18 @@
-import { about, add, between, cross, dot, IDENTITY, inverse, scaled, sub, times, turned, unit } from '../figure/math.js'
+import {
+  about,
+  add,
+  between,
+  cross,
+  dot,
+  IDENTITY,
+  inverse,
+  length,
+  scaled,
+  sub,
+  times,
+  turned,
+  unit,
+} from '../figure/math.js'
 import type { Figure, JointName, Pose, Quat, Vec3 } from '../figure/types.js'
 import { clamp, slerp } from './math.js'
 import type { Side } from './rig.js'
@@ -112,13 +126,16 @@ export function shapeHand(figure: Figure, pose: Pose, side: Side, shape: HandSha
       const at = index(name)
       const bone = unit(sub(joints[index(`${side}_hand_${finger}_${n + 1}`)]!.rest, joints[at]!.rest))
       const closed = clamp(bend[n - 1] ?? 0)
+      const hinge = cross(bone, palm)
       let by: Quat
-      if (finger === 'thumb') {
+      // A hand whose joints lie in one place, or a finger that points into the palm, has nothing to turn about.
+      if (length(hinge) < 1e-6) {
+        by = IDENTITY
+      } else if (finger === 'thumb') {
         // A thumb has no hinge to count degrees on: each bone goes a share of the way to where it points when closed.
         const held = towards(bone, inHand(THUMB[lean > 0 ? 'out' : 'in'][n - 1]!), Math.abs(lean))
         by = between(bone, turned(inverse(before), towards(held, inHand(THUMB.closed[n - 1]!), closed)))
       } else {
-        const hinge = unit(cross(bone, palm))
         by = about(hinge, closed * CLOSED[n - 1]!)
         if (n === 1 && lean) {
           // About the line the finger closes along; whichever way round takes its tip away from the middle finger.

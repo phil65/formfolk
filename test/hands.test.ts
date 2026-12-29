@@ -109,3 +109,24 @@ test('a hand finger by finger: what is named closes, the rest is straight', () =
   expect(far(over('left_hand_index_4'), full('left_hand_index_4'))).toBeLessThan(1e-6)
   expect(far(over('left_hand_middle_4'), full('left_hand_middle_4'))).toBeLessThan(1e-6)
 })
+
+test('a hand whose joints lie in one place stays as it is, with turns that are turns', () => {
+  const stub: Figure = {
+    ...anna,
+    skeleton: {
+      ...anna.skeleton,
+      joints: anna.skeleton.joints.map((joint) =>
+        joint.name.startsWith('left_hand_')
+          ? { ...joint, rest: anna.skeleton.joints[JOINTS.indexOf('left_hand')]!.rest }
+          : joint,
+      ),
+    },
+  }
+  for (const shape of HAND_SHAPE_NAMES) {
+    const pose = standPose(stub)
+    shapeHand(stub, pose, 'left', shape)
+    for (let j = 0; j < JOINTS.length; j++) {
+      expect(Math.hypot(...pose.turns.subarray(j * 4, j * 4 + 4))).toBeCloseTo(1, 6)
+    }
+  }
+})
