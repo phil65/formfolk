@@ -19,7 +19,9 @@ import {
   WebGLRenderer,
 } from 'three'
 import {
+  buildDraft,
   buildFigure,
+  type Draft,
   PUPPET,
   type Figure,
   needsModel,
@@ -38,6 +40,8 @@ import { figureObject } from '../src/three/index.js'
 /** One person as one row of the sheet. */
 export interface Take {
   person: Person
+  /** The figure as data, in place of what the person's text would grow. */
+  draft?: Draft
   pose: string
   shapes: Record<string, number>
   flat: boolean
@@ -119,7 +123,7 @@ function seatFor({ skeleton: { joints } }: Figure, height: number): Mesh<BoxGeom
 }
 
 async function draw(job: Job): Promise<string> {
-  const model = job.takes.some(({ person }) => needsModel(person))
+  const model = job.takes.some(({ person, draft }) => !draft && needsModel(person))
     ? await readModel(new Uint8Array(await (await fetch('/body.bin')).arrayBuffer()))
     : undefined
   const renderer = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true })
@@ -185,9 +189,9 @@ async function draw(job: Job): Promise<string> {
 
   // All people first: whole bodies are drawn at one scale, so a sheet shows who is taller.
   const said: string[] = []
-  const cast = job.takes.map(({ person, pose: poseName, shapes, flat, orders, at }) => {
+  const cast = job.takes.map(({ person, draft, pose: poseName, shapes, flat, orders, at }) => {
     const started = performance.now()
-    const figure = buildFigure(person, model)
+    const figure = draft ? buildDraft(draft, person) : buildFigure(person, model)
     const built = performance.now() - started
     const make = POSES[poseName as PoseName]
     if (!make) throw new Error(`There is no pose "${poseName}". There are: ${Object.keys(POSES).join(', ')}`)

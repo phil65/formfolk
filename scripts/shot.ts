@@ -4,7 +4,8 @@
  *   bun scripts/shot.ts anna.person.yaml --out anna.png
  *   bun scripts/shot.ts anna.yaml '{body: {build: man}}' --view front,side,face --pose sit --out sheet.png
  *
- * Each person (a YAML or JSON file, or the text itself in braces) is a row, each view a column. `--pose`, `--mood`,
+ * Each person (a YAML or JSON file, or the text itself in braces) is a row, each view a column. A file `name.draft.json`
+ * is a figure as data (docs/internals.md, "A look as data"): a `Draft`, or `{ person, draft }`. `--pose`, `--mood`,
  * `--shape` and `--shading` may be there several times: then every person has a row for each.
  *   --view   front, side, back, three-quarter, above, face, face-side, face-three-quarter, face-back, face-above,
  *            bust, hand, feet; several with commas. Default front.
@@ -31,6 +32,7 @@ import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { parse } from 'yaml'
 import { type MoodName, MOODS } from '../src/figure/moods.js'
+import { checkDraft } from '../src/draft/index.js'
 import { checkPerson, LOOKS } from '../src/person/index.js'
 import type { Job, Take } from './shot-page.ts'
 
@@ -68,9 +70,16 @@ if (values.look !== undefined && !LOOKS.includes(values.look as never)) {
   console.error(`--look is ${LOOKS.join(' or ')}, not "${values.look}"`)
   process.exit(2)
 }
-const texts = positionals.map(
-  (given) => parse(given.trim().startsWith('{') ? given : readFileSync(given, 'utf8')) ?? {},
-)
+/** A person's text, or a figure as data: `name.draft.json` holds a `Draft`, or `{ person, draft }`. */
+const given = positionals.map((one) => {
+  if (one.trim().startsWith('{')) return { person: parse(one) ?? {} }
+  const read = parse(readFileSync(one, 'utf8')) ?? {}
+  if (!one.endsWith('.draft.json')) return { person: read }
+  const draft = read.draft ?? read
+  return { person: read.person ?? { name: draft.id }, draft }
+})
+const texts = given.map(({ person }) => person)
+const drafts = given.map(({ draft }) => draft)
 // A text with errors would be drawn as somebody else (a field that is not read is the usual one): say so instead.
 texts.forEach((person, at) => {
   const errors = checkPerson(person).filter(({ severity }) => severity === 'error')
@@ -78,7 +87,13 @@ texts.forEach((person, at) => {
   console.error(`${positionals[at]}:\n${errors.map(({ message }) => `- ${message}`).join('\n')}`)
   process.exit(2)
 })
-const people = texts.map((person) => (values.look ? { ...person, look: values.look } : person))
+drafts.forEach((draft, at) => {
+  const errors = draft ? checkDraft(draft).filter(({ severity }) => severity === 'error') : []
+  if (!errors.length) return
+  console.error(`${positionals[at]}:\n${errors.map(({ message }) => `- ${message}`).join('\n')}`)
+  process.exit(2)
+})
+const people = texts.map((person, at) => (values.look && !drafts[at] ? { ...person, look: values.look } : person))
 people.forEach((person, at) => {
   const notes = person.look === 'puppet' ? checkPerson(person) : []
   if (notes.length) console.log(`${positionals[at]}:\n${notes.map(({ message }) => `- ${message}`).join('\n')}`)
@@ -119,7 +134,10 @@ const still: Take[] = people.flatMap((person, i) =>
           ...(several(faces) ? [face.said] : []),
           ...(several(values.shading) ? [shading] : []),
         ]
-        return { person, pose, shapes: face.shapes, flat: shading === 'flat', label: said.join(' · ') }
+        return {
+          ...{ person, pose, shapes: face.shapes, flat: shading === 'flat', label: said.join(' · ') },
+          ...(drafts[i] && { draft: drafts[i] }),
+        }
       }),
     ),
   ),
@@ -138,6 +156,7 @@ const moving: Take[] = people.flatMap((person, i) =>
       label: `${who}${at} s`,
       orders,
       at,
+      ...(drafts[i] && { draft: drafts[i] }),
     }
   }),
 )
