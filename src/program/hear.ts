@@ -6,8 +6,8 @@ import type { MeasureName } from '../figure/types.js'
 import { chance, type Who } from '../person/dice.js'
 import { nameOf, type Problem } from '../person/problem.js'
 import { isRecord, MEASURE_NAMES, USUAL } from '../person/shapes.js'
-import type { Bottom, Garment, Person, Shoes, Top } from '../person/types.js'
-import { wearOf } from '../person/usual.js'
+import type { Garment, Person } from '../person/types.js'
+import { over, wearOf } from '../person/usual.js'
 import type { FigureDice, HeardGarment, HeardPerson } from './types.js'
 
 /** Two measures a puppet has no place for, as shares of the height. */
@@ -32,10 +32,10 @@ function bodyOf(person: Person, height: number): HeardPerson['body'] {
 
 function garmentOf(garment: Garment): HeardGarment {
   const usual = USUAL[garment.kind]
-  if ('soleColor' in usual) return { shaft: 0, ...usual, ...(garment as Shoes) } as HeardGarment
+  if ('soleColor' in usual) return over<object>({ shaft: 0, ...usual }, garment) as HeardGarment
   const fit = { fit: USUAL.fit }
-  if ('flare' in usual) return { ...fit, ...usual, ...(garment as Bottom) } as HeardGarment
-  return { ...fit, open: false, ...usual, ...(garment as Top) } as HeardGarment
+  if ('flare' in usual) return over<object>({ ...fit, ...usual }, garment) as HeardGarment
+  return over<object>({ ...fit, open: false, ...usual }, garment) as HeardGarment
 }
 
 /** Every field a text says itself, by its path; `wear` also when it is empty. */
@@ -57,22 +57,22 @@ export function heardOf(person: Person): HeardPerson {
   const { face = {} } = person
   const build = person.body?.build ?? USUAL.build
   const height = person.body?.height ?? BUILDS[build].height
-  const skin = { ...USUAL.skin, ...person.skin }
-  const hair = { ...USUAL.hair, ...person.hair }
+  const skin = over(USUAL.skin, person.skin)
+  const hair = over(USUAL.hair, person.hair)
   const { look: _look, version: _version, ...told } = person
   return structuredClone({
     ...{ name: person.name ?? '', seed: person.seed ?? 0, build, height, body: bodyOf(person, height) },
     face: {
-      shape: { width: 0, length: 0, depth: 0, ...face.shape },
-      jaw: { width: 0, chin: 0, height: 0, ...face.jaw },
-      cheeks: { width: 0, full: 0, ...face.cheeks },
-      nose: { length: 0, width: 0, depth: 0, ...face.nose },
-      mouth: { width: 0, full: 0, color: lipsOf(person, skin.color), ...face.mouth },
-      eyes: { size: 0, apart: 0, tilt: 0, color: USUAL.eyes, ...face.eyes },
-      brows: { height: 0, thick: 0, color: hair.color, ...face.brows },
-      ears: { size: 0, ...face.ears },
+      shape: over({ width: 0, length: 0, depth: 0 }, face.shape),
+      jaw: over({ width: 0, chin: 0, height: 0 }, face.jaw),
+      cheeks: over({ width: 0, full: 0 }, face.cheeks),
+      nose: over({ length: 0, width: 0, depth: 0 }, face.nose),
+      mouth: over({ width: 0, full: 0, color: lipsOf(person, skin.color) }, face.mouth),
+      eyes: over({ size: 0, apart: 0, tilt: 0, color: USUAL.eyes }, face.eyes),
+      brows: over({ height: 0, thick: 0, color: hair.color }, face.brows),
+      ears: over({ size: 0 }, face.ears),
     },
-    style: { head: 1, eyes: 1, hands: 1, feet: 1, plain: 0, ...person.style },
+    style: over({ head: 1, eyes: 1, hands: 1, feet: 1, plain: 0 }, person.style),
     ...{ skin, hair, wear: wearOf(person).map(garmentOf) },
     manner: person.manner ?? USUAL.manner,
     given: givenIn(told),

@@ -10,3 +10,9 @@ export const wearOf = (person: Person): Garment[] => person.wear ?? USUAL.wear.m
 
 /** Their hair: a short crop when the file says nothing. */
 export const hairOf = (person: Person): Hair => person.hair ?? { style: USUAL.hair.style }
+
+/** Some values over the usual ones: a field that is there and undefined is one that is left out. */
+export const over = <T extends object>(usual: Required<T>, own?: T): Required<T> => ({
+  ...usual,
+  ...Object.fromEntries(Object.entries(own ?? {}).filter(([, value]) => value !== undefined)),
+})

@@ -14,6 +14,10 @@ const error = (message: string, path: Problem['path']): Problem => ({ message, s
 const some = (names: readonly (string | number)[]): string =>
   names.slice(0, NAMED).join(', ') + (names.length > NAMED ? `, … (${names.length})` : '')
 
+const finite = (...numbers: readonly number[]) => numbers.every(Number.isFinite)
+/** A place or a way: three numbers, none missing. */
+const three = (...all: readonly (readonly number[])[]) => all.every((one) => one.length === 3 && finite(...one))
+
 /** What is wrong with the joints alone: what an actor asks before it turns any. */
 export function jointProblems({ joints }: Skeleton): Problem[] {
   const path = ['skeleton', 'joints']
@@ -51,7 +55,7 @@ export function jointProblems({ joints }: Skeleton): Problem[] {
           : `parents come first, so it is 0 to ${j - 1}`
       problems.push(error(`the joint ${name} has the parent ${parent}: ${wanted}`, [...path, j]))
     }
-    if (![...rest, ...axis].every(Number.isFinite)) {
+    if (!three(rest, axis)) {
       problems.push(
         error(`the joint ${name} rests at ${rest.join(', ')} with the axis ${axis.join(', ')}`, [...path, j]),
       )
@@ -69,7 +73,6 @@ function skinningProblems({ joints, skinning }: Skeleton): Problem[] {
     )
   }
   const inJoints = (j: number) => Number.isInteger(j) && j >= 0 && j < joints.length
-  const finite = (...numbers: readonly number[]) => numbers.every(Number.isFinite)
   skinning.forEach(({ follows, driver, fraction, drape }, d) => {
     if (!inJoints(follows) || (driver !== -1 && !inJoints(driver)) || !finite(fraction)) {
       problems.push(
@@ -81,12 +84,11 @@ function skinningProblems({ joints, skinning }: Skeleton): Problem[] {
       return
     }
     if (!drape) return
-    const { on, rest, toward, never = [0, 0, 0], lies = [1, 1], lines } = drape
+    const { on, rest, toward, never = [0, 0, 0], lies = [1, 1, 0], lines } = drape
     const wrong: string[] = []
     if (!Number.isInteger(on) || on < -1 || on >= d)
       wrong.push(`it hangs on ${on}, which is -1 or a skinning joint before it`)
-    if (!finite(...rest, ...toward, ...never, ...lies))
-      wrong.push('a number of its rest, toward, never or lies is none')
+    if (!three(rest, toward, never, lies)) wrong.push('its rest, toward, never and lies are three numbers each')
     if (!lines.length) wrong.push('it has no lines that push it')
     for (const { from, to, by, less } of lines) {
       if (!inJoints(from) || !inJoints(to) || !inJoints(by) || !finite(less)) {

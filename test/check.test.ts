@@ -275,3 +275,17 @@ test('a path always leads to something that is there', () => {
     }
   }
 })
+
+test('a value without an end is said as shortly as any other', () => {
+  // As aliases in YAML make it: few letters, and more values than there is room for.
+  let wide: unknown = 1
+  for (let i = 0; i < 60; i++) wide = [wide, wide]
+  const loop: unknown[] = []
+  loop.push(loop)
+  const long = new Array(10_000_000).fill(0)
+  for (const value of [wide, long]) expect(messages({ body: { height: value } })[0]).toMatch(/, got \[[[\],01]+$/)
+  expect(messages({ body: { height: loop } })[0]).toMatch(/got something no file can hold$/)
+  expect(messages({ body: { height: { a: [1, undefined, 'x'], b: NaN } } })[0]).toMatch(
+    /got \{"a":\[1,null,"x"\],"b":NaN\}$/,
+  )
+})

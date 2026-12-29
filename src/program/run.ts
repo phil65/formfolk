@@ -3,8 +3,9 @@ import { buildDraft } from '../draft/build.js'
 import { checkDraft } from '../draft/check.js'
 import type { Draft } from '../draft/types.js'
 import type { Figure } from '../figure/types.js'
-import { programOf } from '../person/look.js'
-import type { Problem } from '../person/problem.js'
+import { programOf, valuesIn } from '../person/look.js'
+import { type Problem, reasonOf } from '../person/problem.js'
+import { isRecord } from '../person/shapes.js'
 import type { LookValues, Person } from '../person/types.js'
 import { heardOf, type Roll, rollOf } from './hear.js'
 import type { FigureOptions, HeardPerson } from './types.js'
@@ -32,21 +33,36 @@ export type Drawn =
   /** `draft`: what the program gave, when it gave something. */
   | { figure?: undefined; draft?: unknown; problems: ProgramProblem[] }
 
-/** Every option at its default: a program gets its values over these. */
+/**
+ * Every option at its default: a program gets its values over these. Takes what a file exports as it is: what is no option,
+ * or has no default, is left out.
+ */
 export const usualValues = (options: FigureOptions = {}): LookValues =>
-  Object.fromEntries(Object.entries(options).map(([name, { default: usual }]) => [name, usual]))
+  valuesIn(
+    Object.fromEntries(
+      Object.entries(isRecord(options) ? options : {}).map(([name, option]) => [
+        name,
+        isRecord(option) ? option.default : undefined,
+      ]),
+    ),
+  )
 
-const failed = (error: unknown, program: string): ProgramProblem => {
-  const { line, message } = (typeof error === 'object' && error !== null ? error : {}) as {
-    line?: unknown
-    message?: unknown
+/** The line an error says it is from, if it does. */
+function lineOf(thrown: unknown): number | undefined {
+  try {
+    const { line } = Object(thrown) as { line?: unknown }
+    return Number.isInteger(line) ? (line as number) : undefined
+  } catch {
+    return undefined
   }
-  const at = typeof line === 'number' ? line : undefined
-  const what = typeof message === 'string' && message ? message : String(error)
+}
+const problem = (message: string): ProgramProblem => ({ message, severity: 'error', path: [] })
+function failed(thrown: unknown, program: string): ProgramProblem {
+  const line = lineOf(thrown)
+  const where = line === undefined ? '' : ` in line ${line}`
   return {
-    message: `the program ${program} failed${at === undefined ? '' : ` in line ${at}`}: ${what}`,
-    ...{ severity: 'error', path: [] },
-    ...(at !== undefined && { line: at }),
+    ...problem(`the program ${program} failed${where}: ${reasonOf(thrown)}`),
+    ...(line !== undefined && { line }),
   }
 }
 
@@ -64,21 +80,28 @@ export async function runProgram(
   person: Person,
   values: LookValues = programOf(person)?.values ?? {},
 ): Promise<Drawn> {
+  let heard: HeardPerson
+  let roll: Roll
+  try {
+    ;[heard, roll] = [heardOf(person), rollOf(person, program.name)]
+  } catch (error) {
+    const say = `the person can not be heard (${reasonOf(error)}): look for mistakes with checkPerson before`
+    return { problems: [problem(say)] }
+  }
   let draft: unknown
   try {
-    draft = await program.make(heardOf(person), rollOf(person, program.name), { ...values })
+    draft = await program.make(heard, roll, { ...values })
   } catch (error) {
     return { problems: [failed(error, program.name)] }
   }
   if (draft === undefined || draft === null) {
-    const say = `the program ${program.name} gave nothing: its function has to return the draft`
-    return { problems: [{ message: say, severity: 'error', path: [] }] }
+    return { problems: [problem(`the program ${program.name} gave nothing: its function has to return the draft`)] }
   }
   const problems = checkDraft(draft)
   if (problems.length) return { draft, problems }
   try {
     return { figure: buildDraft(draft as Draft, person), draft: draft as Draft, problems: [] }
   } catch (error) {
-    return { draft, problems: [{ message: (error as Error).message, severity: 'error', path: [] }] }
+    return { draft, problems: [problem(reasonOf(error))] }
   }
 }

@@ -587,7 +587,9 @@ if (look) {
 }
 ```
 
-- `runProgram` never throws for what a program does. It goes `heardOf` (the person with every field filled in, and `given`: what
+- `programOf` and `needsModel` may be asked before the person is checked: a look with a mistake in it names no program. An
+  option can not be called as something that every object has (`constructor`, `__proto__`).
+- `runProgram` never throws for what a program does, and `checkDraft` ends with whatever it is given (up to 250,000 values). It goes `heardOf` (the person with every field filled in, and `given`: what
   the text says itself), `make`, `checkDraft`, `buildDraft`. A program that throws is a problem with its `line`, if the error has a
   numeric `line`.
 - `roll` gives a number from 0 to 1 for a name, by person, program and name (`rollOf`). A sandbox makes `dice` of it, or takes

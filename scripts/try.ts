@@ -42,7 +42,7 @@ const set = parse(`{${(values.set ?? '').replace(/^\{|\}$/g, '')}}`) as Record<s
 const options = Object.fromEntries(
   Object.entries(program.options ?? {}).map(([key, option]) => [
     key,
-    { ...option, default: set[key] ?? option.default },
+    Object.hasOwn(set, key) ? { ...option, default: set[key] } : option,
   ]),
 ) as FigureOptions
 const unknown = Object.keys(set).filter((key) => !Object.hasOwn(options, key))

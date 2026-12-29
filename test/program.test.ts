@@ -14,6 +14,8 @@ import {
   GUIDE_PARTS,
   heardOf,
   JOINTS,
+  type LookValues,
+  nameOfProgram,
   needsModel,
   type Person,
   PERSON_SCHEMA,
@@ -137,6 +139,74 @@ test('the schema has the file and its values', () => {
     expect([wrong, file.test(wrong)]).toEqual([wrong, false])
 })
 
+test('no line break and no other sign that is none hides a way up', () => {
+  const file = new RegExp(
+    (PERSON_SCHEMA as { properties: { look: { anyOf: { pattern: string }[] } } }).properties.look.anyOf[1]!.pattern,
+  )
+  for (const sign of ['\n', '\r', '\u2028', '\u2029', '\u0000', '\t', '\u0085']) {
+    for (const path of [`a${sign}/../../evil.figure.ts`, `${sign}/../evil.figure.ts`, `ev${sign}il.figure.ts`]) {
+      const [first, ...more] = said({ look: path })
+      expect([path, more]).toEqual([path, []])
+      expect(first).toMatch(/^error: look has a line break or another sign .* write \w+\.figure\.ts/)
+      expect(said({ look: { from: path } })).toHaveLength(1)
+      expect([path, file.test(path)]).toEqual([path, false])
+      expect(programOf({ look: path as 'a.figure.ts' })).toBeUndefined()
+    }
+    expect(nameOfProgram(`a${sign}/../../evil.figure.ts`)).toBe('evil')
+  }
+  expect(file.test('a.figure.ts\n')).toBe(false)
+  // What a URL would read as `..`.
+  expect(said({ look: '%2e%2e/a.figure.ts' })).toHaveLength(1)
+})
+
+test('a look that is none is asked before it is checked: no program, and nothing is thrown', () => {
+  const looks = [{}, { values: { edge: 1 } }, { from: 123 }, { from: null }, { from: '../a.figure.ts' }, 3, [], true]
+  for (const look of [...looks, 'robot', '/a.figure.ts', NaN]) {
+    const person = { look } as unknown as Person
+    expect([look, programOf(person), needsModel(person)]).toEqual([look, undefined, true])
+  }
+  for (const person of [3, 'text', [], null] as unknown as Person[]) {
+    expect([programOf(person), needsModel(person)]).toEqual([undefined, true])
+  }
+  for (const values of [null, 3, 'x', [1], { a: null, b: [1], c: NaN }]) {
+    const person = { look: { from: 'a.figure.ts', values } } as unknown as Person
+    expect([values, programOf(person)?.values]).toEqual([values, {}])
+  }
+})
+
+const RESERVED = ['__proto__', 'constructor', 'prototype', 'toString', 'hasOwnProperty']
+/** As a reader of JSON makes it: `__proto__` is a field of its own. */
+const withField = (name: string, value: unknown) => JSON.parse(`{ ${JSON.stringify(name)}: ${JSON.stringify(value)} }`)
+
+test('an option has no name that every object has', () => {
+  for (const name of RESERVED) {
+    const look = { from: 'a.figure.ts', values: { ...withField(name, 'x') } }
+    expect(said({ look })).toEqual([
+      `error: look.values.${name}: every object has something of that name, so no option is called that; leave it out`,
+    ])
+    expect(Object.keys(programOf({ look } as unknown as Person)!.values)).toEqual([])
+    expect(Object.keys(usualValues(withField(name, { type: 'number', default: 1 })))).toEqual([])
+  }
+})
+
+test('options that are none have no usual value', async () => {
+  const options = {
+    ...{ none: null, word: 'x', empty: {}, list: [1], broken: { type: 'number', default: NaN } },
+    ...{ deep: { type: 'string', default: { a: 1 } }, edge: { type: 'number', default: 0.3 } },
+    ...{ words: { type: 'string', enum: 3, default: 'a' }, any: { type: 'string', anyOf: [], default: 'b' } },
+  } as unknown as FigureOptions
+  expect(usualValues(options)).toEqual({ edge: 0.3, words: 'a', any: 'b' })
+  for (const none of [null, 3, 'text', [null], undefined]) expect(usualValues(none as never)).toEqual({})
+  const people = TEST_PEOPLE.slice(0, 1)
+  const program: FigureProgram = { name: 'box', make: () => box }
+  expect((await tryProgram(program, { options, people })).fine).toBe(true)
+  expect((await tryProgram(program, { options: null as never, people })).fine).toBe(true)
+  const seen: LookValues[] = []
+  const hearing: FigureProgram = { name: 'box', make: (_, __, values) => (seen.push(values), box) }
+  await tryProgram(hearing, { options: withField('__proto__', { type: 'boolean', default: true }), people })
+  expect(seen.map((values) => Object.keys(values))).toEqual([[]])
+})
+
 // ── What a program gets ─────────────────────────────────────────────────────
 
 test('a program hears every field of a person, and which of them the text says', () => {
@@ -177,6 +247,36 @@ test('a program hears every field of a person, and which of them the text says',
   const person: Person = { hair: { style: 'bob' } }
   heardOf(person).hair.style = 'bun'
   expect(person.hair!.style).toBe('bob')
+})
+
+test('a field that is there and undefined is one that is left out', () => {
+  const nothing = {
+    ...{ name: undefined, seed: undefined, manner: undefined, look: undefined },
+    body: { height: undefined, build: undefined, waist: undefined, seed: undefined },
+    face: {
+      ...{
+        shape: { width: undefined },
+        jaw: { chin: undefined },
+        cheeks: { full: undefined },
+        ears: { size: undefined },
+      },
+      ...{ nose: { width: undefined }, mouth: { color: undefined }, eyes: { color: undefined } },
+      brows: { color: undefined },
+    },
+    ...{ style: { head: undefined }, skin: { color: undefined, blush: undefined } },
+    hair: { style: undefined, color: undefined },
+  } as unknown as Person
+  expect(said(nothing)).toEqual([])
+  expect(heardOf(nothing)).toEqual(heardOf({}))
+  const kinds = ['shirt', 'sweater', 'jacket', 'trousers', 'skirt', 'shoes', 'boots', 'sandals'] as const
+  for (const kind of kinds) {
+    const all = ['color', 'fit', 'sleeves', 'length', 'neck', 'open', 'flare', 'soleColor', 'soleHeight', 'shaft']
+    const garment = { kind, ...Object.fromEntries(all.map((key) => [key, undefined])) }
+    const heard = heardOf({ wear: [garment] as Person['wear'] })
+    expect(heard).toEqual(heardOf({ wear: [{ kind }] }))
+    expect(Object.keys(heard.wear[0]!).sort()).toEqual(Object.keys(heardOf({ wear: [{ kind }] }).wear[0]!).sort())
+  }
+  expect(buildFigure({ ...nothing, look: 'puppet' })).toEqual(buildFigure({ look: 'puppet' }))
 })
 
 test('the usual measures are about those of the natural body', () => {
@@ -245,6 +345,52 @@ test('a program that fails or gives nonsense: problems, and nothing is thrown', 
   expect((await run(() => undefined))[0]!.message).toMatch(/gave nothing: its function has to return the draft/)
   expect((await run(() => ({ ...box, height: 160 })))[0]!.path).toEqual(['height'])
   expect((await run(() => 7))[0]!.message).toMatch(/^a draft must be fields/)
+})
+
+test('whatever a program gives or throws, it is a problem and nothing escapes', async () => {
+  const run = (make: () => unknown, person: Person = {}) => runProgram({ name: 'box', make }, person)
+  const bare = Object.create(null)
+  const mean = {
+    get message() {
+      throw new Error('twice')
+    },
+    toString() {
+      throw new Error('again')
+    },
+  }
+  const gone = Proxy.revocable({}, {})
+  gone.revoke()
+  for (const thrown of [bare, mean, gone.proxy, undefined, null, Symbol('no'), { line: NaN }]) {
+    const { problems } = await run(() => {
+      throw thrown
+    })
+    expect(problems).toHaveLength(1)
+    expect(problems[0]!.message).toMatch(/^the program box failed: ./)
+  }
+  let deep: unknown = 1
+  for (let i = 0; i < 20_000; i++) deep = [deep]
+  let wide: unknown = 1
+  for (let i = 0; i < 60; i++) wide = [wide, wide]
+  const loop: unknown[] = []
+  loop.push(loop, loop)
+  const trap = {
+    ...box,
+    get height(): number {
+      throw new Error('boom')
+    },
+  }
+  const long = new Array(10_000_000).fill(0)
+  for (const given of [deep, wide, loop, trap, gone.proxy, bare, { parts: long }, { ...box, height: deep }]) {
+    expect((await run(() => given)).problems.length).toBeWithin(1, 20)
+  }
+  expect((await run(() => trap)).problems[0]!.message).toMatch(/^the draft can not be read: boom/)
+  // A person that is none is not the fault of the program.
+  expect((await run(() => box, { wear: [{ kind: 'hat' }] } as never)).problems[0]!.message).toMatch(
+    /^the person can not be heard .*checkPerson/,
+  )
+  for (const look of [3, {}, { from: 1 }]) {
+    expect((await run(() => box, { look } as never)).problems).toEqual([])
+  }
 })
 
 test('a figure that breaks when it acts is told', async () => {
@@ -321,6 +467,19 @@ test('a trial says what is wrong once, with who has it and at which option', asy
   ])
   expect((await tryProgram(program, { options, people, ends: false })).fine).toBe(true)
 }, 60_000)
+
+test('a figure that breaks when it acts is in no picture', async () => {
+  // An actor makes a text of the name, and this one can not be made one.
+  const nameless = { who: 'Nameless', about: '', person: { name: Object.create(null) } as Person }
+  const people = [TEST_PEOPLE[0]!, nameless]
+  const { runs, fine } = await tryProgram({ name: 'box', make: () => box }, { people })
+  expect(fine).toBe(false)
+  expect(runs.map((one) => ['draft' in one, 'figure' in one])).toEqual([
+    [true, true],
+    [false, false],
+  ])
+  expect(runs[1]!.problems[0]!.message).toMatch(/^it can not act: /)
+})
 
 // ── The guide ───────────────────────────────────────────────────────────────
 

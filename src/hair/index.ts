@@ -1,7 +1,7 @@
 import type { Maker } from '../figure/build.js'
 import { mix, rgb } from '../figure/colors.js'
 import { USUAL } from '../person/shapes.js'
-import { hairOf } from '../person/usual.js'
+import { hairOf, over } from '../person/usual.js'
 import { cap } from './cap.js'
 import { dressed, headOf } from './head.js'
 import { sweep } from './lock.js'
@@ -15,7 +15,7 @@ export { type HairGiven, type Hairdo, type Styler, STYLES } from './styles.js'
 
 /** The hair of a person: nothing for `bald`. */
 export const hair: Maker = (facts, person, made = []) => {
-  const given = { ...USUAL.hair, ...hairOf(person) }
+  const given = over(USUAL.hair, hairOf(person))
   if (given.style === 'bald') return { parts: [] }
   const head = dressed(facts, headOf(facts), made)
   const color = rgb(given.color)

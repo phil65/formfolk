@@ -1,5 +1,6 @@
 /** What a program that makes data gets wrong all over the place, said once. */
 import { nameOf, type Problem } from '../person/problem.js'
+import { keysOf } from '../person/shapes.js'
 
 type Path = Problem['path']
 /** So many places are named, and as often may the same be said before it becomes one line. */
@@ -17,17 +18,39 @@ export const asked = (names: readonly string[]): string => {
 const places = (paths: readonly Path[]) =>
   paths.slice(0, NAMED).map(nameOf).join(', ') + (paths.length > NAMED ? ', …' : '')
 
-/** Numbers that are none, anywhere in some data: one problem at the first of them. */
-export function noNumbers(given: unknown): Problem | undefined {
+/** So many values a draft may have: far more than 50,000 vertices need. */
+const MOST_VALUES = 250_000
+/** Nothing in a draft is in as many others. What is, is refused where it begins. */
+const DEEPEST = 16
+
+/**
+ * A look at every value before any is checked, one that ends with whatever it is given: a list without an end, data that
+ * holds itself. `numbers`: those that are none. `endless`: where there were too many values.
+ */
+export function lookedThrough(given: unknown): { numbers?: Problem; endless?: Problem } {
   const found: { path: Path; value: number }[] = []
-  const seen = new Set<unknown>()
+  let left = MOST_VALUES
+  let last: Path | undefined
   const walk = (value: unknown, path: Path): void => {
+    if (left-- <= 0) last ??= path
     if (typeof value === 'number' && !Number.isFinite(value)) found.push({ path, value })
-    if (typeof value !== 'object' || value === null || seen.has(value)) return
-    seen.add(value)
-    for (const [key, one] of Object.entries(value)) walk(one, [...path, Array.isArray(value) ? Number(key) : key])
+    if (typeof value !== 'object' || value === null || path.length >= DEEPEST) return
+    for (const key of keysOf(value)) {
+      if (last) return
+      walk((value as Record<string | number, unknown>)[key], [...path, key])
+    }
   }
   walk(given, [])
+  if (last) {
+    const message = `the draft has more than ${MOST_VALUES.toLocaleString('en-US')} values, and a figure needs a few thousand: a list in it has no end, or something holds itself; it was too much at ${nameOf(last)}`
+    return { endless: { message, severity: 'error', path: last } }
+  }
+  const numbers = noNumbers(found)
+  return numbers ? { numbers } : {}
+}
+
+/** Numbers that are none: one problem at the first of them. */
+function noNumbers(found: readonly { path: Path; value: number }[]): Problem | undefined {
   const [first] = found
   if (!first) return undefined
   const { path, value } = first
@@ -53,7 +76,9 @@ export function grouped(problems: Problem[]): Problem[] {
       .replace(/\[\d+\]/g, '[]')
       .replace(/, got .*$/, '')
     const key = `${path.map((step) => (typeof step === 'number' ? '#' : step)).join('.')} ${same}`
-    groups.set(key, [...(groups.get(key) ?? []), problem])
+    const group = groups.get(key)
+    if (group) group.push(problem)
+    else groups.set(key, [problem])
   }
   return [...groups.values()].flatMap((group) => {
     if (group.length <= NAMED) return group

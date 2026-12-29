@@ -2,8 +2,8 @@
 import { ACTED_SHAPES } from '../act/shapes.js'
 import { JOINTS, SHAPES } from '../model/names.js'
 import { nearest } from '../person/find.js'
-import { nameOf, type Problem } from '../person/problem.js'
-import { asked, grouped, noNumbers } from './told.js'
+import { nameOf, type Problem, reasonOf } from '../person/problem.js'
+import { asked, grouped, lookedThrough } from './told.js'
 import { boolean, color, got, isRecord, MEASURE_NAMES, metres, oneOf, type Test } from '../person/shapes.js'
 import { MATERIAL_KINDS } from '../figure/pack.js'
 import { measureRange } from '../figure/check.js'
@@ -14,6 +14,7 @@ import { type Body, bodyOf } from './forms.js'
 import { across, lengthsOf } from './joints.js'
 import { placesOf } from './line.js'
 import { plainMeasures } from './measures.js'
+import { mirrored } from './mirror.js'
 import { Trunk } from './surfaces.js'
 import { pointsOf } from './tools.js'
 import type { BoxForm, Curve, Draft, Form, FormKind } from './types.js'
@@ -117,19 +118,28 @@ const curveOf = (one: Check): Check => {
   }
 }
 
+/** So many names that nobody knows are said one by one. */
+const MOST_UNKNOWN = 12
+function unknownNames(names: readonly string[], path: Path, say: (name: string) => Problem): Problem[] {
+  const said = names.slice(0, MOST_UNKNOWN).map(say)
+  const more = names.length - said.length
+  return more
+    ? [...said, error(`${nameOf(path) || 'the draft'} has ${more} more names that are not known`, path)]
+    : said
+}
+
 /** Fields of its own, each known. */
 function object(fields: Fields, needed: readonly string[], like: string): Check {
   return (value, path) => {
     const name = nameOf(path)
     if (!isRecord(value)) return [error(`${name || 'a draft'} must be fields like ${like}, got ${got(value)}`, path)]
     const names = Object.keys(fields)
-    const unknown = Object.keys(value)
-      .filter((key) => !Object.hasOwn(fields, key))
-      .map((key) => {
-        const near = nearest(key, names)
-        const instead = near ? `did you mean "${near}"?` : `there are ${names.join(', ')}`
-        return error(`${name ? `${name}: ` : ''}no field is called "${key}"; ${instead}`, [...path, key])
-      })
+    const others = Object.keys(value).filter((key) => !Object.hasOwn(fields, key))
+    const unknown = unknownNames(others, path, (key) => {
+      const near = nearest(key, names)
+      const instead = near ? `did you mean "${near}"?` : `there are ${names.join(', ')}`
+      return error(`${name ? `${name}: ` : ''}no field is called "${key}"; ${instead}`, [...path, key])
+    })
     const missing = needed
       .filter((key) => value[key] === undefined)
       .map((key) => error(`${name || 'a draft'} needs ${key}: write fields like ${like}`, path))
@@ -143,12 +153,15 @@ const named =
   (names: readonly string[], one: Check, what: string, there = names): Check =>
   (value, path) => {
     if (!isRecord(value) || !Object.keys(value).length) return [wrong(path, what, value)]
-    return Object.entries(value).flatMap(([key, item]) => {
-      if (names.includes(key)) return one(item, [...path, key])
+    const own = Object.keys(value).filter((key) => names.includes(key))
+    const others = Object.keys(value).filter((key) => !names.includes(key))
+    const unknown = unknownNames(others, path, (key) => {
       const near = nearest(key, names)
       const instead = near ? `did you mean "${near}"?` : `there are ${asked(there)}`
-      return [error(`${nameOf(path)}: there is no "${key}"; ${instead}`, [...path, key])]
+      return error(`${nameOf(path)}: there is no "${key}"; ${instead}`, [...path, key])
     })
+    const bad = own.flatMap((key) => one(value[key], [...path, key]))
+    return [...unknown, ...bad]
   }
 
 const share = number(0, 1, 'a share')
@@ -531,26 +544,28 @@ function jointErrors({ bones = {}, parts }: Draft, { bones: laid }: Body): Probl
       )
     })
   }
+  /** The first place of a line or a tube that is that of the one before. */
+  const again = (form: Form, path: Path, side = ''): Problem[] => {
+    if (form.kind === 'line') {
+      const places = placesOf(form, laid)
+      const i = places.findIndex((at, n) => n > 0 && far(sub(at, places[n - 1]!)) < LEAST)
+      if (i < 0) return []
+      const say = `${nameOf(path)}: its points ${i - 1} and ${i} are in the same place${side}, a line has no way between them: leave one out`
+      return [error(say, [...path, 'points', i])]
+    }
+    if (form.kind !== 'tube') return []
+    const i = form.joints.findIndex((name, n) => n > 0 && near(name, form.joints[n - 1]!))
+    if (i < 0) return []
+    const say = `${nameOf(path)}: the joints ${form.joints[i - 1]} and ${form.joints[i]} are in the same place, a tube has no way between them`
+    return [error(say, [...path, 'joints', i])]
+  }
   return parts.flatMap(({ forms }, p) =>
     forms.flatMap((form, f) => {
-      if (form.kind === 'line') {
-        const places = placesOf(form, laid)
-        const i = places.findIndex((at, n) => n > 0 && far(sub(at, places[n - 1]!)) < LEAST)
-        if (i < 0) return []
-        const path = ['parts', p, 'forms', f]
-        const say = `${nameOf(path)}: its points ${i - 1} and ${i} are in the same place, a line has no way between them: leave one out`
-        return [error(say, [...path, 'points', i])]
-      }
-      if (form.kind !== 'tube') return []
-      const i = form.joints.findIndex((name, n) => n > 0 && near(name, form.joints[n - 1]!))
-      if (i < 0) return []
       const path = ['parts', p, 'forms', f]
-      return [
-        error(
-          `${nameOf(path)}: the joints ${form.joints[i - 1]} and ${form.joints[i]} are in the same place, a tube has no way between them`,
-          [...path, 'joints', i],
-        ),
-      ]
+      const own = again(form, path)
+      // The other side has joints of its own, which may have been put somewhere else.
+      const other = 'both' in form && form.both && !own.length
+      return other ? again(mirrored(form), path, ' on the other side (both)') : own
     }),
   )
 }
@@ -633,13 +648,23 @@ function formErrors(form: Form, path: Path, given: Draft): Problem[] {
 
 /**
  * What is wrong with a figure as data, before anything is built from it: every problem with the way to its place. Takes
- * what a program or a JSON reader handed over.
+ * what a program or a JSON reader handed over, whatever that is: it never throws, and it comes to an end.
  *
  * Experimental, as the data itself.
  */
 export function checkDraft(given: unknown): Problem[] {
+  try {
+    return mistakesOf(given)
+  } catch (cause) {
+    // A field that throws when it is read.
+    return [error(`the draft can not be read: ${reasonOf(cause)}`, [])]
+  }
+}
+
+function mistakesOf(given: unknown): Problem[] {
   // One number that is none makes many: what it came from is told once.
-  const none = noNumbers(given)
+  const { numbers: none, endless } = lookedThrough(given)
+  if (endless) return [endless]
   const errors = draft(given, []).filter(({ message }) => !none || !/\b(NaN|Infinity)\b/.test(message))
   if (none || errors.length) return [...(none ? [none] : []), ...grouped(errors)]
   return grouped(togetherErrors(given as Draft))

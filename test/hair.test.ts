@@ -252,3 +252,8 @@ test('hair on the skull stays there when the head is tilted and turned', () => {
     expect(most).toBeLessThan(0.003)
   }
 })
+
+test('hair with fields that are there and undefined is the usual one', () => {
+  const nothing = { hair: { style: undefined, length: undefined, color: undefined } } as unknown as Person
+  expect(buildFigure(nothing, model)).toEqual(buildFigure({}, model))
+})

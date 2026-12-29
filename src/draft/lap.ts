@@ -41,6 +41,8 @@ export function layDown({ free, skeleton, sizes }: Bones, parts: readonly Part[]
     const cloth = hung(parts, new Set(joints.map(({ bone }) => bone)))
     if (!cloth.length) continue
     const deep = hipY - lowest(cloth, 1)
+    // Cloth that ends at the hips has nothing that could lie on a leg.
+    if (deep <= off) continue
     const ends = !skeleton.skinning.some(({ drape }) => joints.some(({ bone }) => drape?.on === bone))
     /** How far cloth is from the joint in the rows that count: its furthest place in each. */
     const seen = (far: (at: Vec3) => number): number[] => {
@@ -57,17 +59,15 @@ export function layDown({ free, skeleton, sizes }: Bones, parts: readonly Part[]
       rows.length ? clamp(Math.max(...rows.map((far) => (leg + off) / far))) : 1
     /** The same for cloth that ends above the knees: much less is left of it, and it comes so far to that side. */
     const flat = (leg: number, rows: number[]): [share: number, up: number] => {
-      const left = share(leg, rows) * (ends ? FLAT : 1)
-      return [left, ends ? Math.max(0, ...rows.map((far) => leg + off - left * far)) : 0]
+      if (!ends || !rows.length) return [share(leg, rows), 0]
+      const left = share(leg, rows) * FLAT
+      return [left, Math.max(0, ...rows.map((far) => leg + off - left * far))]
     }
-    const [front, up] = flat(
-      highest(thigh, 2) - hipZ,
-      seen((at) => at[2] - hipZ),
-    )
-    const [back, down] = flat(
-      seat - off,
-      seen((at) => hipZ - at[2]),
-    )
+    const [before, behind] = [seen((at) => at[2] - hipZ), seen((at) => hipZ - at[2])]
+    const [front, up] = flat(highest(thigh, 2) - hipZ, before)
+    const [back, down] = flat(seat - off, behind)
+    // The sides are between both, and go with the one there is of an apron.
+    const middle = (one: number, other: number) => (!behind.length ? one : !before.length ? other : (one + other) / 2)
     const wide = share(
       highest(thigh, 0) - hipX,
       seen((at) => Math.abs(at[0]) - hipX),
@@ -75,8 +75,8 @@ export function layDown({ free, skeleton, sizes }: Bones, parts: readonly Part[]
     const beside = lerp(wide, 1, BESIDE)
     for (const { bone, z } of joints) {
       const joint = skeleton.skinning[bone]!
-      const out = z > 0 ? front : z < 0 ? back : (front + back) / 2
-      const by = z > 0 ? up : z < 0 ? 0 - down : (up - down) / 2
+      const out = z > 0 ? front : z < 0 ? back : middle(front, back)
+      const by = z > 0 ? up : z < 0 ? 0 - down : middle(up, 0 - down)
       skeleton.skinning[bone] = { ...joint, drape: { ...joint.drape!, lies: [beside, out, by] } }
     }
   }

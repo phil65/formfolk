@@ -1,4 +1,5 @@
 /** A look that is a program: which file it is, and what it is told. */
+import { fileMistake, isOptionName, isOptionValue, isRecord } from './shapes.js'
 import type { FigureFile, LookValues, Person } from './types.js'
 
 export interface LookProgram {
@@ -10,13 +11,24 @@ export interface LookProgram {
   values: LookValues
 }
 
-/** The program that draws somebody, for the host that finds and runs it; nothing for a look that formfolk builds. */
+/** What of some data can be told to a program: values of one word or number each, by names an option can have. */
+export const valuesIn = (given: unknown): LookValues =>
+  Object.fromEntries(
+    Object.entries(isRecord(given) ? given : {}).filter(
+      (one): one is [string, LookValues[string]] => isOptionName(one[0]) && isOptionValue(one[1]),
+    ),
+  )
+
+/**
+ * The program that draws somebody, for the host that finds and runs it; nothing for a look that formfolk builds. It may be
+ * asked about data that is not checked yet: a look with a mistake in it names no program, and `checkPerson` says why.
+ */
 export function programOf(person: Pick<Person, 'look'> | null | undefined): LookProgram | undefined {
-  const look = person?.look
-  if (look === undefined || look === null || look === 'natural' || look === 'puppet') return undefined
-  const { from, values = {} } = typeof look === 'string' ? { from: look } : look
-  return { from, name: nameOfProgram(from), values }
+  const look: unknown = person?.look
+  const { from, values } = isRecord(look) ? look : { from: look }
+  if (typeof from !== 'string' || fileMistake('look', from)) return undefined
+  return { from: from as FigureFile, name: nameOfProgram(from), values: valuesIn(values) }
 }
 
 /** `figures/blocks.figure.ts` is `blocks`. */
-export const nameOfProgram = (file: string): string => file.replace(/^.*[/\\]/, '').replace(/\.figure\.[jt]s$/, '')
+export const nameOfProgram = (file: string): string => file.replace(/^.*[/\\]/s, '').replace(/\.figure\.[jt]s$/, '')

@@ -74,6 +74,20 @@ test('free cloth, measures, manner and material are checked as well', () => {
   const loose = copyOf(anna)
   loose.skeleton.skinning[d]!.drape!.lines = []
   expect(first(loose)!.message).toMatch(/it has no lines that push it/)
+  // A number too few is one that is none as soon as somebody sits.
+  for (const [key, few] of [
+    ['lies', [0.5, 0.5]],
+    ['never', [0, 0]],
+    ['toward', [1]],
+    ['rest', []],
+  ] as const) {
+    const lying = copyOf(anna)
+    Object.assign(lying.skeleton.skinning[d]!.drape!, { [key]: few })
+    expect(first(lying)!.message).toMatch(/its rest, toward, never and lies are three numbers each/)
+  }
+  const flat = copyOf(anna)
+  flat.skeleton.joints[3]!.rest = [0, 1] as never
+  expect(first(flat)!.message).toMatch(/^the joint \w+ rests at 0, 1 with the axis/)
   const driven = copyOf(anna)
   driven.skeleton.skinning[0]!.fraction = Number.NaN
   expect(first(driven)).toMatchObject({ path: ['skeleton', 'skinning', 0] })

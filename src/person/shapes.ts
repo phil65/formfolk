@@ -44,6 +44,41 @@ export const isGroup = (entry: Field | Group): entry is Group => 'fields' in ent
 export const known = <T>(table: Record<string, T>, word: string): T | undefined =>
   Object.hasOwn(table, word) ? table[word] : undefined
 
+/** So many letters of a value stand in a message. */
+const SHORT = 60
+/** The start of some data, as much as `SHORT` letters can show: what is said of a value costs no more when it has no end. */
+function startOf(given: unknown): unknown {
+  let left = SHORT
+  const above: unknown[] = []
+  const start = (value: unknown): unknown => {
+    if (typeof value === 'string') return value.slice(0, SHORT)
+    if (typeof value !== 'object' || value === null) return value
+    const { toJSON } = value as { toJSON?: unknown }
+    if (typeof toJSON === 'function') return `${toJSON.call(value)}`.slice(0, SHORT)
+    if (above.includes(value)) throw new Error('it contains itself')
+    above.push(value)
+    const own: unknown[] | Record<string, unknown> = Array.isArray(value) ? [] : {}
+    for (const key of keysOf(value)) {
+      if (left-- <= 0) break
+      const one = start((value as Record<string | number, unknown>)[key])
+      if (Array.isArray(own)) own.push(one)
+      else Object.defineProperty(own, `${key}`.slice(0, SHORT), { value: one, enumerable: true, configurable: true })
+    }
+    above.pop()
+    return own
+  }
+  return start(given)
+}
+/** The keys of a list or a record one by one: nobody writes down ten million of them first. */
+export function* keysOf(value: object): Generator<string | number> {
+  if (Array.isArray(value) || ArrayBuffer.isView(value)) {
+    const { length = 0 } = value as { length?: number }
+    for (let i = 0; i < length; i++) yield i
+    return
+  }
+  for (const key in value) if (Object.hasOwn(value, key)) yield key
+}
+
 /** A value as it would stand in a file, short. */
 export function got(value: unknown): string {
   if (value === undefined) return 'nothing'
@@ -51,8 +86,8 @@ export function got(value: unknown): string {
     // JSON has no NaN and writes null for it: say what it is.
     const named = (_: string, one: unknown) =>
       typeof one === 'number' && !Number.isFinite(one) ? `\u0000${one}\u0000` : one
-    const text = JSON.stringify(value, named) ?? String(value)
-    return text.replace(/"\\u0000(-?\w+)\\u0000"/g, '$1').slice(0, 60)
+    const text = JSON.stringify(startOf(value), named) ?? String(value)
+    return text.replace(/"\\u0000(-?\w+)\\u0000"/g, '$1').slice(0, SHORT)
   } catch {
     // It contains itself, or a number JSON doesn't have.
     return 'something no file can hold'
@@ -289,8 +324,12 @@ export const USUAL = {
 // ── A look that is a program ────────────────────────────────────────────────
 
 /** A path from the text to its program: relative, only downwards, and written the same on every computer. */
-const DOWNWARDS = String.raw`^(?!/)(?!(?:.*/)?\.\./)[^\\:*?"<>|]*[^/\\:*?"<>|]\.figure\.ts$`
+/** Line breaks and all else that is no letter: no name of a file has them, and `.` in a pattern stops at some. */
+const SIGNS = String.raw`\u0000-\u001f\u007f-\u009f\u2028\u2029`
+const DOWNWARDS = String.raw`^(?!/)(?!(?:.*/)?\.\./)[^\\:*?"<>|%${SIGNS}]*[^/\\:*?"<>|%${SIGNS}]\.figure\.ts$`
 const FIGURE_FILE = new RegExp(DOWNWARDS)
+const SIGN = new RegExp(`[${SIGNS}]`)
+const NOT_IN_A_NAME = new RegExp(`[%${SIGNS}]`, 'g')
 const LONGEST_FILE = 200
 const LIKE_LOOK = '{ from: blocks.figure.ts, values: { edge: 0.3 } }'
 
@@ -298,13 +337,29 @@ const LIKE_LOOK = '{ from: blocks.figure.ts, values: { edge: 0.3 } }'
 export function fileMistake(name: string, v: unknown): string | undefined {
   if (typeof v !== 'string') return `${name} must be the file of a program like blocks.figure.ts, got ${got(v)}`
   if (v.length <= LONGEST_FILE && FIGURE_FILE.test(v)) return undefined
+  const bareOf = (path: string) => path.replace(NOT_IN_A_NAME, '').replace(/(\.figure)?(\.[cm]?[jt]sx?)?$/, '')
+  if (SIGN.test(v)) {
+    const bare = bareOf(v.split(/[/\\]/).at(-1)!)
+    return `${name} has a line break or another sign that no name of a file has: write ${bare || 'blocks'}.figure.ts, got ${got(v)}`
+  }
   if (!v.endsWith('.figure.ts')) {
-    const bare = v.replace(/(\.figure)?(\.[cm]?[jt]sx?)?$/, '')
+    const bare = bareOf(v)
     return `${name}: a program that draws people is a file that ends in .figure.ts: write ${bare || 'blocks'}.figure.ts`
   }
-  const file = v.split(/[/\\]/).at(-1)
-  return `${name} must be a path that goes down from where the text is, without a / before it, .. or \\: put the program there and write ${file === '.figure.ts' ? 'blocks.figure.ts' : file}, got ${got(v)}`
+  const file = v.split(/[/\\]/).at(-1)!.replace(NOT_IN_A_NAME, '')
+  return `${name} must be a path that goes down from where the text is, without a / before it, .., % or \\: put the program there and write ${file === '.figure.ts' ? 'blocks.figure.ts' : file}, got ${got(v)}`
 }
+/** What every object has already: a value of that name would be there without being set, or change the object. */
+const RESERVED = [
+  ...['__proto__', 'constructor', 'prototype', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable'],
+  ...['toLocaleString', 'toString', 'valueOf'],
+  ...['__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__'],
+]
+/** Whether an option of a program can be called so, and whether this can be its value. */
+export const isOptionName = (name: string): boolean => !RESERVED.includes(name)
+export const isOptionValue = (v: unknown): v is string | number | boolean =>
+  typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)
+
 const looksLikeFile = (v: unknown): v is string => typeof v === 'string' && /[/\\]|\.[a-z]+$/i.test(v)
 const lookWords = oneOf(LOOKS, {
   ...{ real: 'natural', realistic: 'natural', human: 'natural', doll: 'puppet', toy: 'puppet' },
@@ -323,6 +378,7 @@ const look = test(
           from: { ...fileSchema, description: 'The program.' },
           values: {
             type: 'object',
+            propertyNames: { not: { enum: RESERVED } },
             additionalProperties: { type: ['string', 'number', 'boolean'] },
             description: 'Options of the program by their names.',
           },

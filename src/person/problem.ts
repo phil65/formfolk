@@ -21,6 +21,18 @@ export interface Problem {
 export const nameOf = (path: Problem['path']): string =>
   path.reduce<string>((name, key) => (typeof key === 'number' ? `${name}[${key}]` : name ? `${name}.${key}` : key), '')
 
+/** So many letters of an error are said. */
+const LONGEST = 1000
+/** What was thrown, in words: it may be anything, and even asking it may throw. */
+export function reasonOf(thrown: unknown): string {
+  try {
+    const said = typeof thrown === 'object' && thrown !== null ? (thrown as { message?: unknown }).message : undefined
+    return (typeof said === 'string' && said ? said : String(thrown)).slice(0, LONGEST)
+  } catch {
+    return 'it threw something that says nothing about itself'
+  }
+}
+
 /** All of them in lines up to this many. */
 export const MOST_WARNINGS = 8
 /** Of each kind so many fields by their name. */

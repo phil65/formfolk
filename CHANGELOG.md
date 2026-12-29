@@ -23,6 +23,8 @@
   to write one, also as `docs/figures.md`; types for the file itself: `HeardPerson`, `FigureDice`, `OptionsOf`, `Draft`.
 - Three such programs in `examples/figures/`: people of blocks, stick people, and the small one of the guide.
   `bun scripts/try.ts <file> --pictures <folder>` tries one out and makes five sheets of it.
+- A field that is there and `undefined` is one that is left out, also in `hair` of a natural person: that threw.
+- What `checkPerson` says of a value costs no more when the value has no end (aliases in YAML that hold each other).
 - `checkDraft` says a mistake once: all numbers that are none (`NaN`) are one problem, the same mistake in many forms is
   one line with a count, and an unknown name in `moves` gets the list of those there are.
 - `checkFigure(figure)` checks a built figure as data, for whoever builds figures another way than `buildFigure`: the 64

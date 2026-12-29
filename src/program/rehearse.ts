@@ -3,7 +3,7 @@ import { createActor } from '../act/actor.js'
 import { posed } from '../figure/pose.js'
 import type { Figure, Pose } from '../figure/types.js'
 import { JOINTS, SHAPES } from '../model/names.js'
-import type { Problem } from '../person/problem.js'
+import { type Problem, reasonOf } from '../person/problem.js'
 
 /** Seconds between two looks at the pose, and how often the whole skin is moved. */
 const STEP = 0.2
@@ -48,6 +48,6 @@ export function rehearse(figure: Figure): Problem[] {
     }
     return []
   } catch (error) {
-    return [problem(`it can not act: ${(error as Error).message}`)]
+    return [problem(`it can not act: ${reasonOf(error)}`)]
   }
 }

@@ -1,7 +1,7 @@
 import { rgb } from '../figure/colors.js'
 import { checkFigure } from '../figure/check.js'
 import type { Figure, MaterialKind, Part, Vec3 } from '../figure/types.js'
-import type { Problem } from '../person/problem.js'
+import { type Problem, reasonOf } from '../person/problem.js'
 import { USUAL } from '../person/shapes.js'
 import type { Color, Person } from '../person/types.js'
 import { boxOn } from './box.js'
@@ -104,7 +104,7 @@ export function buildDraft(draft: Draft, person: Pick<Person, 'name' | 'manner'>
   try {
     figure = drawn(draft, person)
   } catch (cause) {
-    throw new Error(`${defect}\n- ${String(cause)}`, { cause })
+    throw new Error(`${defect}\n- ${reasonOf(cause)}`, { cause })
   }
   const broken = checkFigure(figure).filter(({ severity }) => severity === 'error')
   if (broken.length) throw new Error(`${defect}\n${listed(broken)}`)

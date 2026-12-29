@@ -1,6 +1,7 @@
 /** A program tried out on people: at its usual options, and with each option at its ends. */
 import type { Draft } from '../draft/types.js'
 import type { Figure } from '../figure/types.js'
+import { isOptionValue, isRecord } from '../person/shapes.js'
 import type { LookValues } from '../person/types.js'
 import { type TestPerson, TEST_PEOPLE } from './people.js'
 import { rehearse } from './rehearse.js'
@@ -39,12 +40,14 @@ export interface Trial {
   text: string
 }
 
-/** The values an option is tried at: both ends of a number, every word, both of a switch. */
+/** The values an option is tried at: both ends of a number, every word, both of a switch. None for what is no option. */
 function endsOf(option: FigureOption): LookValues[string][] {
+  const wordsOf = (one: unknown): unknown[] => (isRecord(one) && Array.isArray(one.enum) ? one.enum : [])
+  if (!isRecord(option)) return []
   if (option.type === 'boolean') return [false, true]
-  if (option.type !== 'string') return [option.minimum, option.maximum]
-  if ('enum' in option) return [...option.enum]
-  return 'anyOf' in option ? [...option.anyOf[0].enum] : []
+  if (option.type !== 'string') return [option.minimum, option.maximum].filter(isOptionValue)
+  const either: unknown = 'anyOf' in option ? option.anyOf : []
+  return ('enum' in option ? wordsOf(option) : Array.isArray(either) ? wordsOf(either[0]) : []).filter(isOptionValue)
 }
 
 const NAMED = 3
@@ -85,9 +88,9 @@ export async function tryProgram(
   const usual = usualValues(options)
   const sets: TrialRun['set'][] = [
     undefined,
-    ...Object.entries(ends ? options : {}).flatMap(([name, option]) =>
-      endsOf(option)
-        .filter((value) => value !== option.default)
+    ...Object.keys(ends ? usual : {}).flatMap((name) =>
+      endsOf(options[name]!)
+        .filter((value) => value !== usual[name])
         .map((value) => ({ name, value })),
     ),
   ]
@@ -114,8 +117,8 @@ export async function tryProgram(
       runs.push({
         ...{ who, ...(set && { set }), problems: wrong, time },
         vertices: figure?.parts.reduce((sum, { positions }) => sum + positions.length / 3, 0) ?? 0,
-        ...(figure && { draft: draft as Draft }),
-        ...(figure && !set && { figure }),
+        ...(figure && !wrong.length && { draft: draft as Draft }),
+        ...(figure && !wrong.length && !set && { figure }),
       })
     }
   }

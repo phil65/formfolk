@@ -763,6 +763,110 @@ test('cloth lies down on the legs of who sits; the back of a tail hangs', () => 
   expect(a.parts.at(-1)!.positions).toEqual(b.parts.at(-1)!.positions)
 })
 
+/** How free cloth lies on whoever sits, by the side it hangs on; with thighs, for only on them something can lie. */
+const thighs: Form = { kind: 'tube', joints: ['left_leg', 'left_knee', 'left_foot'], thick: 0.12, both: true, color }
+const onThighs = (form: Form, draft: Partial<Draft> = {}) =>
+  buildDraft({
+    ...{ id: 'one-1', height: 1.7, head: { wide: 0.2, tall: 0.3, deep: 0.2, color }, trunk: { wide: 0.3 }, ...draft },
+    parts: [
+      { name: 'skin', material: 'skin', forms: [thighs] },
+      { name: 'it', material: 'cloth', forms: [form] },
+    ],
+  }).skeleton.skinning.flatMap(({ drape }) => (drape ? [{ z: Math.sign(drape.toward[2]), lies: drape.lies }] : []))
+
+test('cloth on one side only, or that ends at the hips, is not pressed flat where there is none', () => {
+  const [low, high] = [0.72, 0.84]
+  const apron = (z: number): Form => ({
+    ...{ kind: 'box', on: 'cloth', color, at: [0, (low + high) / 2, z], size: [0.3, high - low, 0.02] },
+  })
+  for (const side of [1, -1]) {
+    const lies = onThighs(apron(0.15 * side))
+    expect(lies.length).toBeGreaterThan(0)
+    const own = lies.filter(({ z }) => z === side)
+    for (const { lies: one } of own) expect(one![1]).toBeLessThan(0.5)
+    // What is beside the legs goes with the side there is.
+    for (const { lies: one } of lies.filter(({ z }) => z === 0)) expect(one).toEqual(own[0]!.lies!)
+    for (const { lies: one } of lies.filter(({ z }) => z === -side)) expect(one!.slice(1)).toEqual([1, 0])
+  }
+  // Bones may lie elsewhere than the cloth that hangs on them: here all of it is over the joints of the legs.
+  const places = { left_leg: [0.1, 0.7, 0], left_knee: [0.1, 0.4, 0] } as const
+  const band: Form = { kind: 'box', on: 'cloth', color, at: [0, 0.75, 0], size: [0.3, 0.1, 0.2] }
+  const bones = { places: { left_leg: [...places.left_leg], left_knee: [...places.left_knee] } } as Draft['bones']
+  const over = onThighs(band, { bones: bones! })
+  expect(over.length).toBeGreaterThan(0)
+  for (const { lies } of over) expect(lies).toBeUndefined()
+})
+
+test('the other side of a line and a tube has joints of its own', () => {
+  const places = { left_arm: [0.25, 1.3, 0], right_arm: [-0.25, 1.1, 0] }
+  const with_ = (form: object) => [
+    ...said({
+      ...{ id: 'one-1', height: 1.7, head: { wide: 0.2, tall: 0.3, deep: 0.2, color }, bones: { places } },
+      parts: [{ name: 'skin', material: 'skin', forms: [form] }],
+    }),
+  ]
+  const line = { kind: 'line', thick: 0.04, color, points: [{ base: 'left_arm' }, [0.25, 1.1, 0]] }
+  expect(with_(line)).toEqual([])
+  expect(with_({ ...line, both: true })).toEqual([
+    'parts.0.forms.0.points.1 | parts[0].forms[0]: its points 0 and 1 are in the same place on the other side (both), a line has no way between them: leave one out',
+  ])
+  const far = { left_hand: [0.5, 1, 0], right_hand: [-0.3, 0.9, 0], left_leg: [0.1, 0.9, 0], right_leg: [-0.3, 0.9, 0] }
+  const tube = { kind: 'tube', thick: 0.04, color, joints: ['left_hand', 'left_leg'], both: true }
+  const crossed = {
+    ...{ id: 'one-1', height: 1.7, head: { wide: 0.2, tall: 0.3, deep: 0.2, color }, bones: { places: far } },
+    parts: [{ name: 'skin', material: 'skin', forms: [tube] }],
+  }
+  expect(said(crossed)).toEqual([
+    'parts.0.forms.0.joints.1 | parts[0].forms[0]: the joints right_hand and right_leg are in the same place, a tube has no way between them',
+  ])
+})
+
+test('a check comes to an end and never throws, whatever it is handed', () => {
+  let deep: unknown = 1
+  for (let i = 0; i < 20_000; i++) deep = [deep]
+  let wide: unknown = 1
+  for (let i = 0; i < 60; i++) wide = [wide, wide]
+  const loop: Record<string, unknown> = {}
+  Object.assign(loop, { one: loop, two: loop, parts: [loop, loop] })
+  const long = new Array(10_000_000).fill(0)
+  const many = Object.fromEntries(Array.from({ length: 50_000 }, (_, i) => [`field ${i}`, i]))
+  const mean = {
+    get id(): string {
+      throw null
+    },
+  }
+  const gone = Proxy.revocable({}, {})
+  gone.revoke()
+  const all = [
+    deep,
+    wide,
+    loop,
+    long,
+    many,
+    mean,
+    gone.proxy,
+    Object.create(null),
+    new Float64Array(1e7),
+    Symbol('no'),
+    1n,
+  ]
+  for (const [i, given] of all.entries()) {
+    for (const [at, one] of [given, changed(['height', given]), changed(['parts.0.forms.0.at', given])].entries()) {
+      const problems = checkDraft(one)
+      expect([i, at, problems.length > 0 && problems.length < 40]).toEqual([i, at, true])
+      for (const { message } of problems) expect(message.length).toBeLessThan(2000)
+    }
+  }
+  expect(said({ ...block, parts: long })[0]).toMatch(
+    /^parts\.\d+ \| the draft has more than 250,000 values, .* it was too much at parts\[\d+\]$/,
+  )
+  expect(said(mean)).toEqual([' | the draft can not be read: null'])
+  // Many mistakes of one kind take no longer than there are of them.
+  const bad = Array.from({ length: 300 }, () => ({ kind: 'box', size: 1, color }))
+  const parts = Array.from({ length: 40 }, (_, i) => ({ name: `part ${i}`, material: 'cloth', forms: bad }))
+  expect(said({ ...block, parts })).toHaveLength(1)
+})
+
 test('one number that is none is told once, and the same mistake everywhere is one line', () => {
   const problems = said(
     changed(

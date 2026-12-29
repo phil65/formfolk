@@ -10,6 +10,8 @@ import {
   type Group,
   INSTEAD,
   isGroup,
+  isOptionName,
+  isOptionValue,
   isRecord,
   KIND_WORDS,
   known,
@@ -278,14 +280,15 @@ function lookErrors(look: unknown): Problem[] {
         'values',
       ),
     ]
-  const plainValue = (v: unknown) => typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)
   const wrong = Object.entries(values)
-    .filter(([, value]) => !plainValue(value))
+    .filter(([key, value]) => !isOptionName(key) || !isOptionValue(value))
     .map(([key, value]) =>
       error(
-        value === null
-          ? `look.values.${key} is empty: in YAML a # starts a comment, write a color in quotes`
-          : `look.values.${key} must be a text, a number, true or false, got ${got(value)}`,
+        !isOptionName(key)
+          ? `look.values.${key}: every object has something of that name, so no option is called that; leave it out`
+          : value === null
+            ? `look.values.${key} is empty: in YAML a # starts a comment, write a color in quotes`
+            : `look.values.${key} must be a text, a number, true or false, got ${got(value)}`,
         ['look', 'values', key],
         key,
       ),

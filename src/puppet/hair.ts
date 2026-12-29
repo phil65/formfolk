@@ -4,7 +4,7 @@ import { blend, clamp, lerp, sampled, smooth, valueAt } from '../draft/tools.js'
 import type { CapForm, CurvePoints, Form, PartDraft } from '../draft/types.js'
 import { USUAL } from '../person/shapes.js'
 import type { Color, Hair, HairStyle, Person } from '../person/types.js'
-import { hairOf } from '../person/usual.js'
+import { hairOf, over } from '../person/usual.js'
 import type { Sizes } from './sizes.js'
 
 type Cut = Pick<CapForm, 'line' | 'thick' | 'hangs'>
@@ -170,7 +170,7 @@ function tailOf(tall: number, color: Color, { length, volume }: Required<Pick<Ha
 }
 
 export function hairPart(person: Person, dice: PersonDice, { head: { y, tall } }: Sizes): PartDraft | undefined {
-  const { style, length, volume, part, color } = { ...USUAL.hair, ...said(hairOf(person)) }
+  const { style, length, volume, part, color } = over(USUAL.hair, hairOf(person))
   if (style === 'bald') return undefined
   // Below the chin long hair goes over to the back it lies on.
   const stops = [
@@ -187,7 +187,3 @@ export function hairPart(person: Person, dice: PersonDice, { head: { y, tall } }
   }
   return { name: 'hair', material: 'hair', forms }
 }
-
-/** Without the fields that are there and undefined. */
-const said = (hair: Hair): Hair =>
-  Object.fromEntries(Object.entries(hair).filter(([, value]) => value !== undefined)) as Hair
