@@ -13,7 +13,7 @@ Person ── solvePerson (src/model/solve.ts) ──► amounts of the model's 
        ── buildFigure ──► Figure
 ```
 
-With `look: puppet` in the text `buildFigure` takes another way: `buildPuppet` (`src/puppet/build.ts`), without a model,
+With `look: puppet` in the text `buildFigure` takes another way: `buildPuppet` (`src/puppet/look.ts`), without a model,
 solver or makers. `needsModel(person)` says which way somebody goes, before 2.5 MB of body file are loaded. The rest of this
 page is about the natural body where it says "body", and about both where it says "figure"; `figure.model` tells them apart
 (`model.id`, or `PUPPET`).
@@ -431,6 +431,102 @@ A figure need not come from `buildFigure`: an actor, the pack and `figureObject`
 
 `createActor` itself throws for a figure whose joints are not so, with the first of those errors: before, the turn of
 a missing joint went to the first one, the hips. It does not run the whole check (2 to 20 ms a figure).
+
+### A look as data
+
+A look is a function from a person and their dice to a figure as plain data, a `Draft` (`src/draft/types.ts`, experimental):
+forms, no vertices. `buildDraft(draft, person)` makes the `Figure`: it lays the 64 joints, draws the forms, hangs them on
+the joints, makes the face move and works out the measures. `checkDraft(draft)` says before that what is wrong, with the
+place in the data and what to write instead; `buildDraft` throws with the same list. The puppet is made so
+(`src/puppet/look.ts`, `hair.ts`, `sizes.ts`).
+
+```ts
+import { buildDraft, diceOf, type Draft, type Person, type PersonDice } from 'formfolk'
+
+function peg(person: Person, dice: PersonDice): Draft {
+  const height = person.body?.height ?? 1.6 + 0.05 * dice.body.normal('height')
+  const skin = person.skin?.color ?? '#d9a07e'
+  const [arm, leg] = [
+    ['left_arm', 'left_elbow', 'left_hand'],
+    ['left_leg', 'left_knee', 'left_foot'],
+  ] as const
+  return {
+    id: 'peg-1',
+    height,
+    bones: { hip: 0.4 * height, shoulder: 0.72 * height, shoulderWidth: 0.24 * height, arm: 0.26 * height },
+    head: { wide: 0.26 * height, tall: 0.28 * height, deep: 0.24 * height, color: skin },
+    face: {
+      eyes: { at: [0.35, 0.05], size: [0.14, 0.22] },
+      mouth: { y: -0.4, wide: 0.5, lips: 0.02, color: '#3d1219' },
+    },
+    trunk: { wide: 0.2 * height, color: skin },
+    parts: [
+      {
+        name: 'skin',
+        material: 'skin',
+        forms: [
+          { kind: 'tube', joints: arm, thick: 0.05, round: true, both: true, color: skin },
+          { kind: 'tube', joints: leg, thick: 0.07, both: true, color: skin },
+          { kind: 'box', at: [0.05 * height, 0.03, 0.04], size: [0.09, 0.06, 0.2], on: 'left_foot', both: true, color: skin },
+        ],
+      },
+      {
+        name: 'shirt',
+        material: 'cloth',
+        forms: [{ kind: 'cloth', from: 0.72 * height, to: 0.34 * height, out: 0.015, color: '#c8553d' }],
+      },
+    ],
+  }
+}
+const figure = buildDraft(peg(person, diceOf(person, 'peg')), person)
+```
+
+**Places** are in metres, barefoot on the floor, x to the person's left, y up, z to the front, every size from edge to
+edge. The arms point 45° down in this pose. Soles are drawn below 0 and `sole` says how thick they are: the figure is
+lifted by it. In the face x and y go from the middle of the head, 1 is the crown and -1 the chin.
+
+**The parts of a draft:**
+
+- `bones`: heights of hips, top of the trunk and ankles, widths between hip and shoulder joints, lengths of arm, hand and foot.
+  What is left out is that of a grown person as tall. `places` moves single joints; the left one of a pair moves the right one too.
+- `head`: an egg or a box. It is drawn into the first part and carries the face and the hair.
+- `face`: where eyes, brows, nose and mouth are, how large and in which colours. The motion for the shapes of an actor is
+  built in. An eye without `white` is a dot, one without `lids` gets flat when it closes. With eyes and a mouth all 46 of
+  `ACTED_SHAPES` move something.
+- `trunk`: a bell, as wide at each height as a curve says. Cloth and flat pieces lie on it. A figure may be without one.
+- `parts`: a name, a material and a list of forms.
+- `measures`: only those the look knows better. Without a trunk `chest`, `waist` and `hip` are 0.
+
+**Forms:**
+
+| Kind | Fields | For |
+| --- | --- | --- |
+| `rings` | `rings` (each `at`, `wide`, `deep`, `tip`), `square`, `sides` | a skin over outlines: a shoe, a mitten, a tail |
+| `ball` | `at`, `size`, `turn`, `sides` | an egg with three sizes: an ear, a curl, a bun |
+| `box` | `at`, `size`, `turn`, `round` | a block with sharp or round edges |
+| `tube` | `joints`, `thick`, `from`, `to`, `round`, `sides` | a limb, a sleeve, a trouser leg; it bends at its joints |
+| `cloth` | `from`, `to`, `out`, `gap`, `closed` | a sheet around the trunk: a shirt, an open jacket, a skirt, the seat of trousers |
+| `flat` | `lies` on `trunk` or `face`, `corners` or `at` and `size`, `out`, `over` | a collar, a button, a cheek |
+| `cap` | `line`, `thick`, `hangs` | hair or a hat, cut along a line around the head |
+
+Each has a `color`, and most of them:
+
+- `base`: what it is measured from. A joint: on an arm or a hand the axes are those of an arm that hangs straight down, so
+  `[0, -0.1, 0]` is 10 cm further along it. Or a place on the head, `{ turn: 180, high: 0.5 }`.
+- `on`: what it hangs on. A joint; several with shares, `{ head: 0.3, spine_3: 0.7 }`; `trunk` (hips and spine by height);
+  `cloth` (the trunk, and free cloth over the legs below the hips); or `stops`, places along an axis with a joint each. Left out it is the
+  joint of `base`, the head, or the trunk.
+- `both`: the same on the other side, with left and right swapped in every name.
+- `moves`: what a face shape does to it, `{ jaw_drop: { by: [0, -0.02, 0] } }`: slide (`by`), scale (`size`), turn (`turn`)
+  about its middle.
+
+A curve (`thick`, `out`, `line`, `trunk.wide`) is a number, points `[at, value]` with straight lines between them, or
+`{ eased: points }`, which goes slowly at each point.
+
+`src/draft/tools.ts` has the few sums a look wants (`lerp`, `smooth`, `blend` of two colours, `sampled` for a curve from
+a function): pure, and with the same digits in every engine. `diceOf(person, look)` gives named dice: `dice.chance('curl', 7)` from
+0 to 1, `dice.normal('height')` 0 on average and always 0 for a person without a seed, `dice.body` and `dice.face` for
+those with seeds of their own.
 
 ## three.js
 

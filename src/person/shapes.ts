@@ -103,7 +103,7 @@ export const MEASURES: Record<MeasureName, MeasureRange> = {
 export const MEASURE_NAMES = Object.keys(MEASURES) as MeasureName[]
 
 /** Metres, which people write as centimetres or millimetres. */
-function metres(low: number, high: number): Test {
+export function metres(low: number, high: number): Test {
   return test(
     `${low} to ${high} m`,
     { type: 'number', minimum: low, maximum: high },
@@ -193,7 +193,7 @@ function colorMistake(name: string, v: unknown): string | undefined {
   return known ? `${start}, for ${text} ${quoted(known)}` : `${start}, got ${got(v)}`
 }
 
-const color = test(
+export const color = test(
   '"#rrggbb"',
   { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
   (v) => (typeof v === 'string' && HEX6.test(v) ? undefined : 'a color like "#d9a07e"'),
@@ -203,7 +203,7 @@ const color = test(
 // ── Words, seeds, texts ─────────────────────────────────────────────────────
 
 /** One of some words; `also` are words people use for them. */
-function oneOf(values: readonly string[], also: Record<string, string> = {}): Test {
+export function oneOf(values: readonly string[], also: Record<string, string> = {}): Test {
   const all = values.map((value) => `"${value}"`).join(', ')
   return test(
     values.join(', '),
@@ -225,7 +225,7 @@ const name = test('a text', { type: 'string', pattern: '\\S', maxLength: LONGEST
   typeof v === 'string' && v.trim() && v.length <= LONGEST_NAME ? undefined : `a text of up to ${LONGEST_NAME} letters`,
 )
 const version = test('0', { const: 0 }, (v) => (v === 0 ? undefined : '0, or leave it out: people are still a trial'))
-const boolean = test(
+export const boolean = test(
   'true, false',
   { type: 'boolean' },
   (v) => (typeof v === 'boolean' ? undefined : 'true or false'),

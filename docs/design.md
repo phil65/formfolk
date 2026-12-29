@@ -133,8 +133,9 @@ look. Steps, in this order:
    other data (**done:** `checkFigure(figure)` says what is wrong with one: the 64 joints in the order of `JOINTS` and parents
    first, joints of free cloth, parts whose numbers fit each other, weights that sum, face shapes, measures; and an actor
    refuses a figure whose joints are not so).
-3. Then a style as a program, by the contract above: `figure(person, dice)` yields a `Figure`, checked. Not before
-   two builders exist: one cannot tell from one what is general.
+3. Then a style as a program, by the contract above: `figure(person, dice)` yields a figure as data, checked. Not before
+   two builders exist: one cannot tell from one what is general. **Half done:** the data is there and the puppet is made
+   of it, see "A look as data"; running somebody else's program is not.
 
 A style with other dials brings them as data: a schema of its own fields (numbers with ranges, choices, colours,
 switches, each with a default and a sentence; a small subset of JSON Schema, so that a slider and a message that says
@@ -148,9 +149,9 @@ a sheet for each field (lowest, usual, highest), and a check that builds the sty
 every order and looks for broken numbers, weights and limits of size and time. That is what an agent that writes a
 style gets back.
 
-Open: whether a program should yield vertices at all. Garments and haircuts yield `Piece[]` and `Lock[]` and one part
-of the code makes meshes; a style may likewise yield shapes (a turned profile, a flat outline, an ellipsoid, each
-bound to joints), which is less to get wrong and little work for a sandboxed runtime. To be measured.
+Whether a program should yield vertices at all: **no** (see "A look as data"). Garments and haircuts yield `Piece[]` and
+`Lock[]` and one part of the code makes meshes; a style likewise yields shapes (a turned profile, a flat outline, an
+ellipsoid, each bound to joints), which is less to get wrong and little work for a sandboxed runtime.
 
 #### What the first experiment found
 
@@ -226,14 +227,50 @@ body model's judge. What is missing: a kind of warning for a field that does not
 7. A sheet and a run: every order once, no broken numbers, soles within 3 cm of the floor; limits of size and time.
 
 **In the text:** not in `style`, whose numbers are dials of the GNM body, but one word at the top, `look: puppet`; left out
-it is `natural`. `buildFigure` goes by it, and `Figure.model` carries the builder's id, `puppet-0`. Still a plan: a block
+it is `natural`. `buildFigure` goes by it, and `Figure.model` carries the builder's id, `puppet-1`. Still a plan: a block
 of the look's own fields under its name, and looks that a host brings (`growers: { puppet }`).
 
-**Size.** Anna as a puppet has about 8,700 vertices and 14,200 triangles in 345 kB packed (138 kB gzipped); from the fine
+**Size.** Anna as a puppet has about 8,900 vertices and 14,400 triangles in 350 kB packed; from the fine
 body 35,000, 53,400 and 1.86 MB (0.93 MB), from the coarse one 17,400, 26,800 and 0.98 MB (0.50 MB).
 
 **Shapes or vertices?** All of it is made by four things: a skin over rings, a ball, and a flat piece laid on a
 surface, with or without sides, each with what it hangs on. That speaks for a program that yields shapes.
+
+#### A look as data (2026-12-29)
+
+Built: `Draft`, `checkDraft`, `buildDraft` (`src/draft/`), and the puppet as a function `puppetDraft(person, dice)` that
+yields one. `internals.md`, "A look as data", has the fields and an example. A program yields **forms, not vertices**. They are called
+forms because *shape* already means a face shape here.
+
+**What the data is.** A few proportions for the joints; a head and a trunk, the two surfaces that everything else lies on; a
+face said by places, sizes and colours; and parts with forms of seven kinds. `rings`, `ball` and `flat` are what the puppet
+was made of. `tube`, `cloth` and `cap` were functions around them that every look would write again (a limb that bends, a
+sheet that hangs over the legs, hair cut along a line). `box` is new, for block people. Two things save the most writing:
+a form at an arm is written as if the arm hung straight down, and `both` does the other side.
+
+**What stays built in.** The face: a look says where eyes and mouth are, formfolk moves them. Lids and lips are curves
+that change with dozens of shapes and add up; as data they would be offsets for each vertex. Free cloth over the legs, the
+way hair falls in below the chin, and the bell of the trunk are built in too, each behind one word or a few numbers.
+
+**What the puppet showed.** It was 1,934 lines in `src/puppet/`; as a look it is about 680 (body, clothes and face 376, hair
+193, sizes 108). One puppet is 5 to 9 kB of JSON in 15 to 44 forms. All hair but `bald` is a `cap`, for three styles with balls
+or rings on it; for four of them (`crop`, `side`, `bob`, `long`) the hairline is a curve of 45 or 89 points that a function of three
+lines gives. Against `puppet-0` no visible place moved more than 2.8 mm (a collar's edge), hair caps, skirts, shoes and faces
+less than 0.3 mm; joints and measures are the same.
+
+**What a program in a sandbox needs from here** (not built):
+
+- The host hands in the person as plain data and `dice`, takes the draft back as JSON and gives it to `checkDraft`. A look needs
+  nothing else of formfolk but `src/draft/tools.ts` and, for what a person does not say, `USUAL`, `wearOf`, `hairOf`.
+- `look` in a person's text would have to name a look that a host brings, and `buildFigure` to be handed the looks there are.
+- What does not show: the puppet's list is written by hand (`notes.ts`). A look could say which fields it read; a proxy
+  around the person would know without being asked.
+- Limits: the check has some for lists and sizes, none for all vertices together or for time.
+- A sheet and a run of every order for whoever writes a look, as "What the contract should say" has it. `checkDraft` sees no feet
+  that float and no arm inside a trunk: that takes a picture.
+- Block people: eyes and mouths are round, there are no square ones. Limbs of boxes show a gap or an edge at the elbow when they
+  bend. A `cap` on a box with sharp corners lets them through; one with round edges, or hair made of boxes, does not.
+- Stick figures: a tube ends where its last joint is, so a neck goes on to `head` or stands off from it.
 
 ### How they meet in a film
 

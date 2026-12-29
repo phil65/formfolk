@@ -1,34 +1,13 @@
 /** Vertices, triangles and what moves them, for shapes that are made here and not taken from a model. */
 import type { Rgb } from '../figure/colors.js'
-import { add, cross, dot, scaled, sub, unit } from '../figure/math.js'
+import { add, cross, dot, length, scaled, sub, unit } from '../figure/math.js'
 import { normalsOf } from '../figure/mesh.js'
 import type { Part, Vec3 } from '../figure/types.js'
 import { type ShapeName, SHAPES } from '../model/names.js'
+import { around, clamp } from './tools.js'
 
 /** What a vertex follows: skinning joints with their shares, up to four that sum to 1. */
 export type Hang = readonly (readonly [bone: number, share: number])[]
-
-export const clamp = (x: number, low = 0, high = 1): number => Math.min(high, Math.max(low, x))
-export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
-export const mixed = (a: Vec3, b: Vec3, t: number): Vec3 => add(a, scaled(sub(b, a), t))
-/** 0 up to `from`, 1 after `to`, slow at both ends. */
-export function smooth(x: number, from = 0, to = 1): number {
-  const t = clamp((x - from) / (to - from))
-  return t * t * (3 - 2 * t)
-}
-
-/** Cosine and sine of a share of a full turn. Only sums and products, so that every engine gives the same bytes. */
-export function around(share: number): [cos: number, sin: number] {
-  const x = (share - Math.round(share)) * 2 * Math.PI
-  let [cos, sin, term] = [0, 0, 1]
-  for (let n = 0; n < 26; n++) {
-    const sign = n % 4 < 2 ? 1 : -1
-    if (n % 2) sin += sign * term
-    else cos += sign * term
-    term *= x / (n + 1)
-  }
-  return [cos, sin]
-}
 
 /** Weights of four joints as bytes that sum to 255. */
 function bytesOf(hang: Hang): { joints: number[]; weights: number[] } {
@@ -70,6 +49,14 @@ export class Cut {
     return this.positions.length / 3 - 1
   }
 
+  get count(): number {
+    return this.positions.length / 3
+  }
+
+  at(vertex: number): Vec3 {
+    return [this.positions[vertex * 3]!, this.positions[vertex * 3 + 1]!, this.positions[vertex * 3 + 2]!]
+  }
+
   face(a: number, b: number, c: number): void {
     this.index.push(a, b, c)
   }
@@ -81,7 +68,7 @@ export class Cut {
 
   /** Where a face shape at its full amount takes a vertex. */
   moves(vertex: number, shape: ShapeName, to: Vec3): void {
-    const by = [0, 1, 2].map((a) => to[a]! - this.positions[vertex * 3 + a]!)
+    const by = sub(to, this.at(vertex))
     if (by.every((d) => Math.abs(d) < 1e-6)) return
     const at = SHAPES.indexOf(shape)
     const found = this.#shapes.get(at) ?? { vertices: [], deltas: [] }
@@ -141,26 +128,28 @@ export function onRing({ at, u, v, square = 0 }: Ring, share: number): Vec3 {
 
 export interface Loft {
   color: Rgb
-  hang: (at: Vec3) => Hang
+  /** What a place follows that is on a ring, or in its middle. */
+  hang: (at: Vec3, ring: number) => Hang
   segments?: number
-  /** Flat lids on the first and the last ring, with a sharp edge. */
-  start?: boolean
-  end?: boolean
 }
 
-/** A skin over rings, one after the other. */
-export function loft(cut: Cut, rings: readonly Ring[], { color, hang, segments = 20, start, end }: Loft): void {
+/** Of the largest ring: a smaller one at an end is its tip and needs no lid. */
+const TIP = 0.02
+const sizeOf = ({ u, v }: Ring) => Math.max(length(u), length(v))
+
+/** A skin over rings, one after the other, with a flat lid and a sharp edge at each end that is open. */
+export function loft(cut: Cut, rings: readonly Ring[], { color, hang, segments = 20 }: Loft): void {
   const first = rings[0]!
   const last = rings.at(-1)!
   // Which way round the rings go decides which side of a triangle is outside.
   const out = dot(cross(first.u, first.v), sub(last.at, first.at)) < 0
   const face = (a: number, b: number, c: number) => (out ? cut.face(a, c, b) : cut.face(a, b, c))
-  const row = (ring: Ring) =>
+  const row = (r: number) =>
     Array.from({ length: segments }, (_, i) => {
-      const at = onRing(ring, i / segments)
-      return cut.point(at, color, hang(at))
+      const at = onRing(rings[r]!, i / segments)
+      return cut.point(at, color, hang(at, r))
     })
-  const rows = rings.map(row)
+  const rows = rings.map((_, r) => row(r))
   for (let r = 0; r + 1 < rows.length; r++) {
     for (let i = 0; i < segments; i++) {
       const j = (i + 1) % segments
@@ -168,13 +157,15 @@ export function loft(cut: Cut, rings: readonly Ring[], { color, hang, segments =
       face(rows[r]![i]!, rows[r + 1]![j]!, rows[r + 1]![i]!)
     }
   }
-  for (const [ring, wanted, back] of [
-    [first, start, true],
-    [last, end, false],
+  const tip = TIP * Math.max(...rings.map(sizeOf))
+  for (const [r, back] of [
+    [0, true],
+    [rings.length - 1, false],
   ] as const) {
-    if (!wanted) continue
-    const middle = cut.point(ring.at, color, hang(ring.at))
-    const rim = row(ring)
+    const ring = rings[r]!
+    if (sizeOf(ring) < tip) continue
+    const middle = cut.point(ring.at, color, hang(ring.at, r))
+    const rim = row(r)
     for (let i = 0; i < segments; i++) {
       const [a, b] = [rim[i]!, rim[(i + 1) % segments]!]
       if (back) face(middle, b, a)
@@ -184,14 +175,21 @@ export function loft(cut: Cut, rings: readonly Ring[], { color, hang, segments =
 }
 
 /** A ball, or an egg with three half-axes. */
-export function ball(cut: Cut, at: Vec3, axes: readonly [Vec3, Vec3, Vec3], color: Rgb, hang: Hang, fine = 14): void {
+export function ball(
+  cut: Cut,
+  at: Vec3,
+  axes: readonly [Vec3, Vec3, Vec3],
+  color: Rgb,
+  hang: Loft['hang'],
+  fine = 14,
+): void {
   const [u, v, w] = axes
   const rows = Math.max(4, Math.round(fine / 2))
   const rings = Array.from({ length: rows + 1 }, (_, r): Ring => {
     const [c, s] = around((0.5 * clamp(r, 0.02, rows - 0.02)) / rows)
     return { at: add(at, scaled(w, c)), u: scaled(u, s), v: scaled(v, s) }
   })
-  loft(cut, rings, { color, hang: () => hang, segments: fine })
+  loft(cut, rings, { color, hang, segments: fine })
 }
 
 /** Points of a flat piece in its own two directions, its triangles (seen from the front) and its rim in order. */

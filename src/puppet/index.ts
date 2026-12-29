@@ -1,1 +1,2 @@
-export { buildPuppet, PUPPET } from './build.js'
+export { buildPuppet } from './build.js'
+export { PUPPET, puppetDraft } from './look.js'

@@ -1,11 +1,10 @@
-/** What a person's measures and fields come to on a puppet's body: every length the shapes are made with. */
-import { rgb, type Rgb } from '../figure/colors.js'
+/** What a person's measures and fields come to on a puppet's body: every length its forms are made with. */
+import type { PersonDice } from '../draft/dice.js'
+import { clamp } from '../draft/tools.js'
 import type { MeasureName } from '../figure/types.js'
-import { normal } from '../person/dice.js'
 import { sortOf, USUAL } from '../person/shapes.js'
 import type { Build, Person, Shoes } from '../person/types.js'
-import { seedOf, wearOf } from '../person/usual.js'
-import { clamp } from './mesh.js'
+import { wearOf } from '../person/usual.js'
 
 /** What an average adult measures against the height, and how a woman's and a man's body lean from that. */
 const USUAL_SHARES = {
@@ -32,9 +31,8 @@ export interface Sizes {
   crotch: number
   waist: number
   shoulder: number
-  /** Half of the trunk's breadth at the shoulders, the chest, the waist and the hips, and depth against breadth. */
+  /** Half of the trunk's breadth at the shoulders, the chest, the waist and the hips. */
   wide: { shoulder: number; chest: number; waist: number; hip: number }
-  deep: number
   legAt: number
   leg: number
   ankle: number
@@ -45,19 +43,16 @@ export interface Sizes {
 }
 
 /** A field of the face: as written, else as the seed throws it, else the average. */
-export function fieldOf(person: Person): (group: string, field: string) => number {
+export function fieldOf(person: Person, dice: PersonDice): (group: string, field: string) => number {
   const face = (person.face ?? {}) as Record<string, Record<string, number> | undefined>
-  const seed = seedOf(person, 'face')
-  return (group, field) =>
-    face[group]?.[field] ?? (seed === undefined ? 0 : clamp(normal(seed, 'puppet', group, field), -2, 2))
+  return (group, field) => face[group]?.[field] ?? clamp(dice.face.normal(group, field), -2, 2)
 }
 
 /** Each measure against that of an average person of this height: 1 is average. */
-function sharesOf({ body = {} }: Person, height: number, seed: number | undefined): Record<Shown, number> {
+function sharesOf({ body = {} }: Person, height: number, dice: PersonDice): Record<Shown, number> {
   const build = BUILDS[body.build ?? USUAL.build].shares
   const said = (name: Shown) => (body[name] === undefined ? undefined : body[name] / (USUAL_SHARES[name] * height))
-  const lean = (name: Shown) =>
-    (build[name] ?? 1) * (1 + (seed === undefined ? 0 : 0.06 * normal(seed, 'puppet', name)))
+  const lean = (name: Shown) => (build[name] ?? 1) * (1 + 0.06 * dice.body.normal(name))
   // Who gives one girth gets the others half of the way there: a large waist alone is a stout person.
   const written = GIRTHS.flatMap((name) => (said(name) === undefined ? [] : [said(name)! / lean(name)]))
   const stout = written.length ? 1 + 0.5 * (written.reduce((sum, x) => sum + x, 0) / written.length - 1) : 1
@@ -69,13 +64,12 @@ function sharesOf({ body = {} }: Person, height: number, seed: number | undefine
 /** A difference from the average, larger than life: a simple shape has to say it louder. */
 const louder = (share: number, by: number, low = 0.7, high = 1.6) => clamp(1 + by * (share - 1), low, high)
 
-export function sizesOf(person: Person): Sizes {
+export function sizesOf(person: Person, dice: PersonDice): Sizes {
   const { body = {}, style = {} } = person
-  const field = fieldOf(person)
-  const seed = seedOf(person, 'body')
+  const field = fieldOf(person, dice)
   const usual = BUILDS[body.build ?? USUAL.build].height
-  const height = body.height ?? usual * (1 + (seed === undefined ? 0 : 0.03 * normal(seed, 'puppet', 'height')))
-  const share = sharesOf(person, height, seed)
+  const height = body.height ?? usual * (1 + 0.03 * dice.body.normal('height'))
+  const share = sharesOf(person, height, dice)
   // `style` is measured on a natural body; a head that is large already takes half of what it says.
   const half = (factor = 1) => 1 + 0.5 * (factor - 1)
   const tall = 0.183 * height * half(style.head) * (1 + 0.025 * field('shape', 'length'))
@@ -104,7 +98,6 @@ export function sizesOf(person: Person): Sizes {
       full: clamp(0.045 + 0.022 * field('jaw', 'width') + 0.026 * field('cheeks', 'full'), -0.06, 0.15),
     },
     wide,
-    deep: 0.76,
     legAt: 0.054 * height * louder(share.hip, 0.9),
     leg: 0.042 * height * louder(share.thigh, 1),
     ankle: 0.04 * height,
@@ -113,5 +106,3 @@ export function sizesOf(person: Person): Sizes {
     hand: 0.041 * height * half(style.hands),
   }
 }
-
-export const skinOf = (person: Person): Rgb => rgb(person.skin?.color ?? USUAL.skin.color)

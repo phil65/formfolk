@@ -1,9 +1,11 @@
-/** The joints of a puppet, all 64 by their names: an actor turns fingers too, though a mitten has none. */
-import { add, scaled, sub, unit } from '../figure/math.js'
-import type { DrapeLine, JointName, Skeleton, SkinJoint, Vec3 } from '../figure/types.js'
+/** The joints of a draft, all 64 by their names: an actor turns fingers too, though a mitten has none. */
+import { add, scaled, sub, times, turned, unit } from '../figure/math.js'
+import type { DrapeLine, JointName, Quat, Skeleton, SkinJoint, Vec3 } from '../figure/types.js'
 import { JOINTS } from '../model/names.js'
-import { type Hang, lerp, smooth } from './mesh.js'
-import type { Sizes } from './sizes.js'
+import type { Hang } from './mesh.js'
+import { type Head, wayTo } from './surfaces.js'
+import { around, smooth } from './tools.js'
+import type { Base, BonesDraft, Draft, Joints, On } from './types.js'
 
 /** What each joint hangs on, without its side. */
 const HANGS_ON: Record<string, string> = {
@@ -26,11 +28,23 @@ const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky']
 /** Arms point 45° down in the A-pose. */
 const DOWN: Vec3 = [Math.SQRT1_2, -Math.SQRT1_2, 0]
 
+/** What each proportion is on a grown person, as a share of the height. */
+const GROWN = {
+  ...{ hip: 0.52, hipWidth: 0.1, shoulder: 0.83, shoulderWidth: 0.21, arm: 0.3, hand: 0.05, ankle: 0.045, foot: 0.08 },
+}
+export type Lengths = Record<keyof typeof GROWN | 'height', number>
+
+export function lengthsOf({ height, bones = {} }: Pick<Draft, 'height' | 'bones'>): Lengths {
+  const said = Object.entries(GROWN).map(([name, share]) => [name, bones[name as keyof typeof GROWN] ?? share * height])
+  return { ...(Object.fromEntries(said) as Lengths), height }
+}
+
 /** Where each joint of the left side and the middle is, barefoot. The right side mirrors it. */
-function placesOf(s: Sizes, eye: Vec3): Map<string, Vec3> {
+function placesOf(s: Lengths, head: Head, eye: Vec3): Map<string, Vec3> {
   const trunk = s.shoulder - s.hip
-  const arm: Vec3 = [s.wide.shoulder + 0.35 * s.arm.thick, s.shoulder - 0.04 * s.height, 0]
-  const hand = add(arm, scaled(DOWN, s.arm.long))
+  const side = s.hipWidth / 2
+  const arm: Vec3 = [s.shoulderWidth / 2, s.shoulder - 0.04 * s.height, 0]
+  const hand = add(arm, scaled(DOWN, s.arm))
   const places = new Map<string, Vec3>([
     ['hips', [0, s.hip + 0.015 * s.height, 0]],
     ['spine_1', [0, s.hip + 0.2 * trunk, 0]],
@@ -38,16 +52,16 @@ function placesOf(s: Sizes, eye: Vec3): Map<string, Vec3> {
     ['spine_3', [0, s.hip + 0.66 * trunk, 0]],
     ['neck', [0, s.shoulder - 0.01 * s.height, 0]],
     // The head nods about a place inside it: about its chin it would dive into the trunk.
-    ['head', [0, s.head.y - 0.72 * s.head.tall, -0.1 * s.head.deep]],
+    ['head', [0, head.middle - 0.72 * head.half, -0.05 * head.draft.deep]],
     ['eye', eye],
     ['shoulder', [0.3 * arm[0], arm[1], 0]],
     ['arm', arm],
-    ['elbow', add(arm, scaled(DOWN, 0.5 * s.arm.long))],
+    ['elbow', add(arm, scaled(DOWN, 0.5 * s.arm))],
     ['hand', hand],
-    ['leg', [s.legAt, s.hip, 0]],
-    ['knee', [s.legAt, (s.hip + s.ankle) / 2, 0]],
-    ['foot', [s.legAt, s.ankle, 0]],
-    ['toe_base', [s.legAt, 0.35 * s.ankle, s.foot]],
+    ['leg', [side, s.hip, 0]],
+    ['knee', [side, (s.hip + s.ankle) / 2, 0]],
+    ['foot', [side, s.ankle, 0]],
+    ['toe_base', [side, 0.35 * s.ankle, s.foot]],
   ])
   FINGERS.forEach((finger, i) => {
     const thumb = i === 0
@@ -60,17 +74,43 @@ function placesOf(s: Sizes, eye: Vec3): Map<string, Vec3> {
   return places
 }
 
-/** The joints and, as the shapes ask for them, those that move vertices. */
+/** The same joint on the other side; one in the middle is its own. */
+export const across = (name: JointName): JointName =>
+  name.replace(SIDE, (side) => (side === 'left_' ? 'right_' : 'left_')) as JointName
+
+/** What a form is measured in: a place, and how its axes are turned. */
+export interface Frame {
+  at: Vec3
+  turn: Quat
+}
+const STRAIGHT: Quat = [0, 0, 0, 1]
+/** A turn by degrees about x, then y, then z, with the same digits in every engine. */
+export function turnBy([x, y, z]: Vec3): Quat {
+  const [[cx, sx], [cy, sy], [cz, sz]] = [around(x / 720), around(y / 720), around(z / 720)]
+  return times([0, 0, sz, cz], times([0, sy, 0, cy], [sx, 0, 0, cx]))
+}
+export const placed = ({ at, turn }: Frame, place: Vec3): Vec3 => add(at, turned(turn, place))
+/** The arm's own joints: on them a form is written as on an arm that hangs straight down. */
+const ON_AN_ARM = /^(left|right)_(arm|elbow|hand)/
+
+const TRUNK = ['hips', 'spine_1', 'spine_2', 'spine_3'] as const
+
+/** The joints and, as the forms ask for them, those that move vertices. */
 export class Bones {
   readonly skeleton: Skeleton
   readonly #bones = new Map<string, number>()
   readonly #places: Map<string, Vec3>
 
+  readonly #given: BonesDraft['places']
+
   constructor(
-    readonly sizes: Sizes,
+    readonly sizes: Lengths,
+    readonly head: Head,
     eye: Vec3,
+    given: BonesDraft['places'] = {},
   ) {
-    this.#places = placesOf(sizes, eye)
+    this.#places = placesOf(sizes, head, eye)
+    this.#given = given
     const joints = JOINTS.map((name) => ({
       name,
       parent: parentOf(name),
@@ -87,6 +127,9 @@ export class Bones {
   }
 
   at(name: JointName): Vec3 {
+    const [own, other] = [this.#given?.[name], this.#given?.[across(name)]]
+    if (own) return own
+    if (other) return [-other[0], other[1], other[2]]
     const [x, y, z] = this.#places.get(name.replace(SIDE, ''))!
     return [name.startsWith('right_') ? -x : x, y, z]
   }
@@ -104,11 +147,10 @@ export class Bones {
 
   /** What a place on the trunk follows, by its height. */
   trunk(y: number): Hang {
-    const names = ['hips', 'spine_1', 'spine_2', 'spine_3'] as const
-    const above = names.findIndex((name) => this.at(name)[1] > y)
+    const above = TRUNK.findIndex((name) => this.at(name)[1] > y)
     if (above === 0) return [[this.bone('hips'), 1]]
     if (above < 0) return [[this.bone('spine_3'), 1]]
-    const [low, high] = [names[above - 1]!, names[above]!]
+    const [low, high] = [TRUNK[above - 1]!, TRUNK[above]!]
     const share = smooth(y, this.at(low)[1], this.at(high)[1])
     return [
       [this.bone(low), 1 - share],
@@ -147,7 +189,7 @@ export class Bones {
     const free = smooth(this.sizes.hip + 0.02 * this.sizes.height - y, 0, 0.05 * this.sizes.height)
     const held = this.trunk(y)
     if (free === 0) return held
-    const { legAt } = this.sizes
+    const legAt = this.sizes.hipWidth / 2
     const left = x >= 0
     const front = z >= 0
     const side = 1 - smooth(Math.abs(z), 0, 0.6 * legAt)
@@ -171,19 +213,44 @@ export class Bones {
     ]
   }
 
-  /** What a place on a limb follows, by how far along it is: 0 its root, 0.5 elbow or knee, 1 wrist or ankle. */
-  limb(root: JointName, middle: JointName, along: number): Hang {
-    const share = smooth(along, 0.4, 0.6)
-    return [
-      [this.bone(root), 1 - share],
-      [this.bone(middle), share],
-    ]
+  /** Joints by name with their shares. */
+  joints(joints: Joints, share = 1): Hang {
+    if (typeof joints === 'string') return [[this.bone(joints), share]]
+    const entries = Object.entries(joints) as [JointName, number][]
+    const sum = entries.reduce((total, [, one]) => total + one, 0)
+    return entries.map(([name, one]) => [this.bone(name), (share * one) / sum] as const)
   }
 
-  /** Between a joint and the next of its limb. */
-  between(from: JointName, to: JointName, t: number): Vec3 {
-    const [a, b] = [this.at(from), this.at(to)]
-    return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
+  /** What each place of a form follows. */
+  hang(on: On, frame: Frame): (at: Vec3) => Hang {
+    if (on === 'trunk') return ([, y]) => this.trunk(y)
+    if (on === 'cloth') return (at) => this.cloth(at)
+    if (typeof on === 'string' || !('stops' in on)) {
+      const all = this.joints(on as Joints)
+      return () => all
+    }
+    const axis = turned(frame.turn, [Number(on.axis === 'x'), Number(on.axis === 'y'), Number(on.axis === 'z')])
+    const stops = [...(on.stops as [number, Joints][])].sort((a, b) => a[0] - b[0])
+    return (at) => {
+      const [x, y, z] = sub(at, frame.at)
+      const along = x * axis[0] + y * axis[1] + z * axis[2]
+      const next = stops.findIndex(([place]) => place >= along)
+      if (next <= 0) return this.joints(stops[next === 0 ? 0 : stops.length - 1]![1])
+      const [low, high] = [stops[next - 1]!, stops[next]!]
+      const share = smooth(along, low[0], high[0])
+      return [...this.joints(low[1], 1 - share), ...this.joints(high[1], share)]
+    }
+  }
+
+  /** Where a form is measured from. */
+  frame(base: Base | undefined): Frame {
+    if (base === undefined) return { at: [0, 0, 0], turn: STRAIGHT }
+    if (typeof base !== 'string') {
+      const way = wayTo(base.turn, base.high)
+      return { at: add(this.head.at(way), scaled(this.head.out(way), base.over ?? 0)), turn: STRAIGHT }
+    }
+    const arm = ON_AN_ARM.exec(base)
+    return { at: this.at(base), turn: arm ? turnBy([0, 0, arm[1] === 'left' ? 45 : -45]) : STRAIGHT }
   }
 }
 

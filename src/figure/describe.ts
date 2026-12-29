@@ -1,5 +1,5 @@
 import { MEASURES } from '../model/names.js'
-import { PUPPET } from '../puppet/build.js'
+import { PUPPET } from '../puppet/look.js'
 import { SHOWN_MEASURES } from '../puppet/sizes.js'
 import type { Figure } from './types.js'
 

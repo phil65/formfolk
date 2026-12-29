@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Experimental: a figure as plain data. A `Draft` has a few proportions, a head with a face, a trunk and parts made of forms
+  (`rings`, `ball`, `box`, `tube`, `cloth`, `flat`, `cap`), each with what it hangs on, and no vertices. `buildDraft(draft,
+  person)` makes a `Figure` of it that acts, packs and draws like any other; `checkDraft(draft)` says what is wrong with
+  one, where, and what to write instead. `diceOf(person, look)` gives a look its named dice.
+- The puppet is made of such data: `puppetDraft(person, dice)`. It looks the same, its bytes are others: `PUPPET` is now
+  `puppet-1`.
 - `checkFigure(figure)` checks a built figure as data, for whoever builds figures another way than `buildFigure`: the 64
   joints in the order of `JOINTS` with parents first, joints of free cloth, parts whose arrays fit each other, a known
   material, corners and skinning joints that exist, weights that sum to 255, face shapes, measures in metres, the manner.
