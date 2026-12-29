@@ -25,7 +25,10 @@ export interface FigureObjectOptions {
    * and an ink line around every part; default `smooth`.
    */
   shading?: 'smooth' | 'flat' | 'toon'
-  /** How wide the ink of `toon` is, in pixels; default 2, and 0 is none. A part with your own material has it too. */
+  /**
+   * How wide the ink of `toon` is, in pixels of the page, or of the render target if you draw into one; default 2, and 0
+   * is none. A part with your own material has it too, unless that is transparent or not visible when you hand it in.
+   */
   ink?: number
 }
 
@@ -212,7 +215,8 @@ export function figureObject(figure: Figure, options: FigureObjectOptions = {}):
     mesh.bind(skeleton, new Matrix4())
     object.add(mesh)
     let reink: Face['reink']
-    if (ink && hasInk(part)) {
+    // Behind glass, or around nothing, the ink would be a solid shape.
+    if (ink && hasInk(part) && material.visible && !material.transparent) {
       const { shapes, again } = inkShapes(geometry, part)
       reink = again
       for (const shape of shapes) {
@@ -282,7 +286,10 @@ export function figureObject(figure: Figure, options: FigureObjectOptions = {}):
       return handle
     },
     dispose() {
-      for (const mesh of object.children) if (mesh instanceof SkinnedMesh) mesh.geometry.dispose()
+      // Paint and ink share a shape: once each.
+      for (const shape of new Set(object.children.map((mesh) => mesh instanceof SkinnedMesh && mesh.geometry))) {
+        if (shape) shape.dispose()
+      }
       for (const material of own) material.dispose()
       skeleton.dispose()
     },

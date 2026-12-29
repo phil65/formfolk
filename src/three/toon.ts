@@ -16,7 +16,7 @@ import type { MaterialKind, Part } from '../figure/types.js'
 
 /**
  * What a colour is multiplied with where no light falls on it, in linear light: skin gets warm and rosy, cloth and hair
- * go towards blue-violet. Eyes and teeth have no shade: a step across something so small is a stain.
+ * go towards blue-violet.
  */
 const SHADE: Record<MaterialKind, readonly [number, number, number]> = {
   skin: [0.76, 0.5, 0.5],
@@ -26,6 +26,12 @@ const SHADE: Record<MaterialKind, readonly [number, number, number]> = {
   eye: [1, 1, 1],
   tooth: [1, 1, 1],
 }
+
+/**
+ * The share of the light below which a place is in the shade. Low on skin: a natural face has many small slopes, and each
+ * would be a stain. Eyes and teeth never get there: a step across something so small is a stain as well.
+ */
+const EDGE: Record<MaterialKind, number> = { skin: 0.05, cloth: 0.36, leather: 0.36, hair: 0.36, eye: -1, tooth: -1 }
 
 /** The ink takes this much of the part's colour, in linear light: nearly black, and still brown on skin. */
 const INK = new Color(0.045, 0.035, 0.045)
@@ -91,7 +97,7 @@ export function paintOf(part: Part): MeshToonMaterial {
   const { kind, doubleSided } = part.material
   const paint = new MeshToonMaterial({ vertexColors: true, side: doubleSided ? DoubleSide : FrontSide })
   const toonShade = { value: new Color(...SHADE[kind]) }
-  const toonEdge = { value: kind === 'skin' ? 0.05 : 0.36 }
+  const toonEdge = { value: EDGE[kind] }
   paint.onBeforeCompile = (shader) => {
     shader.uniforms.toonShade = toonShade
     shader.uniforms.toonEdge = toonEdge
@@ -106,7 +112,7 @@ export function paintOf(part: Part): MeshToonMaterial {
 
 /**
  * The back of a part pushed out along its normals, so that it shows as a line around it. `width` is in pixels as a page
- * counts them; how many metres that is where a vertex stands comes from the size of the drawing.
+ * counts them, in a render target in its own; how many metres that is where a vertex stands comes from the size of the drawing.
  */
 export function inkOf(width: number): MeshBasicMaterial {
   // `shadowSide`: in a host that lets everything cast shadows the ink casts the same one as the paint.
@@ -115,7 +121,9 @@ export function inkOf(width: number): MeshBasicMaterial {
   const inkWidth = { value: 0 }
   const viewport = new Vector4()
   ink.onBeforeRender = (renderer: WebGLRenderer) => {
-    inkWidth.value = (2 * width * renderer.getPixelRatio()) / renderer.getCurrentViewport(viewport).w
+    // The pixel ratio is of the canvas only: a target is as large as it was made.
+    const ratio = renderer.getRenderTarget() ? 1 : renderer.getPixelRatio()
+    inkWidth.value = (2 * width * ratio) / renderer.getCurrentViewport(viewport).w
   }
   ink.onBeforeCompile = (shader) => {
     shader.uniforms.inkWidth = inkWidth
@@ -129,23 +137,48 @@ export function inkOf(width: number): MeshBasicMaterial {
   // Drawn from behind, a normal is turned around.
   float inkLong = length( transformedNormal );
   if ( inkLong > 0.0 ) mvPosition.xyz -= inkHere * transformedNormal / inkLong;
-  // And a little back, so that the lines of what lies close under cloth or hair do not show through it.
-  mvPosition.z -= 0.4 * inkHere;
-  gl_Position = projectionMatrix * mvPosition;`,
+  gl_Position = projectionMatrix * mvPosition;
+  // And a little back, so that the lines of what lies close under cloth or hair do not show through it: in depth only,
+  // where it is in the picture stays.
+  vec4 inkBack = projectionMatrix * vec4( mvPosition.xy, mvPosition.z - 0.4 * inkHere, 1.0 );
+  gl_Position.z = inkBack.z / inkBack.w * gl_Position.w;`,
       )
   }
   ink.customProgramCacheKey = () => 'formfolk ink'
   return ink
 }
 
-/** For each vertex the first one at its place: where an edge is hard, several share it. */
-function firstAtPlace({ positions }: Part): Uint32Array {
-  const places = new Map<string, number>()
-  return Uint32Array.from({ length: positions.length / 3 }, (_, v) => {
-    const place = `${positions[v * 3]},${positions[v * 3 + 1]},${positions[v * 3 + 2]}`
-    if (!places.has(place)) places.set(place, v)
-    return places.get(place)!
+/** For each vertex the first one with the same key. */
+function firstWith(count: number, key: (v: number) => string): Uint32Array {
+  const found = new Map<string, number>()
+  return Uint32Array.from({ length: count }, (_, v) => {
+    const own = key(v)
+    if (!found.has(own)) found.set(own, v)
+    return found.get(own)!
   })
+}
+
+/**
+ * For each vertex the first one at its place: where an edge is hard, several share it. Those that a face shape moves
+ * apart do not belong together, though they touch at rest.
+ */
+function firstAtPlace({ positions, shapes }: Part): Uint32Array {
+  const count = positions.length / 3
+  const place = (v: number) => `${positions[v * 3]},${positions[v * 3 + 1]},${positions[v * 3 + 2]}`
+  const first = firstWith(count, place)
+  const shared = new Uint8Array(count)
+  first.forEach((one, v) => {
+    if (one !== v) shared[one] = shared[v] = 1
+  })
+  if (!shared.includes(1)) return first
+  const moves = new Map<number, string>()
+  for (const { shape, vertices, deltas } of shapes) {
+    vertices.forEach((v, i) => {
+      const by = deltas.subarray(i * 3, i * 3 + 3)
+      if (shared[v] && by.some((d) => d !== 0)) moves.set(v, `${moves.get(v) ?? ''} ${shape}:${by.join()}`)
+    })
+  }
+  return moves.size ? firstWith(count, (v) => place(v) + (moves.get(v) ?? '')) : first
 }
 
 /**

@@ -1,7 +1,16 @@
 import { expect, test } from 'bun:test'
-import { BackSide, type Material, MeshStandardMaterial, MeshToonMaterial, type SkinnedMesh, Vector3 } from 'three'
+import {
+  BackSide,
+  type Material,
+  MeshStandardMaterial,
+  MeshToonMaterial,
+  type SkinnedMesh,
+  Vector3,
+  type Vector4,
+} from 'three'
 import { buildFigure, express, jointsOf, posed, POSES } from '../src/figure'
-import { JOINTS } from '../src/model'
+import type { Part } from '../src/figure/types'
+import { JOINTS, SHAPES } from '../src/model'
 import { type FigureObject, figureObject } from '../src/three'
 import { model } from './body'
 
@@ -178,7 +187,7 @@ test('smooth and flat have no ink, and a material of the host wins over the pain
   expect(freed).toBe(false)
 })
 
-test('ink moves with the pose and the face, also at hard edges and along the rim of cloth', () => {
+test('ink moves with the pose, also at hard edges and along the rim of cloth', () => {
   const at = new Vector3()
   const other = new Vector3()
   const puppet = buildFigure({ look: 'puppet', wear: [{ kind: 'jacket', open: true }] })
@@ -191,7 +200,6 @@ test('ink moves with the pose and the face, also at hard edges and along the rim
     thing.object.updateMatrixWorld(true)
     skin.getVertexPosition(0, before)
     const pose = POSES.squat(one)
-    express(pose, 'laugh')
     thing.applyPose(pose)
     thing.object.updateMatrixWorld(true)
     expect(skin.getVertexPosition(0, at).distanceTo(before)).toBeGreaterThan(0.05)
@@ -222,14 +230,133 @@ test('ink moves with the pose and the face, also at hard edges and along the rim
 
 test('toon frees every shape and material it made', () => {
   const thing = figureObject(buildFigure({ wear: [{ kind: 'jacket', open: true }] }, model), { shading: 'toon' })
-  const left = new Set<object>()
-  for (const mesh of meshesOf(thing)) {
-    for (const one of [mesh.geometry, materialOf(mesh)]) {
-      left.add(one)
-      one.addEventListener('dispose', () => left.delete(one))
-    }
-  }
-  expect(left.size).toBeGreaterThan(10)
+  const freed = new Map(meshesOf(thing).flatMap((mesh) => [mesh.geometry, materialOf(mesh)].map((one) => [one, 0])))
+  for (const one of freed.keys()) one.addEventListener('dispose', () => freed.set(one, freed.get(one)! + 1))
+  expect(freed.size).toBeGreaterThan(10)
   thing.dispose()
-  expect(left.size).toBe(0)
+  // Once each, though paint and ink share a shape.
+  expect(new Set(freed.values())).toEqual(new Set([1]))
+})
+
+/** Two squares of 10 cm that meet at a right angle: 0 to 3 lie level, 4 to 7 hang down from the edge 3, 2. */
+function corner(moved: number[]): Part {
+  const [x, y, z] = [0.1, 1, 0.1]
+  const level = [0, y, 0, x, y, 0, x, y, z, 0, y, z]
+  const hanging = [0, y, z, x, y, z, x, 0.9, z, 0, 0.9, z]
+  return {
+    name: 'corner',
+    material: { kind: 'cloth', roughness: 0.8, doubleSided: true },
+    positions: Float32Array.from([...level, ...hanging]),
+    normals: Float32Array.from({ length: 24 }, (_, i) => Number(i < 12 ? i % 3 === 1 : i % 3 === 2)),
+    colors: new Uint8Array(24).fill(200),
+    joints: new Uint8Array(32),
+    weights: Uint8Array.from({ length: 32 }, (_, i) => (i % 4 ? 0 : 255)),
+    index: Uint32Array.from([0, 2, 1, 0, 3, 2, 4, 7, 6, 4, 6, 5]),
+    moving: 8,
+    shapes: [
+      {
+        shape: SHAPES.indexOf('jaw_drop'),
+        vertices: Uint16Array.from(moved),
+        deltas: Float32Array.from(moved.flatMap(() => [0, -0.05, 0])),
+      },
+    ],
+  }
+}
+
+/** The corner with its ink, and what `jaw_drop` makes of it. */
+function dropped(moved: number[]) {
+  const one = { ...figure, parts: [corner(moved)] }
+  const thing = figureObject(one, { shading: 'toon' })
+  const [paint, ink, band] = meshesOf(thing)
+  const ways = () => [...ink!.geometry.getAttribute('inkNormal').array]
+  const before = ways()
+  const pose = POSES.a(one)
+  pose.shapes[SHAPES.indexOf('jaw_drop')] = 1
+  thing.applyPose(pose)
+  return { thing, paint: paint!, band: band!, before, after: ways() }
+}
+
+test('the ink of a hard edge follows a face shape that moves it', () => {
+  const { thing, paint, before, after } = dropped([2, 3, 4, 5])
+  const normal = paint.geometry.getAttribute('normal')
+  // The edge sinks, so the level square leans to the front: the middle at the edge leans with it.
+  for (const [a, b] of [
+    [3, 4],
+    [2, 5],
+  ] as const) {
+    expect(before.slice(a * 3, a * 3 + 3)).toEqual([0, 1, 1])
+    const middle = [0, 1, 2].map((k) => normal.getComponent(a, k) + normal.getComponent(b, k))
+    expect(middle[2]!).toBeGreaterThan(1.3)
+    for (const v of [a, b]) middle.forEach((n, k) => expect(after[v * 3 + k]).toBeCloseTo(n, 5))
+  }
+  thing.dispose()
+})
+
+test('forms that touch at rest and come apart with the face have ink and a rim each', () => {
+  const whole = dropped([2, 3, 4, 5])
+  const apart = dropped([4, 5, 6, 7])
+  // Two vertices of the band for each of the rim's: six places around both squares, or four around each.
+  expect(whole.band.geometry.getAttribute('position').count).toBe(12)
+  expect(apart.band.geometry.getAttribute('position').count).toBe(16)
+  expect(apart.after.slice(9, 15)).toEqual([0, 1, 0, 0, 0, 1])
+  const highest = (mesh: SkinnedMesh) => {
+    const at = mesh.geometry.getAttribute('position')
+    return Array.from({ length: at.count }, (_, v) => at.getY(v)).filter((y) => Math.abs(y - 0.95) < 1e-6).length
+  }
+  // The upper edge of the lower square is at 0.95 m now, in the paint and in the band.
+  expect(highest(apart.paint)).toBe(2)
+  expect(highest(apart.band)).toBe(4)
+  whole.thing.dispose()
+  apart.thing.dispose()
+})
+
+test('a material of the host that is hidden or transparent has no ink', () => {
+  const inked = (own: Material) => {
+    const thing = figureObject(figure, {
+      shading: 'toon',
+      material: (part) => (part.name === 'skin' ? own : undefined),
+    })
+    const has = meshesOf(thing).some((mesh) => mesh.name === 'skin ink')
+    thing.dispose()
+    return has
+  }
+  expect(inked(new MeshStandardMaterial())).toBe(true)
+  expect(inked(new MeshStandardMaterial({ transparent: true, opacity: 0.4 }))).toBe(false)
+  expect(inked(new MeshStandardMaterial({ visible: false }))).toBe(false)
+})
+
+/** What a patched material gives its shader. */
+function uniformsOf(material: Material): Record<string, { value: number }> {
+  const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' }
+  material.onBeforeCompile(shader as never, undefined as never)
+  return shader.uniforms
+}
+
+test('the pixel ratio widens ink on the canvas, not in a render target', () => {
+  const thing = figureObject(figure, { shading: 'toon', ink: 3 })
+  const ink = materialOf(meshesOf(thing).find((mesh) => mesh.name === 'skin ink')!)
+  const { inkWidth } = uniformsOf(ink)
+  const widthWith = (ratio: number, target: object | null) => {
+    const renderer = {
+      getPixelRatio: () => ratio,
+      getRenderTarget: () => target,
+      getCurrentViewport: (to: Vector4) => to.set(0, 0, 800, 600),
+    }
+    ink.onBeforeRender(renderer as never, null!, null!, null!, null!, null!)
+    return (inkWidth!.value * 600) / 2
+  }
+  expect(widthWith(1, null)).toBeCloseTo(3)
+  expect(widthWith(2, null)).toBeCloseTo(6)
+  expect(widthWith(1, {})).toBeCloseTo(3)
+  expect(widthWith(2, {})).toBeCloseTo(3)
+  thing.dispose()
+})
+
+test('eyes and teeth never fall into the shade', () => {
+  const thing = figureObject(figure, { shading: 'toon' })
+  const edgeOf = (name: string) =>
+    uniformsOf(materialOf(meshesOf(thing).find((mesh) => mesh.name === name)!)).toonEdge!.value
+  for (const name of ['eyes', 'teeth']) expect(edgeOf(name)).toBeLessThan(0)
+  expect(edgeOf('skin')).toBeGreaterThan(0)
+  thing.dispose()
 })

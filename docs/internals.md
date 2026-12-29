@@ -699,15 +699,19 @@ through `onBeforeCompile`, so they need the `WebGLRenderer`; skinning, shadows, 
   light (the sky's middle and 0.7 of the lamps), so at night they are dark. An environment map gives no light here, as with
   every `MeshToonMaterial`: a scene needs lamps. Eyes and teeth have no shade.
 - **Ink:** a mesh with the part's geometry and skeleton that shows only back faces, pushed out along `inkNormal` by so many
-  pixels as `ink` says, at every distance: the size of the drawing comes in just before a part is drawn. It is never more than
+  pixels as `ink` says, at every distance: the size of the drawing comes in just before a part is drawn. On a canvas these are
+  the page's pixels, in a render target the target's own: a host that draws into one at twice the size gives twice the `ink`.
+  It is set back a little in depth, so that lines under cloth do not show through. It is never more than
   4 mm on the figure, so far away and on small pictures the line gets thinner. Its colour is the part's, nearly black.
 - **`inkNormal`** is the normals themselves, the same buffer. Where vertices share a place (soles, boxes, all that forms
-  make with hard edges) it is the middle of their normals, or the line would tear open at the edge.
+  make with hard edges) it is the middle of their normals, or the line would tear open at the edge. Vertices that a face
+  shape moves differently do not count as one place, though they touch at rest.
 - **Rims:** cloth and hair are open sheets, and a rim seen from the front has no back to push out. It gets a band of its
   own: a small second mesh called like the ink, two vertices for each of the rim's, one of which is pushed on in the
   direction of the cloth. That draws hems, the front of an open coat and the ends of locks.
 - **No ink** have eyes, teeth, and the parts called `tongue`, `mouth`, `lids`, `lashes` and `brows` (`hasInk`).
-- A part with a material of the host (`material(part)`) keeps its ink; `ink: 0` leaves out all of it.
+- A part with a material of the host (`material(part)`) keeps its ink, unless that is transparent or not visible when the
+  object is made: the ink would be a solid shape behind it. `ink: 0` leaves out all ink.
 
 ## The pack
 
