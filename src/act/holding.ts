@@ -78,7 +78,7 @@ export function putAt(told: Told, hold: Hold): Spot {
 /** The point between the closed fingers of a pose of that second, where a thing is held. */
 export function gripIn(told: Told, hold: Hold, t: number, pose: Pose): Vec3 {
   const wrist = jointIn(told.rig, pose, told.rig.arms[hold.side].hand)
-  return add(wrist.at, turned(wrist.turn, graspBy(hold, visitsOf(told, hold, t)).at))
+  return add(wrist.at, turned(wrist.turn, graspAt(told, hold, t).at))
 }
 
 /** Where a chest faces, from where its left is: one that is bent all the way down has its front to the floor or behind it. */
@@ -120,7 +120,7 @@ function tilted({ rig }: Told, { side }: Hold, pose: Pose, { by: [x, z], long, s
 /** Where a thing is that a hand holds in a pose of that second: turned with the hand, or hanging from it. */
 export function thingIn(told: Told, hold: Hold, t: number, pose: Pose, swung?: Swung): { at: Vec3; turn: Quat } {
   const hand = jointIn(told.rig, pose, told.rig.arms[hold.side].hand).turn
-  const { mount } = graspBy(hold, visitsOf(told, hold, t))
+  const { mount } = graspAt(told, hold, t)
   let turn = times(times(hand, mount), yaw(askew(told, hold)))
   if (hold.carry === 'hanging') turn = upright(told, hold, pose, turn)
   if (swung) turn = times(tilted(told, hold, pose, swung), turn)
@@ -184,7 +184,7 @@ const turnedBy = ({ share, full }: Visit): number => smooth(full ? share / 0.75 
  * How a thing is in the hand after these ways to and from it: as they carry it, and near a place as it is taken or put
  * there. From one to the other hand and fingers go round it while it stays as it is.
  */
-function graspBy(hold: Hold, visits: readonly Visit[]): Grasp {
+function graspBy(carried: Grasp, visits: readonly Visit[]): Grasp {
   return visits.reduce((had, visit) => {
     const { grasp } = visit
     if (grasp === had) return had
@@ -198,8 +198,20 @@ function graspBy(hold: Hold, visits: readonly Visit[]): Grasp {
       coming: goes(had.coming, grasp.coming),
       low: grasp.low,
     }
-  }, hold.grasp)
+  }, carried)
 }
+
+/** The grasp of what a hand has at a second, as it is carried; `hold`'s while it has nothing. */
+const carriedIn = (told: Told, hold: Hold, t: number): Grasp =>
+  (told.holds.findLast((one) => one.side === hold.side && one.taken <= t && !(one.put && one.put.down <= t)) ?? hold)
+    .grasp
+
+/** How a hand has its thing at a second. It may still be on its way back from where it put another one down. */
+const graspAt = (told: Told, hold: Hold, t: number): Grasp =>
+  graspBy(
+    carriedIn(told, hold, t),
+    visitsAt(told, t).filter((visit) => visit.hold.side === hold.side),
+  )
 
 /**
  * What the eyes of somebody who takes or puts something are on, and how much, 0 to 1. From one thing to the next they go
@@ -345,8 +357,9 @@ export function fetchThings(
     const to = add(mix(frame.place(arm.hand), wrist, smooth(share)), scaled(off, last * smooth(share / 0.45)))
     const pole = add(scaled(aside, 0.7 * out), add(scaled(ahead, -0.5), [0, -0.5, 0]))
     // The thing goes from how it stands in this hand to how it stands there, and the hand round it.
-    const ways = visits.slice(0, i + 1).filter((v) => v.hold === hold)
-    const [had, has] = [graspBy(hold, ways.slice(0, -1)), graspBy(hold, ways)]
+    const ways = visits.slice(0, i + 1).filter((v) => v.hold.side === hold.side)
+    const carried = carriedIn(told, hold, t)
+    const [had, has] = [graspBy(carried, ways.slice(0, -1)), graspBy(carried, ways)]
     const thing = slerp(times(frame.world(arm.hand), had.mount), times(hand, grasp.mount), turnedBy(visit))
     blendArm(frame, arm, armTo(frame, arm, to, pole, lift * smooth(share)), smooth(share / 0.3))
     frame.stand(arm.hand, times(thing, inverse(has.mount)))
@@ -356,7 +369,7 @@ export function fetchThings(
     const ways = visits.filter((v) => v.hold === hold)
     const share = Math.max(carries(hold, t), ...ways.map((v) => smooth(v.share)))
     if (share === 0) continue
-    const { closed, coming } = graspBy(hold, ways)
+    const { closed, coming } = graspBy(hold.grasp, ways)
     const shuts = from ? smooth(span(t, taken - TAKING.close, taken)) : 1
     const opens = put ? smooth(span(t, put.down, put.down + PUTTING.open)) : 0
     closed.forEach(([j, turn], i) => {

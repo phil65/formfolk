@@ -147,6 +147,35 @@ test('a hand comes to a cup at a slant and goes level with it, while the cup sta
   }
 })
 
+test('what is in a hand that still comes back from putting something else down stays upright', () => {
+  const upright = (who: Actor, thing: string, from: number, until: number) => {
+    let before = who.thingAt(thing, from)!.at
+    for (let t = from; t < until; t += 1 / 30) {
+      const { at, turn } = who.thingAt(thing, t)!
+      expect(turned(turn, [0, 1, 0])[1], `${thing} at ${t} s`).toBeGreaterThan(0.9999)
+      expect(far(at, before)).toBeLessThan(0.08)
+      before = at
+    }
+  }
+  for (const hand of ['left', 'right'] as const) {
+    const out = hand === 'left' ? 1 : -1
+    const low: Vec3 = [0.2 * out, 0.45, 0.45]
+    const cup = { by: [0, 0.05, 0] as Vec3, thick: 0.07, hand }
+    const who = createActor(anna)
+    const has = who.take('cup', { at: 0, from: low, ...cup })
+    // Put down again at once: the way there begins before the way back is over.
+    const down = who.put('cup', { at: has, to: low })
+    who.take('bottle', { at: down, hand })
+    upright(who, 'cup', 0, down + 1)
+    upright(who, 'bottle', down, down + 1.5)
+    const other = createActor(anna)
+    other.take('bag', { at: 0, carry: 'hanging', hand })
+    const there = other.put('bag', { at: 0.5, to: [0.3 * out, 0.55, 0.3] })
+    other.take('bottle', { at: there, hand })
+    upright(other, 'bottle', there, there + 1.5)
+  }
+})
+
 test('at a slant every finger closes round the thing as it lies across the hand, and the thumb as in a level hand', () => {
   const rig = rigOf(anna)
   const [level, steep] = [graspOf(rig, 'left', 0.03, 'upright'), graspOf(rig, 'left', 0.03, 'upright', 30)]
