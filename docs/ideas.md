@@ -18,6 +18,10 @@ them. formfolk grows any person and has no clips, so it is the other half of the
 | 9 | [Fingers around any shape](#9-fingers-around-any-shape) | medium | no |
 | 10 | [Two people who touch](#10-two-people-who-touch) | large | no |
 
+**Recommended order** (2026-12-30, not decided): 5 and 6 are worth doing by themselves, 5 as a test that keeps the gaits honest. 7 is
+the big decision: sport, dance, falling and getting up are hard to write as code. 3, 4 and 8 mostly pay off with clips, so they wait
+for it. 9 is not needed while hosts hand in cups and handles; 10 comes with the first film that has a handshake or a hug.
+
 ## Low-hanging fruit
 
 ### 3. Knees and elbows that lock or snap

@@ -625,3 +625,22 @@ test('of a long film only the places near the last ones are kept', () => {
   expect(at(2500)).toEqual([2500 / 30, 0, 0])
   expect(made).toBe(3002)
 })
+
+test('an empty hand gets to a thing on a shelf and leaves it over the edge of the board, not through it', () => {
+  for (const figure of [anna, bruno]) {
+    const who = createActor(figure, { idle: false })
+    const tall = figure.measures.height
+    const [high, away] = [0.8 * tall, 0.25 * tall]
+    const at: Vec3 = [-0.15, high, away]
+    const has = who.take('cup', { at: 0, from: at, by: [0, 0.05, 0], thick: 0.07, hand: 'right' })
+    const down = who.put('cup', { at: has + 1, to: at })
+    for (let t = 0; t < down + 1; t += 1 / 60) {
+      if (t > has && t < down) continue
+      for (const finger of ['thumb', 'index', 'middle', 'ring', 'pinky'] as const) {
+        const [, y, z] = joint(figure, who.poseAt(t), `right_hand_${finger}_4`)
+        // Beyond the front edge a tip grazes the board at most; it was up to 28 cm under its top once.
+        if (z > away - 0.13) expect(y, `${figure.name}, ${finger} at ${t} s`).toBeGreaterThan(high - 0.02)
+      }
+    }
+  }
+})

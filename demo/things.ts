@@ -118,7 +118,8 @@ export interface Place {
 export const PLACES: Record<string, Place> = {
   'a table': { high: () => 0.75, ahead: 0.25, make: (high) => board(high, 1, 0.5) },
   'a low table': { high: () => 0.45, ahead: 0.25, make: (high) => board(high, 0.9, 0.5) },
-  'a shelf': { high: (tall) => 0.8 * tall, ahead: 0.25, make: (high) => board(high, 0.9, 0.26, [1]) },
+  // So far away that what they carry before them is clear of the board.
+  'a shelf': { high: (tall) => 0.8 * tall, ahead: 0.34, make: (high) => board(high, 0.9, 0.26, [1]) },
   'the floor': { high: () => 0, ahead: 0.18 },
 }
 

@@ -144,6 +144,8 @@ export interface Visit extends Coming {
   hand: Quat
   /** The point the fingers close round, for the eyes. */
   thing: Vec3
+  /** The height the thing stands at: up to there may be a table or a shelf. */
+  stands: number
   /** 0 to 1: how far the hand is on its way there. */
   share: number
   /** Whether the thing is in the hand. */
@@ -162,7 +164,7 @@ function visit(told: Told, hold: Hold, t: number, putting: boolean): Visit | und
   const hand = times(yaw(points), inverse(grasp.mount))
   const thing = add(spot.at, turned(yaw(spot.facing), hold.by))
   return {
-    ...{ hold, hand, thing, grasp, lift, wrist: sub(thing, turned(hand, grasp.at)) },
+    ...{ hold, hand, thing, grasp, lift, stands: spot.at[1], wrist: sub(thing, turned(hand, grasp.at)) },
     share: Math.min(span(t, start, start + reach), 1 - span(t, leaves, leaves + back)),
     full: putting ? t < second : t >= second,
   }
@@ -179,6 +181,26 @@ export const visitsAt = (told: Told, t: number): Visit[] => told.holds.flatMap((
  * well away, an empty one only as it gets there, or it would be level while the forearm still hangs.
  */
 const turnedBy = ({ share, full }: Visit): number => smooth(full ? share / 0.75 : share)
+
+/**
+ * The share of the way by which a hand is up at most, and from which on it goes ahead then. An empty one can not be up
+ * sooner without a wrist that is bent too far; one with a thing has to be, or the thing goes through the edge.
+ */
+const FIRST = { empty: { up: 0.8, ahead: 0.5 }, full: { up: 0.6, ahead: 0.4 } }
+
+/**
+ * Where a hand is on its way. One that comes from below what the thing stands on goes up first and ahead then, and back the
+ * other way round: else it would go through the edge of a table or a shelf.
+ */
+function wayTo({ wrist, share, stands, full, hold }: Visit, from: Vec3, hand: number): Vec3 {
+  const lowest = from[1] - (full ? Math.max(hand, hold.by[1]) : hand)
+  const under = smooth((stands - lowest) / hand || 0)
+  const first = full ? FIRST.full : FIRST.empty
+  const up = smooth(span(share, 0, 1 - (1 - first.up) * under))
+  const ahead = smooth(span(share, first.ahead * under, 1))
+  const [x, , z] = mix(from, wrist, ahead)
+  return [x, mix(from, wrist, up)[1], z]
+}
 
 /**
  * How a thing is in the hand after these ways to and from it: as they carry it, and near a place as it is taken or put
@@ -347,14 +369,15 @@ export function fetchThings(
 ): void {
   const { rig } = told
   visits.forEach((visit, i) => {
-    const { hold, wrist, hand, grasp, lift, share, full } = visit
+    const { hold, hand, grasp, lift, share, full } = visit
     const arm = rig.arms[hold.side]
     const out = hold.side === 'left' ? 1 : -1
     const long = length(hold.grasp.at)
+    const fingers = length(sub(rig.rest[rig.joint[`${hold.side}_hand_middle_4`]]!, rig.rest[arm.hand]!))
     // An empty hand comes from behind the thing and leaves that way; one that has it lifts it off and sets it down.
     const off = full ? ([0, 0.6 * long, 0] as const) : scaled(turned(hand, grasp.at), -1)
     const last = 1 - smooth(span(share, 0.45, 1))
-    const to = add(mix(frame.place(arm.hand), wrist, smooth(share)), scaled(off, last * smooth(share / 0.45)))
+    const to = add(wayTo(visit, frame.place(arm.hand), fingers), scaled(off, last * smooth(share / 0.45)))
     const pole = add(scaled(aside, 0.7 * out), add(scaled(ahead, -0.5), [0, -0.5, 0]))
     // The thing goes from how it stands in this hand to how it stands there, and the hand round it.
     const ways = visits.slice(0, i + 1).filter((v) => v.hold.side === hold.side)

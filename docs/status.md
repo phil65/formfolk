@@ -1,6 +1,6 @@
 # Status and next steps
 
-As of 2026-12-29. The design is `design.md`; this file says what works, what is weak and what comes next. formfolk is a
+As of 2026-12-30. The design is `design.md`; this file says what works, what is weak and what comes next. formfolk is a
 trial (`version: 0`): the format and the API may still change. 0.12.0 is on npm (since 0.2.0: builds that differ, cloth
 that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look better, long hair and trousers are new;
 0.4.0: starts and stops, the foot's roll, feet on slopes; 0.5.0: a way that takes the seconds it is given;
@@ -109,10 +109,11 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   the hand, and from 26 to 40° on at 9 cm; there a millimetre more of thickness moves it by some 4 cm; the thumbs of the left and the
   right hand lie up to 1 cm apart, as the body model's hands are not quite the same; open
   fingers on their way to a mug's handle pass through the mug, and a hand that comes to it from above has its index finger at the upper
-  end of the handle; the fingertips of small people graze the edge of a table that is high for them on their way (up to 4.5 cm, a tenth of a
-  second); the wrist still bends too far for a cup from high over the head and for a bag whose handle is as high as the hips or
-  higher when it is taken or put down (a bag 0.34 m high on a chair: fine for people from about 1.7 m on), and `checkMotion` says so; on its way to something thick on a shelf the thumb goes through the board (seen with a jar of 9 cm on the test page);
-  nothing stops an arm or a thing from passing through a table. A bag swings with the hand, as one stiff piece: its handles do not give, the hand and the arm do
+  end of the handle; a hand goes up before it goes ahead, but the fingertips still graze the edge of a table that is high for somebody (0.6 of
+  their height) for a moment; the wrist still bends too far for a cup from high over the head and for a bag whose handle is as high as the hips or
+  higher when it is taken or put down (a bag 0.34 m high on a chair: fine for people from about 1.7 m on), and `checkMotion` says so;
+  who stands close to a shelf lifts a thing off it and carries it down through the board's edge, as it is carried about 0.35 m before them: let
+  them stand about a third of their height from it; nothing stops an arm or a thing from passing through a table. A bag swings with the hand, as one stiff piece: its handles do not give, the hand and the arm do
   not feel its weight, its middle is guessed from `by`, and a long stick carried `hanging` nods like a bag.
 - **Wrists in gestures:** `stop` is 53° back and 19° aside on the usual person and 28° aside on the puppet Lotte, whose arm is short.
 - **Coarse body:** `chest` and `underbust` are cut 2 cm lower than on the fine body (each mesh searches its own widest
