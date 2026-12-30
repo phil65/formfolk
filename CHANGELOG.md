@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The test page has things to take (a cup, a glass, a jar, a rod, a mug by its handle, a bag) from a table, a low table, a shelf
+  or the floor, a view of the hand that the camera follows, and a slower clock.
 - Shoulders go along with the arms, however an arm is moved: up and back as it is raised, more so to the side than forward,
   and a hanging arm lets the shoulder down by about 2 cm. The curves were measured with pins in the bones of twelve people
   (Ludewig et al. 2009, J Bone Joint Surg Am 91:378). Hands still get to their places, and `aims` point where they did.

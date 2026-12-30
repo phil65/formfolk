@@ -35,7 +35,7 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   stills, formshot's `--clip` videos. Sheets: `act-*.png`.
 - **Test page** (`demo/`, https://phil65.github.io/formfolk/, every push to `main` deploys it): text on the left with the
   examples and "Another one" (a new seed), the check's messages, sliders made from the schema that write into the text
-  and keep comments, views, poses, moods, the three ways of shading, and a chat (acp-web's `mountAcpChat`, loaded on first use)
+  and keep comments, views (also of the hand), poses, moods, things to take and put back, a slower clock, the three ways of shading, and a chat (acp-web's `mountAcpChat`, loaded on first use)
   with the page tools `get_person`, `set_person`, `look` and `act`. `window.desk` drives the page from a console.
 - **Pack** (`src/figure/pack.ts`): `packFigure` / `unpackFigure`, a figure as bytes for the way from a server to a stage:
   1.9 MB for a dressed person (1.0 MB gzipped), 1.1 MB with the face shapes delivered once (`packShapes`) or left out;

@@ -78,9 +78,37 @@
         </div>
         <div class="group" id="acts" role="group" aria-label="What they do"></div>
         <div class="group">
+          <label
+            >thing
+            <select id="things" aria-label="What there is to take"></select
+          ></label>
+          <label
+            >on
+            <select id="places" aria-label="What it stands on"></select
+          ></label>
+          <label
+            >hand
+            <select id="hand" aria-label="The hand that takes it">
+              <option>right</option>
+              <option>left</option>
+            </select></label
+          >
+          <button id="fetch" title="They go and take it, or put it back where it was">take it</button>
+        </div>
+        <div class="group">
+          <label title="How fast the person's clock goes"
+            >speed
+            <select id="speed">
+              <option value="1">1×</option>
+              <option value="0.5">½×</option>
+              <option value="0.25">¼×</option>
+              <option value="0.1">⅒×</option>
+            </select></label
+          >
           <button id="pause" title="Stops the person's clock">pause</button>
           <output id="clock" title="Seconds on the person's clock"></output>
         </div>
+        <output id="said" hidden></output>
       </div>
       <section id="sliders" aria-label="Fields as sliders">
         <nav id="tabs"></nav>

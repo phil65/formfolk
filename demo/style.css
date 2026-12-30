@@ -224,6 +224,15 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+#said {
+  flex-basis: 100%;
+  color: var(--error);
+  font-size: 12.5px;
+}
+#said[hidden] {
+  display: none;
+}
+
 #sliders {
   position: absolute;
   right: 10px;

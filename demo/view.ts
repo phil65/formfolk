@@ -3,6 +3,7 @@ import {
   Color,
   DirectionalLight,
   GridHelper,
+  type Group,
   HemisphereLight,
   Mesh,
   PCFShadowMap,
@@ -30,6 +31,7 @@ import {
   describeFigure,
   type Figure,
   grownOf,
+  jointsOf,
   judge,
   type Person,
   type Pose,
@@ -40,7 +42,8 @@ import {
   readModel,
   type Vec3,
 } from '../src/index.js'
-import { type FigureObject, figureObject, type FigureObjectOptions } from '../src/three/index.js'
+import { type FigureObject, figureObject, type FigureObjectOptions, placeThing } from '../src/three/index.js'
+import { dispose, KINDS, PLACES } from './things.js'
 
 export type Shading = NonNullable<FigureObjectOptions['shading']>
 
@@ -51,6 +54,8 @@ export interface Doing {
   looks: string
   sitting: boolean
   paused: boolean
+  /** Whether they have a thing of the page in the hand, or are on their way to it. */
+  holding: boolean
 }
 
 /** The person in 3D, as the page uses it. */
@@ -62,6 +67,9 @@ export interface View {
   looks: readonly string[]
   /** What the buttons let them do. */
   acts: readonly string[]
+  /** What there is to take, and what it stands on. */
+  things: readonly string[]
+  places: readonly string[]
   /** How orders are written, for an agent. */
   guide: string
   /** What the body model says about a text without errors: measures no body has. */
@@ -80,15 +88,21 @@ export interface View {
   tell(orders: readonly unknown[]): string
   /** One of `acts`, as a button does it. */
   act(name: string): string
+  /** Puts a thing before them and has them go and take it; while they have one, they put it back where it was. */
+  fetch(kind: string, place: string, hand: 'left' | 'right'): string
+  /** Whether something can be taken now: not while they still put the last thing back. */
+  free(): boolean
   doing(): Doing
   /** Called when what `doing` answers has changed. */
   changed?: () => void
   pause(on: boolean): void
+  /** How fast the person's clock goes, 1 as in life. */
+  speed(share: number): void
   shading(kind: Shading): void
   turn(on: boolean): void
 }
 
-type Frame = 'body' | 'bust' | 'face'
+type Frame = 'body' | 'bust' | 'face' | 'hand'
 
 /** From where a view looks: degrees around the person (0 the front, 90 their left) and upwards, and what it frames. */
 const VIEWS: Record<string, { turn: number; up: number; frame: Frame }> = {
@@ -99,6 +113,8 @@ const VIEWS: Record<string, { turn: number; up: number; frame: Frame }> = {
   bust: { turn: 15, up: 0, frame: 'bust' },
   face: { turn: 0, up: 0, frame: 'face' },
   'face-side': { turn: 90, up: 0, frame: 'face' },
+  // The hand that has something, else the right one, from its own side.
+  hand: { turn: 65, up: 12, frame: 'hand' },
 }
 
 const BUST = ['head', 'neck', 'spine_3', 'left_shoulder', 'right_shoulder']
@@ -112,8 +128,13 @@ const SAID = ['Good morning! How are you today?', 'Hello there, nice to see you.
 /** Pixels of a picture for the agent, each way. */
 const PICTURE = 768
 
-/** The box around the whole body, or around what hangs on the head or the shoulders. */
-function boxOf(figure: Figure, pose: Pose, frame: Frame): Box3 {
+/** Room around what a view frames, as a share of it: around a hand for what is in it. */
+const ROOM = { body: 1.18, bust: 1.35, face: 1.35, hand: 2.2 }
+/** Metres they go to a thing. */
+const APPROACH = 1
+
+/** The box around the whole body, or around what hangs on the head, the shoulders or a hand. */
+function boxOf(figure: Figure, pose: Pose, frame: Frame, side: 'left' | 'right'): Box3 {
   const { joints, skinning } = figure.skeleton
   const box = new Box3()
   const point = new Vector3()
@@ -124,6 +145,7 @@ function boxOf(figure: Figure, pose: Pose, frame: Frame): Box3 {
       const name = joints[skinning[part.joints[v * 4]!]!.follows]!.name
       if (frame === 'face' && name !== 'head') continue
       if (frame === 'bust' && !BUST.includes(name)) continue
+      if (frame === 'hand' && !name.startsWith(`${side}_hand`)) continue
       box.expandByPoint(point.set(at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!))
     }
   }
@@ -198,9 +220,24 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
   /** Where the person stood when the camera last followed them. */
   let stood: Vec3 = [0, 0, 0]
   let sayings = 0
-  /** Every order so far with its second: an actor is nothing but its orders, so a new body can take them all again. */
+  let speed = 1
+  /** The thing of the page, what it stands on, and where they stand to take it. */
+  let fetched: { name: string; thing: Group; base?: Group; at: Vec3; stand: Vec3; facing: number } | undefined
+  let fetches = 0
+  let side: 'left' | 'right' = 'right'
+  /**
+   * Every order so far with its second: an actor is nothing but its orders, so a new body can take them all again. One that
+   * waits for others is a function: a new body may be there later.
+   */
   const told: [given: unknown, at: number][] = []
-  const doing: Doing = { pose: 'stand', feeling: 'calm', looks: 'nothing', sitting: false, paused: false }
+  const doing: Doing = {
+    pose: 'stand',
+    feeling: 'calm',
+    looks: 'nothing',
+    sitting: false,
+    paused: false,
+    holding: false,
+  }
   const pointer = new Vector3(0, 1.5, 3)
   const targets: Record<string, Exclude<Where, Vec3>> = {
     camera: () => [camera.position.x, camera.position.y, camera.position.z],
@@ -237,12 +274,13 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
   ): { from: Vector3; centre: Vector3 } | undefined {
     const view = VIEWS[name]
     if (!view || !figure || !pose || !actor) return undefined
-    const box = boxOf(figure, pose, view.frame)
+    const box = boxOf(figure, pose, view.frame, side)
     const centre = box.getCenter(new Vector3())
     const size = box.getSize(new Vector3())
-    const tall = (Math.max(size.y, Math.max(size.x, size.z) / aspect) * (view.frame === 'body' ? 1.18 : 1.35)) / room
+    const tall = (Math.max(size.y, Math.max(size.x, size.z) / aspect) * ROOM[view.frame]) / room
     const distance = tall / 2 / Math.tan((camera.fov * Math.PI) / 360)
-    const turn = ((view.turn + actor.placeAt(at).facing) * Math.PI) / 180
+    const around = view.frame === 'hand' && side === 'right' ? -view.turn : view.turn
+    const turn = ((around + actor.placeAt(at).facing) * Math.PI) / 180
     const up = (view.up * Math.PI) / 180
     const from = new Vector3(
       centre.x + distance * Math.sin(turn) * Math.cos(up),
@@ -258,6 +296,25 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
   const above = () =>
     1 - (document.querySelector<HTMLElement>('.bar.bottom')?.offsetHeight ?? 0) / Math.max(canvas.clientHeight, 1)
 
+  /** What the camera goes along with: the person, or the hand when that is what is looked at. */
+  function followed(): Vec3 {
+    if (!actor || !figure || !pose) return stood
+    if (VIEWS[viewName]!.frame !== 'hand') return actor.placeAt(clock).at
+    const j = figure.skeleton.joints.findIndex(({ name }) => name === `${side}_hand_middle_1`) * 3
+    const at = jointsOf(figure, pose)
+    return [at[j]!, at[j + 1]!, at[j + 2]!]
+  }
+
+  /** Puts the thing where it is at a second: where it stands, or in the hand. */
+  function place(t: number): void {
+    if (!actor || !fetched) return
+    const { name, thing, at, facing } = fetched
+    if (actor.things.includes(name)) return placeThing(thing, name, actor, t)
+    // A new body may not get to it: then it stays where it stands.
+    thing.position.set(...at)
+    thing.rotation.set(0, (facing * Math.PI) / 180, 0)
+  }
+
   function look(name: string): void {
     const to = standpoint(name, (camera.aspect * free()) / above(), clock, above())
     if (!to) return
@@ -265,6 +322,7 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     camera.position.copy(to.from)
     controls.target.copy(to.centre)
     controls.update()
+    stood = followed()
     framed = true
     dirty = true
   }
@@ -286,8 +344,9 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
   }
 
   /** One order at a second, with what only the page knows: the camera and the pointer as things to look at. */
-  function order(given: unknown, at: number): string {
+  function order(asked: unknown, at: number): string {
     if (!actor) return 'There is nobody yet.'
+    const given = typeof asked === 'function' ? asked(Math.max(at, actor.busyUntil)) : asked
     const name = given && typeof given === 'object' ? Object.keys(given)[0] : undefined
     const fields = name ? (given as Record<string, unknown>)[name] : undefined
     const inner =
@@ -342,6 +401,7 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     if (!actor || !thing) return
     pose = actor.poseAt(clock)
     thing.applyPose(pose)
+    place(clock)
     dirty = true
   }
 
@@ -389,12 +449,12 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     requestAnimationFrame(tick)
     const time = performance.now()
     // A tab that was away does not jump: at most a quarter of a second a frame.
-    if (!doing.paused) clock += Math.min(0.25, (time - drawn) / 1000)
+    if (!doing.paused) clock += speed * Math.min(0.25, (time - drawn) / 1000)
     drawn = time
     if (actor && thing && !doing.paused) {
       repose()
-      // The camera goes with the person, wherever it was turned to.
-      const here = actor.placeAt(clock).at
+      // The camera goes with them, wherever it was turned to.
+      const here = followed()
       const step = new Vector3(here[0] - stood[0], here[1] - stood[1], here[2] - stood[2])
       camera.position.add(step)
       controls.target.add(step)
@@ -411,6 +471,8 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     feelings: FEELINGS,
     looks: LOOKS,
     acts: ACTS,
+    things: Object.keys(KINDS),
+    places: Object.keys(PLACES),
     guide: GUIDE,
     judge: judged,
     show(person) {
@@ -443,6 +505,7 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
         if (at !== undefined) {
           pose = actor.poseAt(at)
           thing.applyPose(pose)
+          place(at)
         }
         const shot = new PerspectiveCamera(camera.fov, 1, camera.near, camera.far)
         const to = standpoint(name, 1, at ?? clock)
@@ -462,6 +525,7 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
         if (at !== undefined && now) {
           pose = now
           thing.applyPose(pose)
+          place(clock)
         }
         draw()
       }
@@ -511,10 +575,70 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
       else orders.push({ gesture: { name, until: name === 'wave' || name === 'clap' ? clock + 3.2 : undefined } })
       return view.tell(orders)
     },
+    fetch(kind, from, hand) {
+      if (!actor || !figure) return 'There is nobody yet.'
+      const before: unknown[] = doing.sitting ? [{ stand: {} }] : []
+      const { at: here, facing } = actor.placeAt(Number.MAX_VALUE)
+      if (doing.holding && fetched) {
+        const { name, at: to, stand, facing: faces } = fetched
+        const away = Math.hypot(here[0] - stand[0], here[2] - stand[2]) > 0.05
+        if (away) before.push({ go: { to: stand, facing: faces } })
+        else if (Math.abs(facing - faces) > 1) before.push({ turn: faces })
+        doing.holding = false
+        return view.tell([...before, (at: number) => ({ put: { thing: name, to, at } })])
+      }
+      const [{ held, make }, { high, ahead, make: base }] = [KINDS[kind]!, PLACES[from]!]
+      if (fetched) {
+        // The one before is gone, and with it what they did with it.
+        for (const one of [fetched.thing, fetched.base]) {
+          if (!one) continue
+          scene.remove(one)
+          dispose(one)
+        }
+        const old = told.filter(([given]) => typeof given === 'function')
+        for (const one of old) told.splice(told.indexOf(one), 1)
+      }
+      const tall = figure.measures.height
+      const angle = (facing * Math.PI) / 180
+      const beyond = (metres: number, aside: number): Vec3 => [
+        here[0] + Math.sin(angle) * metres + Math.cos(angle) * aside,
+        0,
+        here[2] + Math.cos(angle) * metres - Math.sin(angle) * aside,
+      ]
+      const aside = (hand === 'left' ? 1 : -1) * (held.carry ? 0.17 : 0.1) * tall
+      const [x, , z] = beyond(APPROACH + ahead * tall, aside)
+      const at: Vec3 = [x, high(tall), z]
+      const name = `${kind.replace(/^an? /, '').split(',')[0]!.split(' ')[0]!} ${++fetches}`
+      const thing = make()
+      const stands = base?.(at[1])
+      if (stands) {
+        // Its front edge is a hand's breadth before the thing.
+        const deep = new Box3().setFromObject(stands).getSize(new Vector3()).z
+        stands.position.set(...beyond(APPROACH + ahead * tall + deep / 2 - 0.1, 0))
+        stands.rotation.y = angle
+        scene.add(stands)
+      }
+      scene.add(thing)
+      fetched = { name, thing, base: stands, at, stand: beyond(APPROACH, 0), facing }
+      side = hand
+      doing.holding = true
+      const said = view.tell([
+        ...before,
+        { go: { to: fetched.stand, facing } },
+        (soon: number) => ({ take: { thing: name, from: at, facing, hand, at: soon, ...held } }),
+      ])
+      if (!actor.things.includes(name)) doing.holding = false
+      view.changed?.()
+      return said
+    },
+    free: () => doing.holding || !actor || clock >= actor.busyUntil,
     doing: () => ({ ...doing }),
     pause(on) {
       doing.paused = on
       view.changed?.()
+    },
+    speed(share) {
+      speed = share
     },
     shading(kind) {
       shading = kind

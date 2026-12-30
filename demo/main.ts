@@ -159,6 +159,22 @@ if (view) {
   const looks = picker('looks', stage.looks, (look) => stage.tell([{ look: look === 'nothing' ? null : look }]))
   choice($('acts'), stage.acts, (name) => stage.act(name))
   const sit = [...$('acts').children].find((button) => button.textContent === 'sit')
+  const things = picker('things', stage.things, () => {})
+  const places = picker('places', stage.places, () => {})
+  const fetch = $<HTMLButtonElement>('fetch')
+  const said = $<HTMLOutputElement>('said')
+  fetch.addEventListener('click', () => {
+    const hand = $<HTMLSelectElement>('hand').value as 'left' | 'right'
+    const not = stage
+      .fetch(things.value, places.value, hand)
+      .split('\n')
+      .filter((line) => line.startsWith('Not done'))
+    said.textContent = not.join(' ')
+    said.hidden = !not.length
+  })
+  $<HTMLSelectElement>('speed').addEventListener('change', (event) =>
+    stage.speed(Number((event.target as HTMLSelectElement).value)),
+  )
   const pause = $<HTMLButtonElement>('pause')
   pause.addEventListener('click', () => stage.pause(!stage.doing().paused))
   // The controls show what the person does, whoever told them: a button, or the agent.
@@ -168,6 +184,8 @@ if (view) {
     feelings.value = doing.feeling
     if (![...looks.options].some((option) => option.value === doing.looks)) looks.add(new Option(doing.looks))
     looks.value = doing.looks
+    fetch.textContent = doing.holding ? 'put it back' : 'take it'
+    for (const id of ['things', 'places', 'hand']) $<HTMLSelectElement>(id).disabled = doing.holding
     if (sit) sit.textContent = doing.sitting ? 'stand up' : 'sit'
     pause.textContent = doing.paused ? 'go on' : 'pause'
     pause.setAttribute('aria-pressed', String(doing.paused))
@@ -175,6 +193,7 @@ if (view) {
   const clock = $<HTMLOutputElement>('clock')
   setInterval(() => {
     clock.textContent = `${stage.now().toFixed(1)} s`
+    fetch.disabled = !stage.free()
   }, 100)
   $<HTMLSelectElement>('shading').addEventListener('change', (event) =>
     stage.shading((event.target as HTMLSelectElement).value as Shading),
