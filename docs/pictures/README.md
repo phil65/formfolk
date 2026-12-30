@@ -155,3 +155,4 @@ The sixteen test people (`TEST_PEOPLE`) as the programs of `examples/figures/` d
 | --- | --- | --- |
 | `figures-blocks.png` | people of blocks | `bun scripts/try.ts examples/figures/blocks.figure.ts --quick --pictures sheets`, its `blocks-people.png` |
 | `figures-sticks.png` | stick people | `bun scripts/try.ts examples/figures/sticks.figure.ts --quick --pictures sheets`, its `sticks-people.png` |
+| `clips-trial.png` | four clips of Booca All Sports (booca.org, CC BY 4.0) on a formfolk figure, `../ideas.md`, "Clips" | not by `shot.ts` alone: `examples/anna.person.yaml` in the poses of `../evidence/clip-retarget.ts` |

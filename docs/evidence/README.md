@@ -11,3 +11,4 @@ ones run with numpy and scipy in a folder that has `gnm_body.npz`, `gnm_head.npz
 | `rig-check.py` | the rig formula of the design against GNM's own code: at most 0.0009 mm apart |
 | `keep-face.py`, `simplify.mjs` | 37,105 / 20,087 / 12,571 / 7,552 vertices with the moving face kept |
 | `sizes.py` | bytes of model and figure |
+| `clip-retarget.ts` | of 2026-12-30, with Bun: recorded and hand-made clips on our figures, and how far their feet slide (`../ideas.md`, "Clips") |

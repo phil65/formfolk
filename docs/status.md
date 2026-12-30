@@ -125,6 +125,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 
 ## Next steps
 
+Ideas for motion that are not decided yet, small ones first: `ideas.md`.
+
 1. The first host: people on a film stage (design §11). Built on 0.2.0 and in its main since 2026-12-28: the server builds and
    packs, the stage unpacks and plays, the coarse body by default, the face shapes once per film.
 2. Fixes by what that film shows (below), then hair (curls), the skirt's hem.
@@ -152,7 +154,7 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
     Quaternius Universal Animation Library has 45 clips (CC0), the larger libraries cost money (CC0 as well). Clips
     would give a better run and more gestures, at the price of a retarget and more bytes, and feet stay planned by
     code either way (design §4, Motion). Recorded motion is a third way: CMU's motion capture database, first of all
-    as a measure for what the code does (same place).
+    as a measure for what the code does (same place). Tried since: clips of a third source play on our figures (`ideas.md`, "Clips").
   - **Adults only:** children are wanted. As puppets they are there (above); natural children are a later job with
     measures of their own, since the body model has none.
 
