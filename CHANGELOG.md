@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- `checkMotion` has a new finding, `wrist`: a hand bent or turned against its forearm farther than a wrist and a forearm go (70°
+  up or down, 30° to a side, 90° of turn either way). Its message says which way, how far and when, and names an `elbow`
+  for the gesture's `reach` when another one is enough. Its `unit` is `°`, a new one beside `cm` and `s`. It also speaks of most
+  things that are taken or put down: the hand is bent too far aside on the way there.
+
 ## [0.12.0] - 2026-12-29
 
 - What hangs from a hand swings: a bag taken with `carry: 'hanging'` goes forward and back with a walk, out in a turn, and

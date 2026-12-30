@@ -7,6 +7,7 @@ import { jumps, type Moment, momentOf, type MotionPart, slid, type Stance, stanc
 import { type Side, SIDES } from './rig.js'
 import { type Held, joined, runsOf } from './spans.js'
 import { shown, type Heard, toldOf } from './told.js'
+import { passing, tooFar, wristAdvice, wristsIn, wristWords } from './wrists.js'
 
 export type { MotionPart }
 
@@ -15,16 +16,20 @@ export interface MotionFinding {
   /**
    * `slide`: a foot that is on the ground moves over it. `ground`: a foot is under the ground. `jump`: a part is
    * somewhere else at once. `reach`: a hand does not get where it was told. `inside`: a hand is in the own head or
-   * trunk. `clash`: two orders want the same arm, and one of them does not show.
+   * trunk. `clash`: two orders want the same arm, and one of them does not show. `wrist`: a hand is bent or turned
+   * against its forearm farther than a wrist and a forearm go.
    */
-  kind: 'slide' | 'ground' | 'jump' | 'reach' | 'inside' | 'clash'
+  kind: 'slide' | 'ground' | 'jump' | 'reach' | 'inside' | 'clash' | 'wrist'
   part: MotionPart
   /** The seconds it holds. */
   from: number
   until: number
-  /** How far it slides in all, how deep it is, how far it jumps, how much is missing; for a clash its seconds. */
+  /**
+   * How far it slides in all, how deep it is, how far it jumps, how much is missing; for a clash its seconds, for a
+   * wrist the degrees of what is farthest over what it can do.
+   */
   amount: number
-  unit: 'cm' | 's'
+  unit: 'cm' | 's' | '°'
   /** All of that in words, and what to do about it. */
   message: string
 }
@@ -64,6 +69,12 @@ const place = (p: Vec3) => `[${p.map(s).join(', ')}]`
 const when = ({ from, until }: { from: number; until: number }) =>
   until - from < 0.05 ? `at ${s(from)} s` : `from ${s(from)} s to ${s(until)} s`
 
+/** An amount in the unit its kind has. */
+function sized(kind: MotionFinding['kind'], amount: number): Pick<MotionFinding, 'amount' | 'unit'> {
+  if (kind === 'clash') return { amount: Math.round(amount * 100) / 100, unit: 's' }
+  return kind === 'wrist' ? { amount: Math.round(amount), unit: '°' } : { amount: cm(amount), unit: 'cm' }
+}
+
 /** Everything looked at, and where what was found goes. */
 interface Checked {
   actor: Actor
@@ -77,7 +88,7 @@ interface Checked {
   say: (kind: MotionFinding['kind'], part: MotionPart, held: Held, message: string) => void
 }
 
-/** What is wrong in how somebody moves in a span of seconds: feet, jumps, hands, and orders that want the same arm. */
+/** What is wrong in how somebody moves in a span of seconds: feet, jumps, hands, wrists, and orders that want the same arm. */
 export function checkMotion(actor: Actor, options: CheckOptions = {}): MotionReport {
   const told = toldOf(actor)
   if (!told) throw new Error('checkMotion needs the actor that createActor gave, not a copy of it: hand in that one')
@@ -90,22 +101,19 @@ export function checkMotion(actor: Actor, options: CheckOptions = {}): MotionRep
   const findings: MotionFinding[] = []
   const say: Checked['say'] = (kind, part, held, message) => {
     const [start, end] = [held.from, held.until].map((t) => Math.round(t * 1000) / 1000) as [number, number]
-    const sized =
-      kind === 'clash'
-        ? { amount: Math.round(held.amount * 100) / 100, unit: 's' as const }
-        : { amount: cm(held.amount), unit: 'cm' as const }
-    findings.push({ kind, part, from: start, until: end, ...sized, message })
+    findings.push({ kind, part, from: start, until: end, ...sized(kind, held.amount), message })
   }
   const checked = { actor, told, from, until, step, second, frames, moments, say }
   checkFeet(checked, checkJumps(checked))
   checkReaches(checked)
   checkInside(checked)
+  checkWrists(checked)
   checkClashes(checked)
   findings.sort((a, b) => a.from - b.from)
   return {
     ok: findings.length === 0,
     findings,
-    measured: `${actor.figure.name ?? 'The person'} from ${s(from)} s to ${s(until)} s, looked at ${count} times: feet on the ground, jumps of hips, head, hands and feet, where hands reach (${told.reaches.length} told), hands in head or trunk, orders for the same arm.`,
+    measured: `${actor.figure.name ?? 'The person'} from ${s(from)} s to ${s(until)} s, looked at ${count} times: feet on the ground, jumps of hips, head, hands and feet, where hands reach (${told.reaches.length} told), hands in head or trunk, how far wrists bend and forearms turn, orders for the same arm.`,
   }
 }
 
@@ -242,6 +250,23 @@ function checkInside({ actor, told, second, frames, say }: Checked): void {
           `The ${side} hand is about ${cm(held.amount)} cm inside their own ${part} ${when(held)}: write a place farther from the body for it (the wrist gets there, the fingers go on from it), or take another gesture.`,
         )
       }
+    }
+  }
+}
+
+function checkWrists({ told, second, frames, say }: Checked): void {
+  for (const side of SIDES) {
+    const wrists = wristsIn(told.rig, side, frames)
+    const far = tooFar(wrists)
+    const real = runsOf(far, second).filter((held) => !passing(held))
+    for (const held of joined(real, GAP)) {
+      const looks = [...far.keys()].filter((i) => far[i] && held.from <= second(i) && second(i) <= held.until)
+      // What to do is said for the middle of that time: at its ends the hand is on its way.
+      const middle = looks[looks.length >> 1]!
+      const { worst, words } = wristWords(looks.map((i) => wrists[i]!))
+      const advice = wristAdvice(told, side, second(middle), frames[middle]!)
+      const message = `The ${side} hand is ${words} against its forearm ${when(held)}: ${advice}.`
+      say('wrist', `${side} hand`, { ...held, amount: worst }, message)
     }
   }
 }

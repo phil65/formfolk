@@ -6,8 +6,11 @@ import {
   checkMotion,
   createActor,
   GAITS,
+  type GestureKey,
   GESTURE_NAMES,
+  type HandPlace,
   makeGesture,
+  type MotionFinding,
   rigOf,
   tell,
 } from '../src/act'
@@ -29,18 +32,23 @@ const kinds = (tells: (actor: Actor) => unknown, options?: ActorOptions) => [
   ...new Set(checked(tells, options).map(({ kind, part }) => `${kind} ${part}`)),
 ]
 
-/** Nothing is said about any of the example people, idle ones included. */
-function silent(ways: Record<string, (actor: Actor) => unknown>, options?: ActorOptions, step?: number) {
+/** Nothing is said about any of the example people, idle ones included, but what is `known`. */
+function silent(
+  ways: Record<string, (actor: Actor) => unknown>,
+  options?: ActorOptions,
+  step?: number,
+  known: (name: string | undefined, finding: MotionFinding) => boolean = () => false,
+) {
   for (const figure of people) {
     for (const [name, tells] of Object.entries(ways)) {
       const actor = createActor(figure, options)
       tells(actor)
       const { ok, findings } = checkMotion(actor, step ? { step } : {})
+      expect(ok).toBe(findings.length === 0)
       expect(
-        findings.map(({ message }) => message),
+        findings.filter((finding) => !known(figure.name, finding)).map(({ message }) => message),
         `${figure.name}, ${name}`,
       ).toEqual([])
-      expect(ok).toBe(true)
     }
   }
 }
@@ -65,7 +73,7 @@ test('silent: every gait, steps back and aside, turns', () => silent(WAYS), 60_0
 test('silent: the same with fewer looks', () => silent(WAYS, {}, 1 / 30), 60_000)
 
 test('silent: sitting down and getting up, and every gesture, standing, going and seated', () => {
-  silent({
+  const ways: typeof WAYS = {
     sit: (actor) => actor.sit({ at: 0, until: 2.5 }),
     'high seat': (actor) => actor.sit({ at: 0, height: 0.7, until: 2.5 }),
     gestures: (actor) => {
@@ -78,8 +86,18 @@ test('silent: sitting down and getting up, and every gesture, standing, going an
       actor.gesture('wave', { at: 1 })
     },
     'claps on a seat': (actor) => actor.gesture('clap', { at: actor.sit({ at: 0 }) }),
-  })
+  }
+  silent(ways, {}, undefined, (name, { kind }) => name === 'Lotte' && kind === 'wrist')
 }, 60_000)
+
+test('known: the short arm of one puppet can not hold a hand up to stop somebody', () => {
+  const actor = createActor(people.find(({ name }) => name === 'Lotte')!)
+  actor.gesture('stop', { at: 0 })
+  const { findings } = checkMotion(actor)
+  expect(findings.map(({ kind, part }) => `${kind} ${part}`)).toEqual(['wrist right hand'])
+  expect(findings[0]!.amount).toBeGreaterThan(33)
+  expect(findings[0]!.amount).toBeLessThan(40)
+})
 
 test('silent: on a slope and on stairs, where swinging feet know nothing of the edges', () => {
   const some = { walk: WAYS.walk!, run: WAYS.run!, back: WAYS.back!, turn: WAYS.turn! }
@@ -169,6 +187,93 @@ test('a hand in the own head or trunk', () => {
   const [belly] = checked((actor) => actor.reach([0, 1.1, 0], { at: 1, until: 3, hand: 'left' }))
   expect(belly).toMatchObject({ kind: 'inside', part: 'left hand' })
   expect(belly!.message).toMatch(/inside their own trunk/)
+})
+
+/** What is said of a gesture that holds one key for most of two seconds. */
+const held = (key: Omit<GestureKey, 'at'>, hand: 'left' | 'right' = 'right') =>
+  checked((actor) => actor.gesture({ seconds: 2, keys: [0.3, 0.7].map((at) => ({ at, ...key })) }, { at: 0, hand }))
+const BENT: Record<string, { place: HandPlace; about: number; says: RegExp }> = {
+  back: {
+    place: { at: [-0.25, 0.1, 0.42], fingers: [0, 1, 0], palm: [0, 0, 1] },
+    about: 97,
+    says: /bent \d+° back \(a wrist goes about 70°\)/,
+  },
+  'to the palm': {
+    place: { at: [-0.2, 0.1, 0.35], fingers: [0, -1, 0.1], palm: [0, 0, -1] },
+    about: 117,
+    says: /bent \d+° towards the palm/,
+  },
+  'to the thumb': {
+    place: { at: [-0.2, 0, 0.4], fingers: [1, 0, 0.3], palm: [0, -1, 0] },
+    about: 64,
+    says: /bent \d+° towards the thumb \(a wrist goes about 30°\)/,
+  },
+  'to the little finger': {
+    place: { at: [-0.2, 0, 0.4], fingers: [-1, 0, 0.6], palm: [0, -1, 0] },
+    about: 88,
+    says: /bent \d+° towards the little finger/,
+  },
+  outward: {
+    place: { at: [-0.15, -0.05, 0.4], fingers: [0, 0, 1], palm: [0, 1, 0] },
+    about: 120,
+    says: /turned \d+° outward, past palm up \(a forearm goes about 90°/,
+  },
+  inward: {
+    place: { at: [-0.15, 0, 0.4], fingers: [0.3, 0, 1], palm: [-1, 0, 0] },
+    about: 146,
+    says: /turned \d+° inward, past palm down/,
+  },
+}
+
+test('a hand bent or turned farther than a wrist goes: which way, how far, when, on both sides', () => {
+  for (const [name, { place, about, says }] of Object.entries(BENT)) {
+    for (const hand of ['right', 'left'] as const) {
+      const findings = held({ reach: { right: place } }, hand)
+      expect(
+        findings.map(({ kind, part }) => `${kind} ${part}`),
+        name,
+      ).toEqual([`wrist ${hand} hand`])
+      const [{ amount, unit, from, until, message }] = findings as [MotionFinding]
+      expect(unit).toBe('°')
+      expect(Math.abs(amount - about), `${name}: ${amount}`).toBeLessThan(4)
+      expect(from).toBeLessThan(0.6)
+      expect(until).toBeGreaterThan(1.4)
+      expect(message).toMatch(says)
+      expect(message).toMatch(/change .*palm or fingers/i)
+    }
+  }
+})
+
+test('a hand near what a wrist can do is fine, and the elbow a finding names is enough', () => {
+  const near: HandPlace = { at: [-0.25, 0.3, 0.42], fingers: [0, 1, 0], palm: [0, 0, 1] }
+  const { place } = BENT.outward!
+  for (const hand of ['right', 'left'] as const) {
+    expect(held({ reach: { right: near } }, hand)).toEqual([])
+    const [{ message }] = held({ reach: { right: place } }, hand) as [MotionFinding]
+    const [x, y, z] = /elbow: \[(.*?)\]/.exec(message)![1]!.split(',').map(Number) as [number, number, number]
+    expect(held({ reach: { right: { ...place, elbow: [hand === 'left' ? 0 - x : x, y, z] } } }, hand)).toEqual([])
+  }
+})
+
+test('a hand that a gesture turns by itself, and one that is past the limit for a moment only', () => {
+  const back = { turns: { right_hand: [0, 0, -80] as const } }
+  const [turned, ...more] = held(back)
+  expect(more).toEqual([])
+  expect(turned!.message).toMatch(/bent 7\d° back .* the gesture turns the hand and leaves the arm as it is/)
+  const flick = [
+    { at: 0.45, turns: { right_hand: [0, 0, 0] as const } },
+    { at: 0.5, ...back },
+    { at: 0.55, turns: { right_hand: [0, 0, 0] as const } },
+  ]
+  expect(checked((actor) => actor.gesture({ seconds: 2, keys: flick }, { at: 0 }))).toEqual([])
+})
+
+test('a thing taken from a low place close by bends the wrist, one at the height of the chest does not', () => {
+  const [low, ...more] = checked((actor) => actor.take('cup', { at: 0, from: [-0.17, 0.85, 0.3] }))
+  expect(more).toEqual([])
+  expect(low).toMatchObject({ kind: 'wrist', part: 'right hand' })
+  expect(low!.message).toMatch(/towards the thumb .* on its way to or from "cup"\. Have them stand farther/)
+  expect(checked((actor) => actor.take('cup', { at: 0, from: [-0.17, 1.15, 0.4] }))).toEqual([])
 })
 
 test('two orders for one arm: which one does not show, and when', () => {

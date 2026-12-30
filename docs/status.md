@@ -31,7 +31,7 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   lashes that follow the face shapes; blush, lips, iris with rim and pupil. Sheets: `hair-*.png`, `looks-*.png`.
 - **Acting** (`src/act/`, entry `formfolk/act`): `createActor(figure)` with orders as calls or as data (`tell`), a pure
   function of orders and seconds: idle by manner and seed, `look`, `feel`, a walk made by code (six gaits from a stroll to a sprint, feet that
-  stay put and roll from heel to toes, on slopes too, starts and stops over several steps, a run with a flight, steps back and aside), turn, sit (with legs that hang from a high seat) and stand, gestures (six built in, or written as data: keys that put a hand at a place, with an ease), eight shapes of a hand with a thumb that closes, `say`. `scripts/shot.ts --order … --at …` makes
+  stay put and roll from heel to toes, on slopes too, starts and stops over several steps, a run with a flight, steps back and aside), turn, sit (with legs that hang from a high seat) and stand, gestures (six built in, or written as data: keys that put a hand at a place, with an ease), eight shapes of a hand with a thumb that closes, `say`, and `checkMotion`, which finds what looks wrong, wrists bent or turned too far since 2026-12-30. `scripts/shot.ts --order … --at …` makes
   stills, formshot's `--clip` videos. Sheets: `act-*.png`.
 - **Test page** (`demo/`, https://phil65.github.io/formfolk/, every push to `main` deploys it): text on the left with the
   examples and "Another one" (a new seed), the check's messages, sliders made from the schema that write into the text
@@ -100,9 +100,12 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   by 3 cm at such speeds. A sprint starts out of standing with a walked step, not with a push from bent legs, and nobody
   leans back to stop; one tight bend makes a runner slower on the whole way, not only there. Arms stop when the feet do; they do not swing out.
 - **Things in a hand:** around something thicker than about 3 cm the thumb stands up along it instead of going round; open
-  fingers on their way to a mug's handle pass through the mug; nothing stops an arm or a
+  fingers on their way to a mug's handle pass through the mug; a hand that takes or puts something stays level whatever the
+  forearm does, so the wrist bends 40 to 75° aside (a cup on a table 0.3 m ahead: 67°), and `checkMotion` says so; nothing stops an arm or a
   thing from passing through a table. A bag swings with the hand, as one stiff piece: its handles do not give, the hand and the arm do
   not feel its weight, its middle is guessed from `by`, and a long stick carried `hanging` nods like a bag.
+- **Wrists in gestures:** `stop` is near what a wrist can do: 64° back and 29° aside on the usual person, over it on the puppet
+  Lotte (36° aside).
 - **Coarse body:** `chest` and `underbust` are cut 2 cm lower than on the fine body (each mesh searches its own widest
   chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
   Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the

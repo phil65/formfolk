@@ -9,7 +9,6 @@ them. formfolk grows any person and has no clips, so it is the other half of the
 
 | | Idea | Size | Needs their data |
 | --- | --- | --- | --- |
-| 1 | [Wrists and forearms have limits](#1-wrists-and-forearms-have-limits) | small | no |
 | 2 | [Shoulders follow the arms](#2-shoulders-follow-the-arms) | small | no |
 | 3 | [Knees and elbows that lock or snap](#3-knees-and-elbows-that-lock-or-snap) | small | no |
 | 4 | [What got worse](#4-what-got-worse) | small | no |
@@ -21,29 +20,6 @@ them. formfolk grows any person and has no clips, so it is the other half of the
 | 10 | [Two people who touch](#10-two-people-who-touch) | large | no |
 
 ## Low-hanging fruit
-
-### 1. Wrists and forearms have limits
-
-`checkMotion` finds feet, jumps, reaches, hands in the body and clashes. It says nothing of a hand that is bent or turned
-as no hand can be, and a gesture written as data gets there easily: `reach` takes any `fingers` and `palm`, and
-`placeHand` turns the hand to them whatever the forearm does.
-
-Their limits: 70° up or down (about 90° where the palm carries weight), 30° sideways with short peaks to 40°, and a
-forearm turned more than 180° is wrung the wrong way round. By their account every number they had was green while
-forearms were wound up by 270°, until somebody looked.
-
-Measured on our own gestures (usual person, the hand's turn under the forearm against the A-pose):
-
-| Gesture | Bent | Turned |
-| --- | --- | --- |
-| `wave` | 13° | 0° |
-| `clap` | 43° | 48° |
-| `stop` | 69° | 90° |
-
-So `stop` is at the edge already. **To do:** a finding `wrist` in `src/act/check.ts` (a `Stance` has the turns it needs),
-with a message that says what helps: move the elbow (`elbow` in a `HandPlace`), not the hand alone. **To settle:** the
-limit for turning, as our zero is the A-pose and theirs a T-pose with the palm forward; and whether `placeHand` should
-move the elbow by itself when the hand would be turned too far (they do that, `ellbogen_mit` in `tools/greifer.py`).
 
 ### 2. Shoulders follow the arms
 

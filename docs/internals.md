@@ -326,12 +326,23 @@ for an agent's prompt.
 
 **Checking.** `checkMotion(anna, { from: 0, until: 12 })` looks at an actor sixty times a second and answers
 `{ ok, findings, measured }`, for a host to hand to the agent that wrote the orders. A finding has `kind` (`slide`,
-`ground`, `jump`, `reach`, `inside`, `clash`), `part` (`left foot`), `from` and `until`, `amount` with its `unit`, and a
-`message` that says what to do. It measures the pose (`moments.ts`) and reads the orders (`clashes.ts`), so it wants the
-actor itself, not a copy. Ways, turns, seats and gestures of its own are silent on the example people; a named pose is
-not when it is blended in or lies over a walk, as its feet do slide then. Head and trunk are simple forms as large as
+`ground`, `jump`, `reach`, `inside`, `clash`, `wrist`), `part` (`left foot`), `from` and `until`, `amount` with its `unit`
+(`cm`, `s`, `°`), and a `message` that says what to do. It measures the pose (`moments.ts`) and reads the orders (`clashes.ts`), so it wants the
+actor itself, not a copy. Ways, turns, seats and gestures of its own are silent on the example people, but for `stop` on
+the puppet Lotte (`wrist`, below); a named pose is not when it is blended in or lies over a walk, as its feet do slide then. Head and trunk are simple forms as large as
 their vertices (`forms.ts`): only a hand 3 cm deep in the head or 6 cm in the trunk counts. A foot that swings, and one
 across the edge of a stair, is left out: steps know nothing of edges, and nobody who writes orders can change that.
+
+A `wrist` (`wrists.ts`) is a hand bent more than 70° back or towards the palm, more than 30° towards the thumb or the
+little finger, or turned more than 90° about its forearm. The first two are the limits of Booca All Sports, measured
+apart, with the hand as it was grown as zero. For the turn zero is a hand held out to be shaken: there the palm faces along
+the axis of the elbow, a forearm goes about as far to either side, and its whole way is 180°. So it is counted from the
+elbow as it is bent, and not from the A-pose, whose palm is 17° outward of that. It has to be: an arm here gets to a
+place by the shortest turns and never turns the upper arm about itself, so the hand's turn under the forearm alone can be far off
+(thumb down with the elbow out is 156° by that, and 92° in truth). An elbow bent less than 30° says nothing
+of the turn, as the whole arm can turn then. Three degrees over a limit are nothing, and neither is a peak of up to 10°
+that is over within a quarter of a second. A hand that nothing turns is left out. Taking and putting
+a thing is not silent: the hand stays level then whatever the forearm does, which bends it 40 to 75° aside.
 
 **Two passes.** The first (`legs.ts`, `steps.ts`, `way.ts`) knows only ways, turns and seats: where the person is,
 where they face, and every footprint with four times (heel off, toes off, heel lands, flat). `placeAt` and `headAt`
