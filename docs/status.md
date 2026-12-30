@@ -99,13 +99,14 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   walk of more than about 2 m/s and a sprint of more than about 7 only get quicker), and a swinging foot may cut its way short
   by 3 cm at such speeds. A sprint starts out of standing with a walked step, not with a push from bent legs, and nobody
   leans back to stop; one tight bend makes a runner slower on the whole way, not only there. Arms stop when the feet do; they do not swing out.
+- **Shoulders** follow the arms by numbers for slow arms of healthy people; behind the back and across the chest nothing was
+  measured, and there they go as aside and as forward. The turn of the collar bone about itself is left out.
 - **Things in a hand:** around something thicker than about 3 cm the thumb stands up along it instead of going round; open
   fingers on their way to a mug's handle pass through the mug; a hand that takes or puts something stays level whatever the
   forearm does, so the wrist bends 40 to 75° aside (a cup on a table 0.3 m ahead: 67°), and `checkMotion` says so; nothing stops an arm or a
   thing from passing through a table. A bag swings with the hand, as one stiff piece: its handles do not give, the hand and the arm do
   not feel its weight, its middle is guessed from `by`, and a long stick carried `hanging` nods like a bag.
-- **Wrists in gestures:** `stop` is near what a wrist can do: 64° back and 29° aside on the usual person, over it on the puppet
-  Lotte (36° aside).
+- **Wrists in gestures:** `stop` is 53° back and 19° aside on the usual person and 28° aside on the puppet Lotte, whose arm is short.
 - **Coarse body:** `chest` and `underbust` are cut 2 cm lower than on the fine body (each mesh searches its own widest
   chest), so a person who gives them differs a little between the two; edges of clothes are angular from near.
   Cutting the coarse body at the fine body's height was tried and is worse: there the coarse trunk ends against the

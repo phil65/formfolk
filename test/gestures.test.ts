@@ -13,6 +13,7 @@ import {
   tell,
 } from '../src/act'
 import { gestureAt } from '../src/act/gestures'
+import { Body } from '../src/act/rig'
 import { buildFigure, type Figure, jointsOf, type Pose, standPose } from '../src/figure'
 import { JOINTS } from '../src/model'
 import { model } from './body'
@@ -96,9 +97,9 @@ const placesOf = (figure: Figure, pose: Pose) => {
 }
 /** Where the joints are in one key of a gesture, on somebody who stands and does nothing else. */
 function keyed(figure: Figure, made: Made, key = 0) {
-  const pose = standPose(figure)
-  made.joints.forEach((j, i) => pose.turns.set(made.turns[key]![i]!, j * 4))
-  return placesOf(figure, pose)
+  const body = new Body(rigOf(figure))
+  made.joints.forEach((j, i) => body.set(j, made.turns[key]![i]!))
+  return placesOf(figure, { ...standPose(figure), turns: body.shown() })
 }
 const held = (reach: Gesture['keys'][number]['reach'], more: Partial<Gesture['keys'][number]> = {}): Gesture => ({
   seconds: 2,
@@ -122,7 +123,8 @@ test('a key puts the middle of a hand where it says, on a small person, a tall o
     const across = sub(at('right_hand_index_1'), at('right_hand_pinky_1'))
     expect(dot(unit(cross(across, fingers)), [0, 0, 1])).toBeGreaterThan(0.9)
     // The other arm hangs as before.
-    expect(far(at('left_hand'), placesOf(figure, standPose(figure))('left_hand'))).toBeLessThan(1e-6)
+    const hangs = placesOf(figure, { ...standPose(figure), turns: new Body(rigOf(figure)).shown() })
+    expect(far(at('left_hand'), hangs('left_hand'))).toBeLessThan(1e-6)
   }
 })
 

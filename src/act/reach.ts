@@ -1,9 +1,8 @@
 import { about, add, between, cross, dot, inverse, length, scaled, sub, times, turned, unit } from '../figure/math.js'
-import { jointsOf } from '../figure/pose.js'
 import type { JointName, Pose, Quat, Vec3 } from '../figure/types.js'
 import { handAxes } from './hands.js'
-import { middle } from './limbs.js'
-import type { Rig, Side } from './rig.js'
+import { across, middle } from './limbs.js'
+import { Body, type Rig, type Side } from './rig.js'
 
 /**
  * Where a hand is in a key of a gesture. Directions are the person's own, as they stand upright: x to their left, y up,
@@ -35,15 +34,6 @@ function larger({ figure, rest, joint }: Rig, from: JointName): number {
   return length(sub(rest[joint.left_eye]!, rest[joint.right_eye]!)) / EYES.apart || 1
 }
 
-/** How a joint stands in a pose of somebody who stands upright, facing +z. */
-function standing(rig: Rig, pose: Pose, j: number): Quat {
-  let q: Quat = [0, 0, 0, 1]
-  for (let at = j; at >= 0; at = rig.parent[at]!) {
-    q = times([pose.turns[at * 4]!, pose.turns[at * 4 + 1]!, pose.turns[at * 4 + 2]!, pose.turns[at * 4 + 3]!], q)
-  }
-  return q
-}
-
 /** The turn about `axis` that brings `from` as near to `to` as it gets. */
 function twist(axis: Vec3, from: Vec3, to: Vec3): Quat {
   const flat = (v: Vec3): Vec3 => sub(v, scaled(axis, dot(v, axis)))
@@ -60,22 +50,27 @@ export function placeHand(rig: Rig, pose: Pose, side: Side, place: HandPlace): v
   const { figure, joint, rest } = rig
   const arm = rig.arms[side]
   const from = place.from ?? 'spine_3'
-  const places = jointsOf(figure, pose)
-  const at = (j: number): Vec3 => [places[j * 3]!, places[j * 3 + 1]!, places[j * 3 + 2]!]
-  const to = add(at(joint[from]), scaled(place.at, larger(rig, from)))
+  const body = new Body(rig)
+  body.turns.set(pose.turns)
+  body.move(pose.root)
+  const to = add(body.place(joint[from]), scaled(place.at, larger(rig, from)))
   const out = side === 'left' ? 1 : -1
-  const pole = place.elbow ?? [0.6 * out, -0.6, -0.5]
-  const shoulder = at(arm.arm)
-  const under = standing(rig, pose, rig.parent[arm.arm]!)
+  let pole = place.elbow ?? [0.6 * out, -0.6, -0.5]
+  const under = body.world(arm.shoulder)
   const axes = handAxes(figure, side)
   /** From the wrist to the middle of the hand, as the figure was grown. */
   const palm = sub(rest[joint[`${side}_hand_middle_1`]]!, rest[arm.hand]!)
+  let shoulder = body.place(arm.arm)
   let wrist = to
   let [upper, fore, hand] = [under, under, under]
-  // Where the wrist has to be depends on how the hand lies, and that on the forearm: a few rounds settle it.
-  for (let round = 0; round < 8; round++) {
+  // Where the wrist has to be depends on how the hand lies, and that on the forearm; where the arm starts
+  // depends on where it points: a few rounds settle it.
+  for (let round = 0; round < 12; round++) {
+    // Near the pole a little of that would throw the elbow about: so it keeps its side once the hand is almost there.
+    if (round === 4) pole = across(sub(wrist, shoulder), pole)
     const { middle: elbow, end } = middle(shoulder, wrist, arm.upper, arm.fore, pole)
     upper = times(between(turned(under, arm.upperRest), sub(elbow, shoulder)), under)
+    shoulder = body.startOf(arm, sub(elbow, shoulder))
     fore = times(between(turned(upper, arm.foreRest), sub(end, elbow)), upper)
     hand = fore
     if (place.fingers) hand = times(between(turned(fore, axes.along), place.fingers), fore)

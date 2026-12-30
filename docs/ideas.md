@@ -10,7 +10,6 @@ them. formfolk grows any person and has no clips, so it is the other half of the
 | | Idea | Size | Needs their data |
 | --- | --- | --- | --- |
 | 11 | [A hand that takes something follows its forearm](#11-a-hand-that-takes-something-follows-its-forearm) | small | no |
-| 2 | [Shoulders follow the arms](#2-shoulders-follow-the-arms) | small | no |
 | 3 | [Knees and elbows that lock or snap](#3-knees-and-elbows-that-lock-or-snap) | small | no |
 | 4 | [What got worse](#4-what-got-worse) | small | no |
 | 5 | [Gaits against measured angles](#5-gaits-against-measured-angles) | small | no, published numbers |
@@ -29,30 +28,6 @@ forearm points down, so the wrist is bent 40 to 75° towards the thumb for about
 in a picture as well. `fetchThings` (`src/act/holding.ts`) turns the hand to how the thing stands and the arm goes along by its place only.
 **To settle:** a round thing may be held from any side and somewhat tilted against the hand, so the hand could come down
 at a slant; or the elbow goes up and out until the forearm is more level. Things with a handle have less choice.
-
-### 2. Shoulders follow the arms
-
-**Decided on 2026-12-30:** for every way an arm is moved (swings, gestures, reaches, things), and motion that is there may
-look a little different.
-
-In people the collar bone rises and goes back as the arm goes up. Ours turns by manner, breath and feeling only
-(`src/act/body.ts`), and in the gesture `shrug`; an arm that is raised turns in a shoulder that stays.
-
-From Ludewig et al. 2009 (J Bone Joint Surg Am 91:378, pins in the bones of 12 healthy people, arms raised slowly), read
-by us; averages over raising forward, to the side and between:
-
-| Collar bone | Arm hangs | Raising begins | Arm up, about 120° |
-| --- | --- | --- | --- |
-| up | 5.9° | 11° | 17° |
-| back | 19.2° | 23° | 39° |
-
-So it is no straight line: close to half of the rise is there when the arm has hardly left the side. Raised to the side, the collar bone is
-farther back than raised forward, by up to 15° in the middle of the way. Booca's curve (`schulterweg` in `tools/rig.py`) has the
-same ends, but goes straight and does not tell forward from aside. Beyond 120° nothing was measured: the last value holds.
-
-**To do:** a turn of `left_shoulder` and `right_shoulder` by where the upper arm points, relative to the A-pose. **To
-settle:** the shoulder moves the start of the arm, so a reach has to be solved again after it. **To look at:** arms up from front and
-back, before and after, with a shirt and with a jacket.
 
 ### 3. Knees and elbows that lock or snap
 

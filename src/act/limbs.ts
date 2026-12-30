@@ -1,17 +1,22 @@
 import { add, between, cross, dot, length, scaled, sub, times, turned, unit } from '../figure/math.js'
 import type { Quat, Vec3 } from '../figure/types.js'
 import { clamp, forward, lerp, near as nearest, pitch, slerp, yaw } from './math.js'
-import type { Arm, Frame, Leg } from './rig.js'
+import type { Arm, Body, Frame, Leg } from './rig.js'
 import type { FootNow } from './steps.js'
+
+/** The way at right angles to `way` that points most to where `pole` does. */
+export function across(way: Vec3, pole: Vec3): Vec3 {
+  const n = unit(way)
+  const side = sub(pole, scaled(n, dot(pole, n)))
+  return unit(length(side) < 1e-5 ? cross(n, [1, 0, 0]) : side)
+}
 
 /** Where the middle joint of two bones is that reach from `from` to `to`, bent towards `pole`. */
 export function middle(from: Vec3, to: Vec3, first: number, second: number, pole: Vec3): { middle: Vec3; end: Vec3 } {
   const way = sub(to, from)
   const far = clamp(length(way), Math.abs(first - second) + 1e-4, (first + second) * 0.9995)
   const n = unit(way)
-  let side = sub(pole, scaled(n, dot(pole, n)))
-  if (length(side) < 1e-5) side = cross(n, [1, 0, 0])
-  side = unit(side)
+  const side = across(way, pole)
   const cos = clamp((first * first + far * far - second * second) / (2 * first * far), -1, 1)
   const sin = Math.sqrt(1 - cos * cos)
   return {
@@ -36,29 +41,64 @@ export function setLeg(frame: Frame, leg: Leg, foot: FootNow, heading: number): 
   frame.stand(leg.toe, times(foot.on, pitch(foot.toes)))
 }
 
-/** How upper arm and forearm stand in the world when the wrist is at `to`, the elbow towards `pole`. */
-export function armTo(frame: Frame, arm: Arm, to: Vec3, pole: Vec3): { upper: Quat; fore: Quat } {
-  const shoulder = frame.place(arm.arm)
-  // The last bit of its length an arm stretches more and more slowly: else the elbow would snap when it gets straight.
-  const way = sub(to, shoulder)
-  const far = length(way)
+/** How upper arm and forearm stand in the world. */
+interface Stands {
+  upper: Quat
+  fore: Quat
+}
+
+/** As often at most: a few times are enough but for an arm that is almost straight or folded. */
+const ROUNDS = 12
+
+/**
+ * An arm worked out from where it starts, `solve`. A shoulder goes along with its arm and moves that place, a few
+ * centimetres at most: so it is worked out again until the place stays.
+ */
+function settled(frame: Body, arm: Arm, solve: (start: Vec3) => Stands): Stands {
+  let start = frame.place(arm.arm)
+  let goal = solve(start)
+  for (let round = 0; round < ROUNDS; round++) {
+    const now = frame.startOf(arm, turned(goal.upper, arm.upperRest))
+    const moved = length(sub(now, start))
+    start = now
+    if (moved < 1e-5) break
+    goal = solve(start)
+  }
+  return goal
+}
+/**
+ * How upper arm and forearm stand in the world when the wrist is at `to`, a place or one that goes with the start of the
+ * arm; the elbow towards `pole`.
+ */
+export function armTo(frame: Body, arm: Arm, to: Vec3 | ((start: Vec3) => Vec3), pole: Vec3): Stands {
+  const base = frame.world(arm.arm)
   const whole = arm.upper + arm.fore
   const soft = 0.04 * whole
-  const over = far - (whole - soft)
-  const near = over > 0 ? add(shoulder, scaled(way, (whole - soft * Math.exp(-over / soft)) / far)) : to
-  const { middle: elbow, end } = middle(shoulder, near, arm.upper, arm.fore, pole)
-  const base = frame.world(arm.arm)
-  const upper = times(between(turned(base, arm.upperRest), sub(elbow, shoulder)), base)
-  return { upper, fore: times(between(turned(upper, arm.foreRest), sub(end, elbow)), upper) }
+  const goalOf = (start: Vec3) => (typeof to === 'function' ? to(start) : to)
+  // The elbow keeps its side while the start of the arm moves: near the pole a little of that would throw it about.
+  const first = frame.place(arm.arm)
+  const side = across(sub(goalOf(first), first), pole)
+  return settled(frame, arm, (start) => {
+    const goal = goalOf(start)
+    // The last bit of its length an arm stretches more and more slowly: else the elbow would snap when it gets straight.
+    const way = sub(goal, start)
+    const far = length(way)
+    const over = far - (whole - soft)
+    const near = over > 0 ? add(start, scaled(way, (whole - soft * Math.exp(-over / soft)) / far)) : goal
+    const { middle: elbow, end } = middle(start, near, arm.upper, arm.fore, side)
+    const upper = times(between(turned(base, arm.upperRest), sub(elbow, start)), base)
+    return { upper, fore: times(between(turned(upper, arm.foreRest), sub(end, elbow)), upper) }
+  })
 }
 
 /** How a straight arm stands in the world that points at `to`. */
-export function armAt(frame: Frame, arm: Arm, to: Vec3): { upper: Quat; fore: Quat } {
-  const shoulder = frame.place(arm.arm)
+export function armAt(frame: Body, arm: Arm, to: Vec3): Stands {
   const base = frame.world(arm.arm)
-  const way = sub(to, shoulder)
-  const upper = times(between(turned(base, arm.upperRest), way), base)
-  return { upper, fore: times(between(turned(upper, arm.foreRest), way), upper) }
+  return settled(frame, arm, (start) => {
+    const way = sub(to, start)
+    const upper = times(between(turned(base, arm.upperRest), way), base)
+    return { upper, fore: times(between(turned(upper, arm.foreRest), way), upper) }
+  })
 }
 
 /** Moves an arm towards how it should stand, by `weight`. */

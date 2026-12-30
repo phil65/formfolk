@@ -295,7 +295,7 @@ test('a jog: the arms swing at the sides with bent elbows, as far back as forth,
       const elbows = frames.map((at) => at(`${side}_elbow`)[2] - at(`${side}_arm`)[2])
       const bends = frames.map((at) => bent(at, `${side}_arm`, `${side}_elbow`, `${side}_hand`))
       // The chest ends some 12 cm before its joint; the wrists stay within half an arm of that.
-      expect(Math.max(...hands)).toBeLessThan(0.52 * figure.measures.arm)
+      expect(Math.max(...hands)).toBeLessThan(0.55 * figure.measures.arm)
       expect(Math.min(...hands)).toBeLessThan(-0.06)
       expect(Math.max(...elbows)).toBeLessThan(0.08)
       expect(Math.min(...elbows)).toBeLessThan(-0.15)

@@ -16,8 +16,11 @@ const THICK = { shirt: 0.003, sweater: 0.006, jacket: 0.008 }
 /** Half of the gap of an open jacket, as a share of the way around the trunk. */
 const GAP = 0.035
 
-/** A round neck at the base of the neck; the line keeps cloth off the neck of somebody whose neck is thick. */
-const ROUND: Neckline = { wide: 1.45, forward: 0.45, back: 0.35, front: 0.35 }
+/**
+ * A round neck at the base of the neck; the line keeps cloth off the neck of somebody whose neck is thick. It is over
+ * where the shoulders rise to the neck: lower, it cuts a slit along the top of each.
+ */
+const ROUND: Neckline = { wide: 1.45, forward: 0.45, back: 0.7, front: 0.7 }
 
 /** How each neckline is cut, and what stands on it. */
 const NECKS: Record<NonNullable<Top['neck']>, { line: Neckline; collar?: Neckline; more?: number }> = {

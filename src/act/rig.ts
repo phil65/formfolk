@@ -1,9 +1,10 @@
 import { jointProblems } from '../figure/check.js'
-import { inverse, length, sub, times, turned, unit } from '../figure/math.js'
+import { add, inverse, length, sub, times, turned, unit } from '../figure/math.js'
 import { standPose } from '../figure/pose.js'
 import { turnOf } from '../figure/pose.js'
 import type { Figure, JointName, Quat, Vec3 } from '../figure/types.js'
 import { clamp } from './math.js'
+import { followed, type Shoulder, shoulderBy } from './shoulders.js'
 import { HAND_SHAPE_NAMES, handJoints, type HandShape, shapeHand } from './hands.js'
 
 export type Side = 'left' | 'right'
@@ -27,6 +28,7 @@ export interface Leg {
 }
 
 export interface Arm {
+  side: Side
   shoulder: number
   arm: number
   elbow: number
@@ -35,6 +37,8 @@ export interface Arm {
   fore: number
   upperRest: Vec3
   foreRest: Vec3
+  /** Where its joint is for an arm as this one was grown: the shoulder is turned by how far it is from there. */
+  grown: Shoulder
 }
 
 /** What acting needs to know of a figure, worked out once. */
@@ -96,12 +100,14 @@ export function rigOf(figure: Figure): Rig {
     const [shoulder, upper, elbow, hand] = [`${side}_shoulder`, `${side}_arm`, `${side}_elbow`, `${side}_hand`].map(
       (name) => joint[name as JointName],
     ) as [number, number, number, number]
+    const [x, y, z] = unit(bone(upper, elbow))
     return {
-      ...{ shoulder, arm: upper, elbow, hand },
+      ...{ side, shoulder, arm: upper, elbow, hand },
       upper: length(bone(upper, elbow)),
       fore: length(bone(elbow, hand)),
-      upperRest: unit(bone(upper, elbow)),
+      upperRest: [x, y, z],
       foreRest: unit(bone(elbow, hand)),
+      grown: shoulderBy([Math.abs(x), y, z]),
     }
   }
   const hand = (side: Side) =>
@@ -183,6 +189,11 @@ export class Frame {
     return q
   }
 
+  /** How that stands in the world which a joint is carried along by. */
+  protected carries(j: number): Quat {
+    return this.world(this.#rig.parent[j]!)
+  }
+
   /** Where a joint is in the world. */
   place(j: number): Vec3 {
     const known = this.#place[j]
@@ -191,7 +202,7 @@ export class Frame {
     let at = this.root
     if (parent >= 0) {
       const from = this.place(parent)
-      const d = turned(this.world(parent), this.#rig.offset[j]!)
+      const d = turned(this.carries(j), this.#rig.offset[j]!)
       at = [from[0] + d[0], from[1] + d[1], from[2] + d[2]]
     }
     this.#place[j] = at
@@ -217,5 +228,48 @@ export class Frame {
   move(root: Vec3): void {
     this.root = root
     this.#place.fill(undefined)
+  }
+}
+
+/**
+ * A pose while orders make it, whose shoulders go along with the arms: up and back as an upper arm is raised. This is the
+ * only place where they do. Whatever turns a shoulder or an arm knows nothing of it: the shoulder has the turn that manner,
+ * breath or a gesture gave it, the arm points in the world where it was told to, and only its start moves.
+ */
+export class Body extends Frame {
+  readonly #rig: Rig
+
+  constructor(rig: Rig) {
+    super(rig)
+    this.#rig = rig
+  }
+
+  /** How a shoulder stands in the world for an arm that points along `way` there. */
+  #led(arm: Arm, way: Vec3): Quat {
+    const chest = this.world(this.parentOf(arm.shoulder))
+    return times(times(chest, followed(arm, turned(inverse(chest), way))), this.get(arm.shoulder))
+  }
+
+  protected override carries(j: number): Quat {
+    const arm = Object.values(this.#rig.arms).find((arm) => arm.arm === j)
+    return arm ? this.#led(arm, turned(this.world(j), arm.upperRest)) : super.carries(j)
+  }
+
+  /** Where an arm would start if it pointed along `way`. */
+  startOf(arm: Arm, way: Vec3): Vec3 {
+    return add(this.place(arm.shoulder), turned(this.#led(arm, way), this.#rig.offset[arm.arm]!))
+  }
+
+  /** The turns to be shown, with what the arms do to the shoulders in them. */
+  shown(): Float32Array {
+    const turns = Float32Array.from(this.turns)
+    for (const arm of Object.values(this.#rig.arms)) {
+      const own = this.get(arm.shoulder)
+      const upper = times(own, this.get(arm.arm))
+      const led = times(followed(arm, turned(upper, arm.upperRest)), own)
+      turns.set(led, arm.shoulder * 4)
+      turns.set(times(inverse(led), upper), arm.arm * 4)
+    }
+    return turns
   }
 }

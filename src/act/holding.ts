@@ -4,7 +4,7 @@ import type { Carry, Grasp } from './grasp.js'
 import type { Carried } from './hips.js'
 import { armTo, blendArm } from './limbs.js'
 import { clamp, forward, headingOf, leftward, mix, near, pitch, slerp, smooth, span, yaw } from './math.js'
-import type { Frame, Rig, Side } from './rig.js'
+import type { Body, Rig, Side } from './rig.js'
 import { kept } from './swing.js'
 import type { Told } from './told.js'
 
@@ -221,7 +221,7 @@ function leastBend(missing: (bend: number) => number): number {
  * Bends the body as far as an arm needs to get to a thing: hips and back forward, the hips away from it and, for what is
  * low, down. Answers the degrees the chest is bent.
  */
-export function stoop(frame: Frame, told: Told, visits: readonly Visit[], { ahead, sitting }: Carried): number {
+export function stoop(frame: Body, told: Told, visits: readonly Visit[], { ahead, sitting }: Carried): number {
   if (!visits.length) return 0
   const { rig } = told
   const spine = [rig.joint.spine_1, rig.joint.spine_2, rig.joint.spine_3]
@@ -236,8 +236,11 @@ export function stoop(frame: Frame, told: Told, visits: readonly Visit[], { ahea
   let most = 0
   for (const { hold, wrist, share } of visits) {
     const reach = 0.95 * lengthOf(rig, hold.side)
-    const { arm } = rig.arms[hold.side]
-    const missing = (at: number) => (bend(at), length(sub(wrist, frame.place(arm))) - reach)
+    const arm = rig.arms[hold.side]
+    const missing = (at: number) => {
+      bend(at)
+      return length(sub(wrist, frame.startOf(arm, sub(wrist, frame.place(arm.arm))))) - reach
+    }
     most = Math.max(most, leastBend(missing) * smooth(share))
   }
   bend(most)
@@ -251,7 +254,7 @@ function carries({ from, taken, put }: Hold, t: number): number {
 }
 
 /** The arms with something in the hand, as they are held while nobody asks more of them. */
-export function carryThings(frame: Frame, told: Told, t: number, { sitting }: Carried): void {
+export function carryThings(frame: Body, told: Told, t: number, { sitting }: Carried): void {
   const { rig } = told
   for (const hold of told.holds) {
     const weight = carries(hold, t)
@@ -260,18 +263,24 @@ export function carryThings(frame: Frame, told: Told, t: number, { sitting }: Ca
     const facing = facingOf(frame.world(rig.joint.spine_3))
     const [ahead, out] = [forward(facing), scaled(leftward(facing), hold.side === 'left' ? 1 : -1)]
     const shoulder = frame.place(arm.arm)
-    let to: Vec3
+    let from: Vec3
     if (hold.carry === 'upright') {
       const up = (0.12 * sitting.weight - 0.88) * arm.upper
-      to = add(add(shoulder, [0, up, 0]), add(scaled(ahead, 0.25 * arm.upper + 0.9 * arm.fore), scaled(out, 0.01)))
+      from = add([0, up, 0], add(scaled(ahead, 0.25 * arm.upper + 0.9 * arm.fore), scaled(out, 0.01)))
     } else {
       // What hangs from a hand slows its swing.
       const swing = 0.3 * dot(sub(frame.place(arm.hand), shoulder), ahead)
       const whole = lengthOf(rig, hold.side)
       const wide = 0.23 + 0.1 * sitting.weight
-      to = add(add(shoulder, [0, -0.96 * whole, 0]), add(scaled(ahead, swing), scaled(out, wide * whole)))
+      from = add([0, -0.96 * whole, 0], add(scaled(ahead, swing), scaled(out, wide * whole)))
     }
-    blendArm(frame, arm, armTo(frame, arm, to, add(scaled(ahead, -1), scaled(out, 0.25))), weight)
+    const pole = add(scaled(ahead, -1), scaled(out, 0.25))
+    blendArm(
+      frame,
+      arm,
+      armTo(frame, arm, (start) => add(start, from), pole),
+      weight,
+    )
     const hand = times(yaw(facing), inverse(hold.grasp.mount))
     frame.stand(arm.hand, slerp(frame.world(arm.hand), hand, weight))
   }
@@ -279,7 +288,7 @@ export function carryThings(frame: Frame, told: Told, t: number, { sitting }: Ca
 
 /** The hands on their way to a thing, and the fingers of every hand that has one: over all else the arms do. */
 export function fetchThings(
-  frame: Frame,
+  frame: Body,
   told: Told,
   t: number,
   visits: readonly Visit[],

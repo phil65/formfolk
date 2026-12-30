@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Shoulders go along with the arms, however an arm is moved: up and back as it is raised, more so to the side than forward,
+  and a hanging arm lets the shoulder down by about 2 cm. The curves were measured with pins in the bones of twelve people
+  (Ludewig et al. 2009, J Bone Joint Surg Am 91:378). Hands still get to their places, and `aims` point where they did.
+  `makeGesture` gives turns without that; an actor adds it.
+- The gesture `stop` holds the elbow lower, so the wrist is bent less; it is fine for puppets with short arms now, too.
+- Shirts and sweaters with the necks `crew`, `v` and `collar` have no slit along the top of the shoulders any more.
 - `checkMotion` has a new finding, `wrist`: a hand bent or turned against its forearm farther than a wrist and a forearm go (70°
   up or down, 30° to a side, 90° of turn either way). Its message says which way, how far and when, and names an `elbow`
   for the gesture's `reach` when another one is enough. Its `unit` is `°`, a new one beside `cm` and `s`. It also speaks of most

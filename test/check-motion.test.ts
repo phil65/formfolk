@@ -32,13 +32,8 @@ const kinds = (tells: (actor: Actor) => unknown, options?: ActorOptions) => [
   ...new Set(checked(tells, options).map(({ kind, part }) => `${kind} ${part}`)),
 ]
 
-/** Nothing is said about any of the example people, idle ones included, but what is `known`. */
-function silent(
-  ways: Record<string, (actor: Actor) => unknown>,
-  options?: ActorOptions,
-  step?: number,
-  known: (name: string | undefined, finding: MotionFinding) => boolean = () => false,
-) {
+/** Nothing is said about any of the example people, idle ones included. */
+function silent(ways: Record<string, (actor: Actor) => unknown>, options?: ActorOptions, step?: number) {
   for (const figure of people) {
     for (const [name, tells] of Object.entries(ways)) {
       const actor = createActor(figure, options)
@@ -46,7 +41,7 @@ function silent(
       const { ok, findings } = checkMotion(actor, step ? { step } : {})
       expect(ok).toBe(findings.length === 0)
       expect(
-        findings.filter((finding) => !known(figure.name, finding)).map(({ message }) => message),
+        findings.map(({ message }) => message),
         `${figure.name}, ${name}`,
       ).toEqual([])
     }
@@ -87,17 +82,8 @@ test('silent: sitting down and getting up, and every gesture, standing, going an
     },
     'claps on a seat': (actor) => actor.gesture('clap', { at: actor.sit({ at: 0 }) }),
   }
-  silent(ways, {}, undefined, (name, { kind }) => name === 'Lotte' && kind === 'wrist')
+  silent(ways)
 }, 60_000)
-
-test('known: the short arm of one puppet can not hold a hand up to stop somebody', () => {
-  const actor = createActor(people.find(({ name }) => name === 'Lotte')!)
-  actor.gesture('stop', { at: 0 })
-  const { findings } = checkMotion(actor)
-  expect(findings.map(({ kind, part }) => `${kind} ${part}`)).toEqual(['wrist right hand'])
-  expect(findings[0]!.amount).toBeGreaterThan(33)
-  expect(findings[0]!.amount).toBeLessThan(40)
-})
 
 test('silent: on a slope and on stairs, where swinging feet know nothing of the edges', () => {
   const some = { walk: WAYS.walk!, run: WAYS.run!, back: WAYS.back!, turn: WAYS.turn! }
@@ -195,7 +181,7 @@ const held = (key: Omit<GestureKey, 'at'>, hand: 'left' | 'right' = 'right') =>
 const BENT: Record<string, { place: HandPlace; about: number; says: RegExp }> = {
   back: {
     place: { at: [-0.25, 0.1, 0.42], fingers: [0, 1, 0], palm: [0, 0, 1] },
-    about: 97,
+    about: 92,
     says: /bent \d+° back \(a wrist goes about 70°\)/,
   },
   'to the palm': {
@@ -205,7 +191,7 @@ const BENT: Record<string, { place: HandPlace; about: number; says: RegExp }> = 
   },
   'to the thumb': {
     place: { at: [-0.2, 0, 0.4], fingers: [1, 0, 0.3], palm: [0, -1, 0] },
-    about: 64,
+    about: 62,
     says: /bent \d+° towards the thumb \(a wrist goes about 30°\)/,
   },
   'to the little finger': {

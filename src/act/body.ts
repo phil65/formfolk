@@ -7,7 +7,7 @@ import { carriedAt, heightAt, seatingOf } from './hips.js'
 import { armAt, armTo, blendArm, setLeg } from './limbs.js'
 import { clamp, lerp, mix, near, pitch, RAD, roll, slerp, slerpPast, smooth, yaw } from './math.js'
 import { blink, drift, held } from './noise.js'
-import { Frame, ON_THIGH, SIDES, thighOf } from './rig.js'
+import { Body, ON_THIGH, SIDES, thighOf } from './rig.js'
 import { speak } from './say.js'
 import { EYE_SHAPES } from './shapes.js'
 import { feltAt, following, type Look, lookedAt, shown, type Told } from './told.js'
@@ -40,7 +40,7 @@ export function headBy(told: Told, t: number): Vec3 {
 export function poseOf(told: Told, t: number): Pose {
   const { rig, legs, manner, seed } = told
   const { joint } = rig
-  const frame = new Frame(rig)
+  const frame = new Body(rig)
   const carried = carriedAt(told, t)
   const { at, gait, going, sitting, feet, ahead, aside, spread, pelvis, list, lean, bow, hips } = carried
   const alive = told.idle ? 1 : 0
@@ -251,5 +251,5 @@ export function poseOf(told: Told, t: number): Pose {
     if (weight > 0) shapes[face.shape] = lerp(shapes[face.shape]!, face.amount, weight)
   }
   for (let i = 0; i < shapes.length; i++) shapes[i] = clamp(shapes[i]!)
-  return { root, turns: frame.turns, shapes }
+  return { root, turns: frame.shown(), shapes }
 }

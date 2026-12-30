@@ -328,8 +328,7 @@ for an agent's prompt.
 `{ ok, findings, measured }`, for a host to hand to the agent that wrote the orders. A finding has `kind` (`slide`,
 `ground`, `jump`, `reach`, `inside`, `clash`, `wrist`), `part` (`left foot`), `from` and `until`, `amount` with its `unit`
 (`cm`, `s`, `°`), and a `message` that says what to do. It measures the pose (`moments.ts`) and reads the orders (`clashes.ts`), so it wants the
-actor itself, not a copy. Ways, turns, seats and gestures of its own are silent on the example people, but for `stop` on
-the puppet Lotte (`wrist`, below); a named pose is not when it is blended in or lies over a walk, as its feet do slide then. Head and trunk are simple forms as large as
+actor itself, not a copy. Ways, turns, seats and gestures of its own are silent on the example people; a named pose is not when it is blended in or lies over a walk, as its feet do slide then. Head and trunk are simple forms as large as
 their vertices (`forms.ts`): only a hand 3 cm deep in the head or 6 cm in the trunk counts. A foot that swings, and one
 across the edge of a stair, is left out: steps know nothing of edges, and nobody who writes orders can change that.
 
@@ -356,7 +355,7 @@ second, in this order:
 2. the hips (`hips.ts`): between the feet, with the fall and rise of a step (a walk is highest over the standing foot,
    a run lowest), and as low as both legs need. What a foot needs that lands or leaves is spread over a tenth of a
    second around it, so the hips never jerk;
-3. spine and shoulders: lean of the gait, against what makes them faster or slower and uphill, counter-turn against the
+3. spine and shoulders (what the arms do to them comes by itself, below): lean of the gait, against what makes them faster or slower and uphill, counter-turn against the
    hips, the manner's carriage, breath;
 4. the arms swing against the legs, by how far apart the feet are, so they stop when the feet do;
 5. the legs by two-bone IK from hips to ankles;
@@ -367,6 +366,36 @@ second, in this order:
 7. the head: held steady in the world and turned to what they look at, the neck taking half; then the eyes;
 8. a named pose blended over all of it, then the hands on their way to a thing, and the fingers of those that have one;
 9. the face: feelings, lids that follow the eyes, speech, blinks, shapes set by hand.
+
+**Shoulders go along with the arms** (`Body` in `rig.ts`, `shoulders.ts`): up and back as an upper arm is raised, however it is
+moved. That is one rule in one place. Whatever sets a joint in the second pass turns a shoulder by manner, breath, feeling or a
+`shrug` and an arm by what it was told, as if the shoulder stayed. `Body` adds the turn that the arm's direction in the chest
+gives: it moves where the arm starts (`place`, `startOf`) and is in the turns only at the end (`shown`). So bones point where
+they were told to, and only their start moves, by up to 4 cm. What puts a hand somewhere (`armTo`, `armAt`, `placeHand`) works the
+arm out again until its start stays, three times as a rule; meanwhile the elbow keeps its side, or a hand straight away from
+where the elbow points would make it change sides for ever. `Made.turns` of a gesture are without that turn as well. `POSES`
+as poses of a figure are as they were; as an order they have it like everything else.
+
+The numbers are from Ludewig et al. 2009 (J Bone Joint Surg Am 91:378, pins in the bones of 12 healthy people), the hanging arm from
+their table I, the rest read off figures 5-A and 5-C at 200 dots an inch, to about 0.3° (their standard errors are 2 to 3°):
+
+| Upper arm from hanging | 0° | 20° | 40° | 60° | 80° | 100° | 120° |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| collar bone up, arm forward | 5.9 | 9.8 | 10.5 | 11.9 | 12.9 | 13.9 | 14.4 |
+| collar bone up, arm aside | 5.9 | 13 | 15.1 | 16.7 | 17.6 | 19 | 19.4 |
+| collar bone back, arm forward | 19.2 | 19.8 | 21.3 | 22.7 | 24 | 25.8 | 31.7 |
+| collar bone back, arm aside | 19.2 | 28.7 | 33.3 | 37.1 | 39.5 | 41.8 | 43.9 |
+| blade turned up, both | 5.4 | 12 | 18.6 | 25.5 | 31.7 | 38 | 45 |
+
+Between forward and aside the share is the cube of the sine of the angle from straight ahead: so their third way, 50° from there, lies
+at 0.45 as in the figure (0.36 to 0.52). Behind
+the back counts as aside, across the chest as forward: nobody measured those. From 120° on the last value holds, and the
+difference between the two ways fades, as straight up is neither. Our `left_shoulder` is one joint for collar bone and blade, and the
+joint of the arm hangs 3.7 cm under the end of the collar bone, on the blade: as the blade turns up, it swings out and up. `shoulderBy`
+works out where that brings it, with a collar bone of 15 cm. By the collar bone alone an arm straight up would lift the
+shoulder by 1.4° over the A-pose, with the blade by 5.2°. The A-pose is zero: there the arm is raised by 44° already, so a
+hanging arm lets the shoulder down by 8° (2.3 cm) and lets it come 9° forward, one to the side lifts it by 5°, one straight ahead brings it 11° forward.
+The collar bone's turn about itself (31°) is left out, as nothing of the skin shows it. Puppets and figures drawn by programs have it too.
 
 **Sitting** (`hips.ts`): the hip joints come to `seat` over the seat. Would a leg have to be longer than it is to stand on the
 floor then, its foot leaves the floor with the weight and goes to where the shin hangs straight down from a level thigh;

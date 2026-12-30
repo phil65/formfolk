@@ -1,11 +1,12 @@
-import { times } from '../figure/math.js'
+import { inverse, times, turned } from '../figure/math.js'
 import { aim, standPose, turn, turnOf } from '../figure/pose.js'
-import type { Figure, JointName, Quat, Vec3 } from '../figure/types.js'
+import type { Figure, JointName, Pose, Quat, Vec3 } from '../figure/types.js'
 import { type Fingers, handJoints, type HandShape, shapeHand } from './hands.js'
 import { checkGesture } from './given.js'
 import { type Ease, eased, pitch, roll, smooth, yaw } from './math.js'
 import { type HandPlace, placeHand } from './reach.js'
-import type { Rig, Side } from './rig.js'
+import type { Arm, Rig, Side } from './rig.js'
+import { followed } from './shoulders.js'
 
 /** A gesture at one moment. Directions are the person's own: x to their left, y up, z forward. */
 export interface GestureKey {
@@ -56,7 +57,7 @@ const clapped = (at: number, apart: number): GestureKey => ({
 /** A flat hand held out before the shoulder, the palm forward. */
 const halted = (at: number, ease?: Ease): GestureKey => ({
   at,
-  reach: { right: { at: [-0.2, 0.17, 0.36], fingers: [0, 1, 0.15], palm: [0, 0, 1] } },
+  reach: { right: { at: [-0.2, 0.17, 0.36], fingers: [0, 1, 0.15], palm: [0, 0, 1], elbow: [-0.35, -0.8, -0.5] } },
   hands: { right: 'open' },
   ...(ease && { ease }),
 })
@@ -120,7 +121,10 @@ export const GESTURES = {
 export type GestureName = keyof typeof GESTURES
 export const GESTURE_NAMES = Object.keys(GESTURES) as GestureName[]
 
-/** A gesture worked out for one figure: for each key how each of its joints is turned against its parent. */
+/**
+ * A gesture worked out for one figure: for each key how each of its joints is turned against its parent, without what
+ * the arms do to the shoulders. An actor adds that.
+ */
 export interface Made {
   seconds: number
   repeat: boolean
@@ -152,6 +156,15 @@ const child = (figure: Figure, name: JointName): JointName => {
 const ARM = /^(left|right)_(shoulder|arm|elbow|hand)/
 const onArm = (name: JointName | undefined): boolean => name !== undefined && ARM.test(name)
 
+/** A shoulder goes along with its arm (`Body`): one that is aimed is turned back by as much, so that it points there after all. */
+function asAimed(arm: Arm, pose: Pose): void {
+  const shoulder = turnOf(pose, arm.shoulder)
+  const upper = times(shoulder, turnOf(pose, arm.arm))
+  const own = times(inverse(followed(arm, turned(upper, arm.upperRest))), shoulder)
+  pose.turns.set(own, arm.shoulder * 4)
+  pose.turns.set(times(inverse(own), upper), arm.arm * 4)
+}
+
 /** Works a gesture out for a figure, as it is or mirrored to the other hand. */
 export function makeGesture(rig: Rig, gesture: Gesture, mirrored = false): Made {
   const { figure } = rig
@@ -175,6 +188,9 @@ export function makeGesture(rig: Rig, gesture: Gesture, mirrored = false): Made 
     for (const [name, to] of aims) {
       pose.turns.set([0, 0, 0, 1], rig.joint[name] * 4)
       aim(figure, pose, name, child(figure, name), to)
+    }
+    for (const arm of Object.values(rig.arms)) {
+      if (aims.some(([name]) => rig.joint[name] === arm.shoulder)) asAimed(arm, pose)
     }
     // The arm that is nearer to the body first: the other hand may be put on it.
     const reaches = Object.entries(key.reach ?? {}).map(([name, place]) => [side(name as Side), place] as const)
