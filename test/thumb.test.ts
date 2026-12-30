@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { createActor, rigOf, shapeHand } from '../src/act'
 import { graspOf, type Grasp } from '../src/act/grasp'
 import { handAxes } from '../src/act/hands'
+import { thumbRound } from '../src/act/thumb'
 import {
   buildFigure,
   type Figure,
@@ -152,3 +153,16 @@ for (const [figure, side, high] of [
     }
   })
 }
+
+test('a thumb does not leap where its root passes the height of the middle of the thing', () => {
+  const ends = (palm: number) =>
+    thumbRound(
+      {
+        ...{ line: [0, 1, 0], ahead: [1, 0, 0], palm: [0, 0, 1] },
+        ...{ half: 0.03, slant: 0, thumb: { long: [0.036, 0.01, 0.01], half: 0.005 } },
+      },
+      [-0.016, 0, palm],
+    )
+  const [below, above] = [ends(-1e-5), ends(1e-5)]
+  for (const [n, bone] of below.entries()) expect(length(sub(bone, above[n]!))).toBeLessThan(0.01)
+})

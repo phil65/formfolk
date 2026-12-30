@@ -140,7 +140,8 @@ export function graspOf(rig: Rig, side: Side, thick: number, carry: Carry, slant
   fingers.thumb = { bend: [OVER, OVER, OVER] }
   // From 0, over the fingers, to 1, on the other side of the thing: how far it would go into the thing over the fingers.
   const deep = thick / 2 + 0.4 * half.finger - Math.min(near('thumb', 2, across), near('thumb', 3, across))
-  const share = smooth(deep / (SHARES.round * knuckle))
+  // A hand whose joints lie in one place has no thumb to go round anything.
+  const share = knuckle > 1e-6 ? smooth(deep / (SHARES.round * knuckle)) : 0
   const [root, ...ends] = [1, 2, 3, 4].map((n) => from(`${side}_hand_thumb_${n}`)) as [Vec3, Vec3, Vec3, Vec3]
   const long = ends.map((end, n) => length(sub(end, [root, ...ends][n]!)))
   const way = unit(sub(along, scaled(middle, dot(along, middle))))

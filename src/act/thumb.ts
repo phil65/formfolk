@@ -62,7 +62,8 @@ function swingOf(round: Round, x: number, y: number, long: number): number {
   if (clear <= SWING.most) return clear
   const [away, far] = [Math.hypot(x, y), round.half + round.thumb.half]
   const share = (far * far - away * away - long * long) / (2 * long * away || 1)
-  return clamp(Math.atan2(y, x) / RAD + 360 - Math.acos(clamp(share, -1, 1)) / RAD, SWING.most, SWING.pressed)
+  const from = (Math.atan2(y, x) / RAD + 360) % 360
+  return clamp(from - Math.acos(clamp(share, -1, 1)) / RAD, SWING.most, SWING.pressed)
 }
 
 /**
