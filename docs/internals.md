@@ -502,6 +502,22 @@ placeThing(cup, 'cup', [anna, bruno], seconds)
   the arm) they run around its z axis, with y up along an arm that hangs: the handle of a bag lies along z. Both ways the thing's z
   points where they face and its x to their left, in either hand. A handle for a grown hand is 9 cm long or more
   and 2 to 3 cm thick; `thick` (0.03 without, 0.09 at most) says how thick it is there, and each finger closes until it lies against that.
+- **The thumb** (`thumb.ts`): round something thin, a rod or a handle, it lies over the closed fingers. Round something thick it
+  goes round the near side, opposite the fingers. `graspOf` asks how deep a thumb over the fingers would be in the thing: from
+  the thickness on where it is (3 cm in a hand of somebody 1.68 m tall, 2.7 cm at 1.5 m, 3.2 cm at 1.92 m) it goes over from the one to
+  the other within about 1 cm, its tip by 4 to 5 mm for each millimetre. On the way it is up to 8 mm in the thing, as over the fingers.
+  - Round the near side each of its three bones points past the thing as a tangent from where it begins (`thumbRound`): the thumb is
+    straight until it touches and lies round it from there. `thumbTo` turns the joints for that, and rolls the first two so
+    that its flesh faces the thing and the joints close towards it. No shape of a hand in a gesture can say this.
+  - A thumb swings 65° before the palm without effort. So something thick lies up to 3 cm farther out in the hand than the 0.83 of
+    the way to the knuckles that is usual, as far as all four fingers still get round. Then it swings farther, up to 100°,
+    and its ball gives way. That is enough for all that `take` allows (9 cm) in a level hand
+    of any grown person. What still does not go (a steep slant) has the thumb rise along the thing, by 45° at most.
+  - Where thumb and index finger meet (4 to 5 cm) the thumb lies beside it.
+  - Open, as the hand comes and after it lets go, the thumb is on the same side, 20° farther out and nearly straight.
+  - A thumb whose root is not on the near side has no such way: on puppets and most figures drawn by programs it begins
+    beside the middle of the thing. It stays over the fingers; only in a very small hand (a puppet 1.1 m tall) something thicker than
+    about 6.5 cm moves it a little.
 - **How it is turned:** a hand comes to an upright thing from where they stand, whatever `facing` it has there, and the thing
   keeps that turn against the hand from then on. So a mug has its handle towards them when they take it: the mug itself on the +z
   side of the handle, and `facing` the way they face. To a `hanging` handle the hand turns along it.
@@ -511,7 +527,8 @@ placeThing(cup, 'cup', [anna, bruno], seconds)
   - Something `upright` lets the hand come in at a slant about the way the palm faces: the fingers point down as the forearm does, 50° at
     most, and up to what is high. The slant is the least with which the wrist bends about 25° aside: 21° for a cup on a table 0.8 m
     high and 0.4 m ahead of Anna (1.68 m), 39° for one on a low table (0.45 m), none for one at the height of her chest. The
-    fingers close round the thing as it lies across the hand then, the thumb as in a level hand. Fingers that point down go
+    fingers and the thumb close round the thing as it lies across the hand then, and the thumb points less up along it, by 0.8° for each
+    degree of slant, or it would be over the rim of a cup. Fingers that point down go
     lower: so the hand has the thing higher up, by up to 5 cm, and they stay over the table that its zero point stands on.
   - On the way into how it is carried, and from there to the place where it is put, hand and fingers go round the thing and along it
     (`graspBy`). The thing itself does what it would do in a level hand: it stays upright and does not jump.

@@ -15,6 +15,9 @@
 - Who takes something or puts it down at a usual place no longer bends the wrist farther than it goes. To a thing carried `upright` the hand comes at a
   slant, fingers down to a table and up to a shelf; the thing stays upright and stands where it did. For the handle of a thing
   carried `hanging` the elbow goes out and up as far as it has to. Nothing new to write in the orders.
+- The thumb goes round what somebody holds: around a cup or anything else thicker than about 3 cm it lies on the side opposite the
+  fingers and no longer stands up along it. It opens on that side as the hand comes and as it lets go. Something thick lies a little
+  farther out in the hand (1 cm at 7 cm, 2 cm at 9 cm). Rods and handles are held as before, and so are things in the hands of puppets.
 
 ## [0.12.0] - 2026-12-29
 

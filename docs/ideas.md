@@ -113,8 +113,8 @@ faster when nobody touches it.
 
 `graspOf` closes each finger joint by joint until it lies against the thing, for a round bar `thick` metres through. Theirs
 (`loese` in `tools/greifer.py`) does the same against points on any surface, so each finger ends elsewhere around a ball,
-a box or a tapered handle. Their thumb only closes, so it does not solve ours, which stands up along things thicker than about
-3 cm. **To settle:** what a host would hand in as the surface; `take` knows a thickness only.
+a box or a tapered handle. Their thumb only closes; ours goes round the near side of anything thicker than about 3 cm
+(`thumb.ts`), but round bars only. **To settle:** what a host would hand in as the surface; `take` knows a thickness only.
 
 ### 10. Two people who touch
 

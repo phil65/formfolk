@@ -14,7 +14,7 @@ import {
   unit,
 } from '../figure/math.js'
 import type { Figure, JointName, Pose, Quat, Vec3 } from '../figure/types.js'
-import { clamp, slerp } from './math.js'
+import { clamp, RAD, slerp } from './math.js'
 import type { Side } from './rig.js'
 
 export const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'] as const
@@ -107,6 +107,36 @@ export function handAxes(figure: Figure, side: Side): { along: Vec3; across: Vec
 /** A direction a share of the way round to another. */
 const towards = (from: Vec3, to: Vec3, share: number): Vec3 =>
   share <= 0 ? from : turned(slerp(IDENTITY, between(from, to), share), from)
+
+/** Where the flesh of a thumb faces on an open hand: to the index finger. */
+export const fleshOf = (bone: Vec3, palm: Vec3, side: Side): Vec3 =>
+  unit(scaled(cross(bone, palm), side === 'left' ? 1 : -1))
+
+/** Degrees the first two joints of a thumb turn about their bones at most, so that its flesh faces what it lies on. */
+const ROLL = [45, 25, 0] as const
+
+/**
+ * The turns of a thumb's three joints with which its bones point there, one direction each. Its flesh turns to `faces` as
+ * far as a thumb goes, so that the joints close towards what it lies on and not aside.
+ */
+export function thumbTo(figure: Figure, side: Side, bones: readonly Vec3[], faces: Vec3): [JointName, Quat][] {
+  const { joints } = figure.skeleton
+  const { palm } = handAxes(figure, side)
+  const names = [1, 2, 3, 4].map((n) => `${side}_hand_thumb_${n}` as JointName)
+  const rest = names.map((name) => joints.find((joint) => joint.name === name)!.rest)
+  let before: Quat = IDENTITY
+  return [0, 1, 2].map((n) => {
+    const bone = unit(sub(rest[n + 1]!, rest[n]!))
+    const to = bones[n]!
+    let whole = times(between(turned(before, bone), to), before)
+    const flesh = turned(whole, fleshOf(bone, palm, side))
+    const roll = Math.atan2(dot(cross(flesh, faces), to), dot(flesh, faces) - dot(flesh, to) * dot(faces, to)) / RAD
+    whole = times(about(to, clamp(roll, -ROLL[n]!, ROLL[n]!)), whole)
+    const by = times(inverse(before), whole)
+    before = whole
+    return [names[n]!, by]
+  })
+}
 
 /** Sets the fingers of one hand: a shape by its name, or finger by finger. */
 export function shapeHand(figure: Figure, pose: Pose, side: Side, shape: HandShape | Fingers): void {

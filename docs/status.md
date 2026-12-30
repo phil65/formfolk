@@ -103,7 +103,11 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   leans back to stop; one tight bend makes a runner slower on the whole way, not only there. Arms stop when the feet do; they do not swing out.
 - **Shoulders** follow the arms by numbers for slow arms of healthy people; behind the back and across the chest nothing was
   measured, and there they go as aside and as forward. The turn of the collar bone about itself is left out.
-- **Things in a hand:** around something thicker than about 3 cm the thumb stands up along it instead of going round; open
+- **Things in a hand:** the skin between thumb and index finger is in the thing, up to 1 cm in a level hand and up to 2 cm where the
+  hand comes to it at a slant (3 cm if it is higher than the hand), which shows in a glass; where the fingers point steeply down
+  (a low table) the thumb does not get round something thick and is bent over the rim: from 38 to 50° on at 7 cm, by the size of
+  the hand, and from 26 to 40° on at 9 cm; there a millimetre more of thickness moves it by some 4 cm; the thumbs of the left and the
+  right hand lie up to 1 cm apart, as the body model's hands are not quite the same; open
   fingers on their way to a mug's handle pass through the mug, and a hand that comes to it from above has its index finger at the upper
   end of the handle; the fingertips of small people graze the edge of a table that is high for them on their way (up to 4.5 cm, a tenth of a
   second); the wrist still bends too far for a cup from high over the head and for a bag whose handle is as high as the hips or
