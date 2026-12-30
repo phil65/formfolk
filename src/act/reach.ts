@@ -2,6 +2,7 @@ import { about, add, between, cross, dot, inverse, length, scaled, sub, times, t
 import type { JointName, Pose, Quat, Vec3 } from '../figure/types.js'
 import { handAxes } from './hands.js'
 import { across, middle } from './limbs.js'
+import { mix } from './math.js'
 import { Body, type Rig, type Side } from './rig.js'
 
 /**
@@ -65,17 +66,20 @@ export function placeHand(rig: Rig, pose: Pose, side: Side, place: HandPlace): v
   let [upper, fore, hand] = [under, under, under]
   // Where the wrist has to be depends on how the hand lies, and that on the forearm; where the arm starts
   // depends on where it points: a few rounds settle it.
-  for (let round = 0; round < 12; round++) {
+  for (let round = 0; round < 24; round++) {
     // Near the pole a little of that would throw the elbow about: so it keeps its side once the hand is almost there.
     if (round === 4) pole = across(sub(wrist, shoulder), pole)
     const { middle: elbow, end } = middle(shoulder, wrist, arm.upper, arm.fore, pole)
     upper = times(between(turned(under, arm.upperRest), sub(elbow, shoulder)), under)
-    shoulder = body.startOf(arm, sub(elbow, shoulder))
+    const start = body.startOf(arm, sub(elbow, shoulder))
     fore = times(between(turned(upper, arm.foreRest), sub(end, elbow)), upper)
     hand = fore
     if (place.fingers) hand = times(between(turned(fore, axes.along), place.fingers), fore)
     if (place.palm) hand = times(twist(unit(turned(hand, axes.along)), turned(hand, axes.palm), place.palm), hand)
-    wrist = sub(to, turned(hand, palm))
+    const next = sub(to, turned(hand, palm))
+    // Half of the way once it is almost there: else a hand close to the shoulder would go to and fro.
+    shoulder = round < 4 ? start : mix(shoulder, start, 0.5)
+    wrist = round < 4 ? next : mix(wrist, next, 0.5)
   }
   pose.turns.set(times(inverse(under), upper), arm.arm * 4)
   pose.turns.set(times(inverse(upper), fore), arm.elbow * 4)

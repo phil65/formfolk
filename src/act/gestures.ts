@@ -189,9 +189,10 @@ export function makeGesture(rig: Rig, gesture: Gesture, mirrored = false): Made 
       pose.turns.set([0, 0, 0, 1], rig.joint[name] * 4)
       aim(figure, pose, name, child(figure, name), to)
     }
-    for (const arm of Object.values(rig.arms)) {
-      if (aims.some(([name]) => rig.joint[name] === arm.shoulder)) asAimed(arm, pose)
-    }
+    const aimed = Object.values(rig.arms).filter((arm) => aims.some(([name]) => rig.joint[name] === arm.shoulder))
+    // An arm that reaches starts at that shoulder; one that does not may be turned yet.
+    const reaching = Object.keys(key.reach ?? {}).map((name) => side(name as Side))
+    for (const arm of aimed) if (reaching.includes(arm.side)) asAimed(arm, pose)
     // The arm that is nearer to the body first: the other hand may be put on it.
     const reaches = Object.entries(key.reach ?? {}).map(([name, place]) => [side(name as Side), place] as const)
     reaches.sort(([, a], [, b]) => Number(onArm(a.from)) - Number(onArm(b.from)))
@@ -209,6 +210,7 @@ export function makeGesture(rig: Rig, gesture: Gesture, mirrored = false): Made 
       const by = times(yaw(mirrored ? -y : y), times(roll(mirrored ? -z : z), pitch(x)))
       turn(figure, pose, named(name), by)
     }
+    for (const arm of aimed) if (!reaching.includes(arm.side)) asAimed(arm, pose)
     for (const [name, shape] of Object.entries(key.hands ?? {})) shapeHand(figure, pose, side(name as Side), shape)
     return pose
   })

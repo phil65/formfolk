@@ -75,6 +75,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   opens a skirt as far as the legs go, however narrow it is cut, and its hem has corners at the sides; behind, where
   both halves of a skirt meet, there can be a crease; cloth does not swing, and it knows of no chair. Collars are
   lumpy from near. Not there: trousers in boots, heels.
+- **Round necks on heavy people:** the neckline stands off the neck behind, and one sees into the shirt (since the slit along the
+  shoulders was closed on 2026-12-30).
 - **Cloth and light:** where cloth is shorter behind a bent leg its joint shrinks along the leg (to about half), and
   three.js turns normals with the same matrix as positions, not with its inverse transpose. That was measured and is not
   worth a shader of our own. The two differ by 38° at the worst vertex (a long skirt in `squat`) but by 6° or less on

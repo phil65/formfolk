@@ -158,6 +158,41 @@ test('aims point where they say, those of a shoulder as well', () => {
   expect(dot(along(at, 'left_arm', 'left_elbow'), unit([1, 0, 1]))).toBeGreaterThan(0.99999)
 })
 
+test('an aimed shoulder stays where it points when the arm is turned on top', () => {
+  const at = holding(anna, { aims: { left_shoulder: [1, 0.4, 0.2] }, turns: { left_arm: [-90, 0, 0] } })
+  expect(dot(unit(sub(at('left_arm'), at('left_shoulder'))), unit([1, 0.4, 0.2]))).toBeGreaterThan(0.99999)
+})
+
+test('a hand gets to a place close to the shoulder', () => {
+  const { upper, fore } = rigOf(anna).arms.left
+  const start = placesOf(anna, createActor(anna, { idle: false }).poseAt(0))('left_arm')
+  for (const way of [
+    [0, 0, 1],
+    [1, 0.5, 0.5],
+    [-0.5, 0.5, 1],
+  ] as Vec3[]) {
+    const to = add(start, scaled(unit(way), 0.2 * (upper + fore)))
+    const actor = createActor(anna, { idle: false })
+    actor.reach(to, { at: 0, until: 5, hand: 'left' })
+    expect(length(sub(placesOf(anna, actor.poseAt(2))('left_hand'), to)), `${way}`).toBeLessThan(1e-3)
+  }
+})
+
+test('an elbow stays still while a hand is held somewhere, whatever the arm would do else', () => {
+  const start = placesOf(anna, createActor(anna, { idle: false }).poseAt(0))('left_arm')
+  const { upper, fore } = rigOf(anna).arms.left
+  // Straight away from where the elbow points, a little to each side: there it would change its side most easily.
+  for (const aside of [-0.02, -0.01, 0, 0.01, 0.02]) {
+    const actor = createActor(anna, { idle: false })
+    const away = scaled(unit([-0.5, 0.7, 0.5]), 0.5 * (upper + fore))
+    actor.reach(add(add(start, away), [aside, 0, -aside]), { at: 0, hand: 'left' })
+    actor.gesture('clap', { at: 1.5 })
+    const elbow = (t: number) => placesOf(anna, actor.poseAt(t))('left_elbow')
+    const first = elbow(1)
+    for (let t = 1.5; t < 4; t += 0.1) expect(length(sub(elbow(t), first)), `${aside} at ${t} s`).toBeLessThan(1e-3)
+  }
+})
+
 test('what manner and a shrug do to the shoulders comes on top', () => {
   const height = (actor: Actor, t: number) => starts(placesOf(actor.figure, actor.poseAt(t)), 'left')[1]
   const calm = createActor(anna, { idle: false, manner: 'calm' })

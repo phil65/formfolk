@@ -1,4 +1,4 @@
-import { between, cross, dot, inverse, length, scaled, sub, times, turned, unit } from '../figure/math.js'
+import { add, between, cross, dot, inverse, length, scaled, sub, times, turned, unit } from '../figure/math.js'
 import type { Quat, Vec3 } from '../figure/types.js'
 import { handAxes } from './hands.js'
 import { PUTTING, TAKING } from './holding.js'
@@ -6,6 +6,7 @@ import { middle } from './limbs.js'
 import { clamp, RAD } from './math.js'
 import type { Stance } from './moments.js'
 import type { Rig, Side } from './rig.js'
+import { followed } from './shoulders.js'
 import type { Heard } from './told.js'
 
 /** How a hand stands against its forearm, in degrees. */
@@ -89,6 +90,17 @@ const ELBOWS: readonly Vec3[] = [0, 0.5, 1]
   .flatMap((out) => [-1, -0.5, 0].flatMap((up) => [-1, -0.5, 0, 0.5].map((ahead): Vec3 => [out, up, ahead])))
   .filter((way) => length(way) > 0)
 
+/** Where the arm would start in this pose if it pointed another way: its shoulder goes along with it (`Body`). */
+function startsOf(rig: Rig, side: Side, frame: Stance): (way: Vec3) => Vec3 {
+  const arm = rig.arms[side]
+  const chest = frame.world(rig.parent[arm.shoulder]!)
+  const [from, start] = [frame.place(arm.shoulder), frame.place(arm.arm)]
+  const within = (way: Vec3): Vec3 => turned(inverse(chest), way)
+  const led = followed(arm, within(turned(frame.world(arm.arm), arm.upperRest)))
+  const own = turned(inverse(led), within(sub(start, from)))
+  return (way) => add(from, turned(times(chest, followed(arm, within(way))), own))
+}
+
 /**
  * The `elbow` of a `HandPlace` with which wrist and forearm have most room, the hand staying where it is and as it is;
  * nothing when they go too far with every one.
@@ -98,12 +110,19 @@ function elbowFor(rig: Rig, side: Side, frame: Stance): Vec3 | undefined {
   const [shoulder, wrist, stands] = [frame.place(arm), frame.place(hand), frame.world(hand)]
   const chest = frame.world(rig.joint.spine_3)
   const read = reader(rig, side)
+  const startFor = startsOf(rig, side, frame)
   let least = 0
   let best: Vec3 | undefined
   for (const [out, up, ahead] of ELBOWS) {
     const pole: Vec3 = [side === 'left' ? out : 0 - out, up, ahead]
-    const { middle: elbow, end } = middle(shoulder, wrist, upper, fore, turned(chest, pole))
-    const far = over(read(unit(sub(elbow, shoulder)), unit(sub(end, elbow)), stands))
+    // Another elbow is another way of the upper arm, and the shoulder goes along with that.
+    let start = shoulder
+    let { middle: elbow, end } = middle(start, wrist, upper, fore, turned(chest, pole))
+    for (let round = 0; round < 4; round++) {
+      start = startFor(sub(elbow, start))
+      ;({ middle: elbow, end } = middle(start, wrist, upper, fore, turned(chest, pole)))
+    }
+    const far = over(read(unit(sub(elbow, start)), unit(sub(end, elbow)), stands))
     if (far < least) [least, best] = [far, pole]
   }
   return best

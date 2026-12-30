@@ -107,7 +107,7 @@ export function rigOf(figure: Figure): Rig {
       fore: length(bone(elbow, hand)),
       upperRest: [x, y, z],
       foreRest: unit(bone(elbow, hand)),
-      grown: shoulderBy([Math.abs(x), y, z]),
+      grown: shoulderBy([side === 'left' ? x : -x, y, z]),
     }
   }
   const hand = (side: Side) =>

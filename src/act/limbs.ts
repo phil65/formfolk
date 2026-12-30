@@ -1,6 +1,6 @@
 import { add, between, cross, dot, length, scaled, sub, times, turned, unit } from '../figure/math.js'
 import type { Quat, Vec3 } from '../figure/types.js'
-import { clamp, forward, lerp, near as nearest, pitch, slerp, yaw } from './math.js'
+import { clamp, forward, lerp, mix, near as nearest, pitch, slerp, yaw } from './math.js'
 import type { Arm, Body, Frame, Leg } from './rig.js'
 import type { FootNow } from './steps.js'
 
@@ -8,7 +8,7 @@ import type { FootNow } from './steps.js'
 export function across(way: Vec3, pole: Vec3): Vec3 {
   const n = unit(way)
   const side = sub(pole, scaled(n, dot(pole, n)))
-  return unit(length(side) < 1e-5 ? cross(n, [1, 0, 0]) : side)
+  return unit(length(side) < 1e-5 ? cross(n, Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0]) : side)
 }
 
 /** Where the middle joint of two bones is that reach from `from` to `to`, bent towards `pole`. */
@@ -48,7 +48,9 @@ interface Stands {
 }
 
 /** As often at most: a few times are enough but for an arm that is almost straight or folded. */
-const ROUNDS = 12
+const ROUNDS = 24
+/** From this round on it goes half of the way: else a place close to the shoulder would throw it to and fro. */
+const HALVED = 3
 
 /**
  * An arm worked out from where it starts, `solve`. A shoulder goes along with its arm and moves that place, a few
@@ -60,7 +62,7 @@ function settled(frame: Body, arm: Arm, solve: (start: Vec3) => Stands): Stands 
   for (let round = 0; round < ROUNDS; round++) {
     const now = frame.startOf(arm, turned(goal.upper, arm.upperRest))
     const moved = length(sub(now, start))
-    start = now
+    start = round < HALVED ? now : mix(start, now, 0.5)
     if (moved < 1e-5) break
     goal = solve(start)
   }
@@ -75,8 +77,9 @@ export function armTo(frame: Body, arm: Arm, to: Vec3 | ((start: Vec3) => Vec3),
   const whole = arm.upper + arm.fore
   const soft = 0.04 * whole
   const goalOf = (start: Vec3) => (typeof to === 'function' ? to(start) : to)
-  // The elbow keeps its side while the start of the arm moves: near the pole a little of that would throw it about.
-  const first = frame.place(arm.arm)
+  // The elbow keeps its side while the start of the arm moves: near the pole a little of that would throw it about. So
+  // it is taken from where an arm starts as it was grown, whatever this one did before.
+  const first = frame.startOf(arm, turned(frame.world(frame.parentOf(arm.shoulder)), arm.upperRest))
   const side = across(sub(goalOf(first), first), pole)
   return settled(frame, arm, (start) => {
     const goal = goalOf(start)
