@@ -1,0 +1,11 @@
+# Other projects this one follows. Read by repodeck.
+
+[[watch]]
+name = "Booca All Sports"
+type = "github-commits"
+repo = "marcohildebrandmh-ops/booca-all-sports"
+branch = "main"
+paths = [".claude", "studio", "tools", "export", "README.md", "THIRD_PARTY.md"]
+pin = "d2db7d8e1bf54b3763e48c7c9affbec6d32c2379"
+code = ["src/act/", "docs/ideas.md"]
+notes = "Not a dependency: motions as clips, their checks and how they are made. What we took from it and what we looked at: docs/ideas.md. The pin is the commit we have looked at."
