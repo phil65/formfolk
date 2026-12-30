@@ -32,7 +32,7 @@ const SPARE = 3
 const PEAK = { over: 10, seconds: 0.25 }
 
 /** Degrees a hand is too far, in the way in which it is most so; 0 or less when all is well. */
-const over = (wrist: Wrist): number => Math.max(...WAYS.map((way) => Math.abs(wrist[way]) - LIMITS[way]))
+export const over = (wrist: Wrist): number => Math.max(...WAYS.map((way) => Math.abs(wrist[way]) - LIMITS[way]))
 
 /** What to say something about: how much too far each moment is, 0 where it is fine. */
 export const tooFar = (wrists: readonly Wrist[]): number[] =>

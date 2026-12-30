@@ -1,5 +1,5 @@
 import { add, length, sub, turned } from '../figure/math.js'
-import type { Quat, Vec3 } from '../figure/types.js'
+import type { Pose, Quat, Vec3 } from '../figure/types.js'
 import type { Actor } from './actor.js'
 import { Frame, type Rig, type Side } from './rig.js'
 import type { Ground } from './steps.js'
@@ -34,14 +34,16 @@ export interface Stance {
   world(joint: number): Quat
 }
 
-/** Somebody at a second. */
-export function stanceAt(actor: Actor, rig: Rig, t: number): Stance {
-  const { root, turns } = actor.poseAt(t)
+/** A pose, to be asked where its joints are. */
+export function stanceIn(rig: Rig, { root, turns }: Pose): Stance {
   const frame = new Frame(rig)
   frame.turns.set(turns)
   frame.move(root)
   return frame
 }
+
+/** Somebody at a second. */
+export const stanceAt = (actor: Actor, rig: Rig, t: number): Stance => stanceIn(rig, actor.poseAt(t))
 
 function soleOf({ legs, rest }: Rig, frame: Stance, side: Side, ground: Ground): Sole {
   const { foot, toe, heelFrom, toeFrom } = legs[side]

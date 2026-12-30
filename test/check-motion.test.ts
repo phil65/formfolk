@@ -254,12 +254,46 @@ test('a hand that a gesture turns by itself, and one that is past the limit for 
   expect(checked((actor) => actor.gesture({ seconds: 2, keys: flick }, { at: 0 }))).toEqual([])
 })
 
-test('a thing taken from a low place close by bends the wrist, one at the height of the chest does not', () => {
-  const [low, ...more] = checked((actor) => actor.take('cup', { at: 0, from: [-0.17, 0.85, 0.3] }))
+test('silent: a cup or a bag taken from the usual places and put down, whoever does it with whichever hand', () => {
+  const cup = { by: [0, 0.05, 0], thick: 0.07 } as const
+  const bag = { by: [0, 0.34, 0], thick: 0.02, carry: 'hanging' } as const
+  // A place as far to the side of the hand, high and ahead.
+  const places: [far: number, high: number, ahead: number, what: typeof cup | typeof bag][] = [
+    [0.17, 0.75, 0.3, cup],
+    [0.17, 0.85, 0.4, cup],
+    [0.2, 0.45, 0.45, cup],
+    [0.2, 1.3, 0.35, cup],
+    [0.45, 0.8, 0.15, cup],
+    [0.25, 0, 0.3, bag],
+  ]
+  const some = people.filter(({ name }) => ['Anna', 'Bruno', 'Mei', 'Gus'].includes(name!))
+  expect(some.length).toBe(4)
+  some.forEach((figure, who) => {
+    places.forEach(([far, high, ahead, what], i) => {
+      const hand = (who + i) % 2 ? 'left' : 'right'
+      const place = [hand === 'left' ? far : -far, high, ahead] as const
+      const actor = createActor(figure)
+      const has = actor.take('it', { at: 0, from: [...place], hand, ...what })
+      actor.put('it', { at: has + 0.7, to: [...place] })
+      expect(
+        checkMotion(actor, { step: 1 / 30 }).findings.map(({ message }) => message),
+        `${figure.name}, ${hand}, ${place.join(', ')}`,
+      ).toEqual([])
+    })
+  })
+})
+
+test('a cup from high over the head still bends the wrist too far, a bag from a table does as well', () => {
+  const [high, ...more] = checked((actor) => actor.take('cup', { at: 0, from: [-0.17, 1.85, 0.1] }))
   expect(more).toEqual([])
-  expect(low).toMatchObject({ kind: 'wrist', part: 'right hand' })
-  expect(low!.message).toMatch(/towards the thumb .* on its way to or from "cup"\. Have them stand farther/)
-  expect(checked((actor) => actor.take('cup', { at: 0, from: [-0.17, 1.15, 0.4] }))).toEqual([])
+  expect(high).toMatchObject({ kind: 'wrist', part: 'right hand' })
+  expect(high!.message).toMatch(/towards the little finger .* on its way to or from "cup"\. Have them stand farther/)
+  const [bag] = checked((actor) =>
+    actor.take('bag', { at: 0, from: [-0.2, 0.8, 0.35], by: [0, 0.3, 0], thick: 0.02, carry: 'hanging' }),
+  )
+  expect(bag!.message).toMatch(
+    /on its way to or from "bag"\. Have them stand nearer to its place, or let that be lower/,
+  )
 })
 
 test('two orders for one arm: which one does not show, and when', () => {

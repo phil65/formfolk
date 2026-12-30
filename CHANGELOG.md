@@ -10,8 +10,11 @@
 - Shirts and sweaters with the necks `crew`, `v` and `collar` have no slit along the top of the shoulders any more.
 - `checkMotion` has a new finding, `wrist`: a hand bent or turned against its forearm farther than a wrist and a forearm go (70°
   up or down, 30° to a side, 90° of turn either way). Its message says which way, how far and when, and names an `elbow`
-  for the gesture's `reach` when another one is enough. Its `unit` is `°`, a new one beside `cm` and `s`. It also speaks of most
-  things that are taken or put down: the hand is bent too far aside on the way there.
+  for the gesture's `reach` when another one is enough. Its `unit` is `°`, a new one beside `cm` and `s`. It also speaks of a cup
+  taken from high over the head, and of a bag that is lifted off or put on something high.
+- Who takes something or puts it down at a usual place no longer bends the wrist farther than it goes. To a thing carried `upright` the hand comes at a
+  slant, fingers down to a table and up to a shelf; the thing stays upright and stands where it did. For the handle of a thing
+  carried `hanging` the elbow goes out and up as far as it has to. Nothing new to write in the orders.
 
 ## [0.12.0] - 2026-12-29
 

@@ -4,8 +4,10 @@ import { type Actor, checkMotion, createActor, type Order, ordersGuide, tell } f
 import { graspOf } from '../src/act/grasp'
 import { buildFigure, type Figure, jointsOf, type Pose, turned, type Vec3 } from '../src/figure'
 import { rigOf } from '../src/act'
-import type { Hold } from '../src/act/holding'
+import { handAxes } from '../src/act/hands'
+import { type Hold, jointIn } from '../src/act/holding'
 import { looksAt } from '../src/act/swing'
+import { toldOf } from '../src/act/told'
 import { JOINTS } from '../src/model'
 import { placeThing } from '../src/three'
 import { model } from './body'
@@ -72,7 +74,9 @@ test('the hand gets there without a jump, is at the thing when it takes it and c
     expect(Math.abs(far(wrist, [from[0], from[1] + 0.05, from[2]]) - grip)).toBeLessThan(0.01)
     const [open, shut] = [straight(figure, who.poseAt(0), 'right'), straight(figure, who.poseAt(has), 'right')]
     expect(shut).toBeLessThan(open - 0.15)
-    for (let t = has; t <= down; t += 0.1) expect(straight(figure, who.poseAt(t), 'right')).toBeCloseTo(shut, 3)
+    // Closed all the way; a little more or less as the hand goes from its slant at the table to how it carries the cup.
+    for (let t = has; t <= down; t += 0.1)
+      expect(Math.abs(straight(figure, who.poseAt(t), 'right') - shut)).toBeLessThan(0.05)
     expect(straight(figure, who.poseAt(down + 2), 'right')).toBeGreaterThan(open - 0.01)
     // The other hand has nothing to do with it.
     expect(straight(figure, who.poseAt(has), 'left')).toBeGreaterThan(open - 0.01)
@@ -83,6 +87,92 @@ test('the hand gets there without a jump, is at the thing when it takes it and c
       before = now
     }
   }
+})
+
+/** Degrees between two turns. */
+const between = (a: readonly number[], b: readonly number[]) =>
+  (2 * Math.acos(Math.min(1, Math.abs(a.reduce((sum, x, i) => sum + x * b[i]!, 0)))) * 180) / Math.PI
+/** How a joint of a pose stands in the world. */
+const standing = (figure: Figure, pose: Pose, name: (typeof JOINTS)[number]) => {
+  const rig = rigOf(figure)
+  return jointIn(rig, pose, rig.joint[name]).turn
+}
+
+test('a hand comes to a cup at a slant and goes level with it, while the cup stays upright and nothing jumps', () => {
+  for (const [figure, side] of [
+    [anna, 'left'],
+    [bruno, 'right'],
+  ] as const) {
+    const out = side === 'left' ? 1 : -1
+    const who = createActor(figure)
+    const from: Vec3 = [0.2 * out, 0.45, 0.45]
+    const to: Vec3 = [0.17 * out, 0.8, 0.4]
+    const has = who.take('cup', { at: 0, from, by: [0, 0.05, 0], thick: 0.07, hand: side })
+    const down = who.put('cup', { at: has + 1, to })
+    const { along } = handAxes(figure, side)
+    /** Degrees the hand points down. */
+    const slant = (t: number) =>
+      (-Math.asin(turned(standing(figure, who.poseAt(t), `${side}_hand`), along)[1]) * 180) / Math.PI
+    expect(slant(has)).toBeGreaterThan(25)
+    expect(slant(has + 0.9)).toBeLessThan(10)
+    expect(slant(down)).toBeGreaterThan(10)
+    // No finger is in the table while it takes the cup or lets go of it.
+    for (const [t, high] of [
+      [has - 0.2, from[1]],
+      [has, from[1]],
+      [down, to[1]],
+      [down + 0.2, to[1]],
+    ] as const) {
+      for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
+        expect(joint(figure, who.poseAt(t), `${side}_hand_${finger}_4`)[1]).toBeGreaterThan(high)
+      }
+    }
+    const at = (t: number) => ({
+      cup: who.thingAt('cup', t)!,
+      hand: standing(figure, who.poseAt(t), `${side}_hand`),
+      wrist: joint(figure, who.poseAt(t), `${side}_hand`),
+      tip: joint(figure, who.poseAt(t), `${side}_hand_index_4`),
+    })
+    let before = at(0)
+    for (let t = 1 / 60; t < down + 1; t += 1 / 60) {
+      const now = at(t)
+      expect(turned(now.cup.turn, [0, 1, 0])[1]).toBeGreaterThan(0.99999)
+      expect(far(now.cup.at, before.cup.at)).toBeLessThan(0.05)
+      expect(between(now.cup.turn, before.cup.turn)).toBeLessThan(2)
+      expect(between(now.hand, before.hand)).toBeLessThan(5)
+      expect(far(now.wrist, before.wrist)).toBeLessThan(0.05)
+      expect(far(now.tip, before.tip)).toBeLessThan(0.06)
+      before = now
+    }
+  }
+})
+
+test('at a slant every finger closes round the thing as it lies across the hand, and the thumb as in a level hand', () => {
+  const rig = rigOf(anna)
+  const [level, steep] = [graspOf(rig, 'left', 0.03, 'upright'), graspOf(rig, 'left', 0.03, 'upright', 30)]
+  expect(steep.at).toEqual(level.at)
+  expect(between(steep.mount, level.mount)).toBeCloseTo(30, 3)
+  const turnOf = ({ closed }: typeof level, name: (typeof JOINTS)[number]) =>
+    closed.find(([j]) => j === rig.joint[name])![1]
+  for (const n of [1, 2, 3] as const) {
+    expect(turnOf(steep, `left_hand_thumb_${n}`)).toEqual(turnOf(level, `left_hand_thumb_${n}`))
+  }
+  expect(between(turnOf(steep, 'left_hand_pinky_1'), turnOf(level, 'left_hand_pinky_1'))).toBeGreaterThan(5)
+  expect(steep.low).toBeGreaterThan(level.low + 0.01)
+})
+
+test('for the handle of a bag on a chair the elbow goes out and up, for one near the floor it stays', () => {
+  const elbow = (y: number, z: number) => {
+    const who = createActor(anna)
+    const from: Vec3 = [0.25, y, z]
+    const has = who.take('bag', { at: 0, from, by: [0, 0.34, 0], carry: 'hanging', thick: 0.02 })
+    expect(far(who.thingAt('bag', has)!.at, from)).toBeLessThan(0.01)
+    const hold = toldOf(who)!.holds[0]!
+    expect(hold.from!.grasp).toBe(hold.grasp)
+    return hold.from!.lift
+  }
+  expect(elbow(0.45, 0.35)).toBeGreaterThan(20)
+  expect(elbow(0, 0.3)).toBe(0)
 })
 
 test('somebody bends as far as needed: to a bag on the floor, and from a chair to a table', () => {

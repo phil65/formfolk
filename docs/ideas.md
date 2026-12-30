@@ -9,7 +9,6 @@ them. formfolk grows any person and has no clips, so it is the other half of the
 
 | | Idea | Size | Needs their data |
 | --- | --- | --- | --- |
-| 11 | [A hand that takes something follows its forearm](#11-a-hand-that-takes-something-follows-its-forearm) | small | no |
 | 3 | [Knees and elbows that lock or snap](#3-knees-and-elbows-that-lock-or-snap) | small | no |
 | 4 | [What got worse](#4-what-got-worse) | small | no |
 | 5 | [Gaits against measured angles](#5-gaits-against-measured-angles) | small | no, published numbers |
@@ -20,14 +19,6 @@ them. formfolk grows any person and has no clips, so it is the other half of the
 | 10 | [Two people who touch](#10-two-people-who-touch) | large | no |
 
 ## Low-hanging fruit
-
-### 11. A hand that takes something follows its forearm
-
-Found by the check for wrists on 2026-12-30, not in their project: who takes a cup from a table holds the hand level while the
-forearm points down, so the wrist is bent 40 to 75° towards the thumb for about a second, on nearly all example people. Seen
-in a picture as well. `fetchThings` (`src/act/holding.ts`) turns the hand to how the thing stands and the arm goes along by its place only.
-**To settle:** a round thing may be held from any side and somewhat tilted against the hand, so the hand could come down
-at a slant; or the elbow goes up and out until the forearm is more level. Things with a handle have less choice.
 
 ### 3. Knees and elbows that lock or snap
 

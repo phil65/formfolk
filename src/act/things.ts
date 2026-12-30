@@ -2,7 +2,8 @@ import { length, sub } from '../figure/math.js'
 import type { Pose, Quat, Vec3 } from '../figure/types.js'
 import { poseOf } from './body.js'
 import { type Carry, graspOf } from './grasp.js'
-import { gripIn, type Hold, putAt, PUTTING, type Spot, type Swung, TAKING, thingIn } from './holding.js'
+import { comingTo } from './coming.js'
+import { type Coming, gripIn, type Hold, putAt, PUTTING, type Spot, type Swung, TAKING, thingIn } from './holding.js'
 import { forward, headingOf, yaw } from './math.js'
 import type { Side } from './rig.js'
 import { freely, hangsBy, looksAt, swungBy, whileAsked } from './swing.js'
@@ -90,7 +91,7 @@ export function thingBy(told: Told, thing: string, t: number): ThingNow | undefi
   if (t < hold.taken) return hold.from && standing(hold.from, -Infinity)
   return whileAsked(() => {
     const pose = poseBy(told, t)
-    return { ...thingIn(told, hold, pose, swungAt(told, hold, t, pose)), hand: hold.side, since: hold.taken }
+    return { ...thingIn(told, hold, t, pose, swungAt(told, hold, t, pose)), hand: hold.side, since: hold.taken }
   })
 }
 
@@ -98,8 +99,8 @@ export function thingBy(told: Told, thing: string, t: number): ThingNow | undefi
 function swungAt(told: Told, hold: Hold, t: number, pose: Pose): Swung | undefined {
   if (hold.carry !== 'hanging') return undefined
   const long = hangsBy(hold.by)
-  const hand = looksAt(hold, making ? 'alone' : 'whole', (then) => gripIn(told, hold, poseBy(told, then)))
-  return { by: swungBy(long, hold.taken, t, gripIn(told, hold, pose), hand), long, share: freely(hold, t) }
+  const hand = looksAt(hold, making ? 'alone' : 'whole', (then) => gripIn(told, hold, then, poseBy(told, then)))
+  return { by: swungBy(long, hold.taken, t, gripIn(told, hold, t, pose), hand), long, share: freely(hold, t) }
 }
 
 function checkSecond(order: 'take' | 'put', thing: string, at: number): void {
@@ -159,7 +160,7 @@ function handFor(told: Told, thing: string, start: number, asked: Side | undefin
 function checkReach(told: Told, hold: Hold, t: number, to: Vec3, order: 'take' | 'put'): void {
   const { rig, legs } = told
   const { x, z, heading } = legs.at(t)
-  const missing = length(sub(thingIn(told, hold, poseBy(told, t)).at, to))
+  const missing = length(sub(thingIn(told, hold, t, poseBy(told, t)).at, to))
   const [dx, dz] = [to[0] - x, to[2] - z]
   const far = Math.hypot(dx, dz)
   const [fx, , fz] = forward(heading)
@@ -195,9 +196,14 @@ export function takeBy(told: Told, thing: string, o: TakeOptions, nearer: (where
   const from = at && { at, facing: o.facing ?? (o.from ? 0 : last!.facing) }
   const taken = from ? start + TAKING.reach + TAKING.close : start
   const side = handFor(told, thing, start, o.hand, () => (from ? nearer(from.at, taken) : 'right'))
-  const hold: Hold = { thing, side, carry, grasp: graspOf(told.rig, side, thick, carry), by, start, taken }
+  const hold: Hold = { thing, side, carry, thick, grasp: graspOf(told.rig, side, thick, carry), by, start, taken }
   if (!from) return (told.holds.push(hold), taken)
-  tryOut(told, [...told.holds, { ...hold, from }], (now) => checkReach(now, now.holds.at(-1)!, taken, from.at, 'take'))
+  const takes = (coming: Coming): Hold => ({ ...hold, from: { ...from, ...coming } })
+  const way = { start, reach: TAKING.reach, there: taken, leaves: taken }
+  const now = takes(
+    comingTo(told.rig, hold, way, (coming, t) => poseBy({ ...told, holds: [...told.holds, takes(coming)] }, t)),
+  )
+  tryOut(told, [...told.holds, now], (then) => checkReach(then, now, taken, from.at, 'take'))
   return taken
 }
 
@@ -224,9 +230,12 @@ export function putBy(told: Told, thing: string, { at, to }: { at: number; to: V
   }
   const start = Math.max(at, hold.taken)
   const down = start + PUTTING.reach
-  const now = { ...hold, put: { to, start, down } }
-  const holds = told.holds.map((one) => (one === hold ? now : one))
-  tryOut(told, holds, (then) => checkReach(then, now, down - 1e-6, to, 'put'))
+  const puts = (coming: Coming): Hold => ({ ...hold, put: { to, start, down, ...coming } })
+  const holds = (now: Hold): Hold[] => told.holds.map((one) => (one === hold ? now : one))
+  const last = down - 1e-6
+  const way = { start, reach: PUTTING.reach, there: last, leaves: down + PUTTING.open }
+  const now = puts(comingTo(told.rig, hold, way, (coming, t) => poseBy({ ...told, holds: holds(puts(coming)) }, t)))
+  tryOut(told, holds(now), (then) => checkReach(then, now, last, to, 'put'))
   return down
 }
 

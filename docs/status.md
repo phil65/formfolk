@@ -104,8 +104,10 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 - **Shoulders** follow the arms by numbers for slow arms of healthy people; behind the back and across the chest nothing was
   measured, and there they go as aside and as forward. The turn of the collar bone about itself is left out.
 - **Things in a hand:** around something thicker than about 3 cm the thumb stands up along it instead of going round; open
-  fingers on their way to a mug's handle pass through the mug; a hand that takes or puts something stays level whatever the
-  forearm does, so the wrist bends 40 to 75° aside (a cup on a table 0.3 m ahead: 67°), and `checkMotion` says so; nothing stops an arm or a
+  fingers on their way to a mug's handle pass through the mug, and a hand that comes to it from above has its index finger at the upper
+  end of the handle; the fingertips of small people graze the edge of a table that is high for them on their way (up to 4.5 cm, a tenth of a
+  second); the wrist still bends too far for a cup from high over the head and for a bag whose handle is as high as the hips or
+  higher when it is taken or put down (a bag 0.34 m high on a chair: fine for people from about 1.7 m on), and `checkMotion` says so; nothing stops an arm or a
   thing from passing through a table. A bag swings with the hand, as one stiff piece: its handles do not give, the hand and the arm do
   not feel its weight, its middle is guessed from `by`, and a long stick carried `hanging` nods like a bag.
 - **Wrists in gestures:** `stop` is 53° back and 19° aside on the usual person and 28° aside on the puppet Lotte, whose arm is short.

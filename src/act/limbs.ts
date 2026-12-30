@@ -1,4 +1,4 @@
-import { add, between, cross, dot, length, scaled, sub, times, turned, unit } from '../figure/math.js'
+import { about, add, between, cross, dot, length, scaled, sub, times, turned, unit } from '../figure/math.js'
 import type { Quat, Vec3 } from '../figure/types.js'
 import { clamp, forward, lerp, mix, near as nearest, pitch, slerp, yaw } from './math.js'
 import type { Arm, Body, Frame, Leg } from './rig.js'
@@ -70,9 +70,9 @@ function settled(frame: Body, arm: Arm, solve: (start: Vec3) => Stands): Stands 
 }
 /**
  * How upper arm and forearm stand in the world when the wrist is at `to`, a place or one that goes with the start of the
- * arm; the elbow towards `pole`.
+ * arm; the elbow towards `pole`, and from there `lift` degrees out and up about the line from shoulder to wrist.
  */
-export function armTo(frame: Body, arm: Arm, to: Vec3 | ((start: Vec3) => Vec3), pole: Vec3): Stands {
+export function armTo(frame: Body, arm: Arm, to: Vec3 | ((start: Vec3) => Vec3), pole: Vec3, lift = 0): Stands {
   const base = frame.world(arm.arm)
   const whole = arm.upper + arm.fore
   const soft = 0.04 * whole
@@ -80,7 +80,9 @@ export function armTo(frame: Body, arm: Arm, to: Vec3 | ((start: Vec3) => Vec3),
   // The elbow keeps its side while the start of the arm moves: near the pole a little of that would throw it about. So
   // it is taken from where an arm starts as it was grown, whatever this one did before.
   const first = frame.startOf(arm, turned(frame.world(frame.parentOf(arm.shoulder)), arm.upperRest))
-  const side = across(sub(goalOf(first), first), pole)
+  const line = sub(goalOf(first), first)
+  const low = across(line, pole)
+  const side = lift === 0 ? low : turned(about(unit(line), arm.side === 'left' ? lift : -lift), low)
   return settled(frame, arm, (start) => {
     const goal = goalOf(start)
     // The last bit of its length an arm stretches more and more slowly: else the elbow would snap when it gets straight.

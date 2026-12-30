@@ -1,4 +1,4 @@
-import { about, add, between, dot, length, scaled, sub, times, turned } from '../figure/math.js'
+import { about, add, between, cross, dot, length, scaled, sub, times, turned } from '../figure/math.js'
 import { jointsOf, restPose, turnOf } from '../figure/pose.js'
 import type { Figure, JointName, Quat, Vec3 } from '../figure/types.js'
 import { type Finger, type FingerShape, type Fingers, handAxes, handJoints, shapeHand } from './hands.js'
@@ -16,11 +16,13 @@ export type Carry = 'upright' | 'hanging'
 export interface Grasp {
   /** From the wrist to the middle of what the fingers close round. */
   at: Vec3
-  /** How the thing's axes lie in the hand. */
+  /** How the thing's axes lie in the hand: at a slant too, about the way the palm faces. */
   mount: Quat
   /** The fingers around it, and as they come to it: a joint and its turn. */
   closed: [joint: number, turn: Quat][]
   coming: [joint: number, turn: Quat][]
+  /** How far down the thing the fingers go from `at`, open or closed, in metres. */
+  low: number
 }
 
 /** Half of how thick palm and fingers are, from the skin; hands without any are taken to be as slim as a grown person's. */
@@ -52,12 +54,25 @@ function standingAs(up: Vec3, ahead: Vec3): Quat {
   return times(about(up, Math.atan2(dot(ahead, x), dot(ahead, z)) / RAD), first)
 }
 
+/**
+ * How the thing's axes lie in a hand. With a `slant`, a hand around something that stands has its fingers so many degrees
+ * down: the thing lies across palm and fingers at that angle then.
+ */
+export function mountOf({ figure }: Rig, side: Side, carry: Carry, slant = 0): Quat {
+  const { along, across, palm } = handAxes(figure, side)
+  const mount = carry === 'upright' ? standingAs(across, along) : standingAs(scaled(along, -1), across)
+  return slant === 0 ? mount : times(about(palm, side === 'left' ? slant : -slant), mount)
+}
+
 const STEPS = 24
 /** A thumb goes no further than this over the fingers. */
 const THUMB_MOST = 0.85
 
-/** A hand around something `thick` metres through: every finger closes joint by joint until it lies against it. */
-export function graspOf(rig: Rig, side: Side, thick: number, carry: Carry): Grasp {
+/**
+ * A hand around something `thick` metres through, at a slant or straight: every finger closes joint by joint until it lies
+ * against it.
+ */
+export function graspOf(rig: Rig, side: Side, thick: number, carry: Carry, slant = 0): Grasp {
   const { figure, joint } = rig
   const { along, across, palm } = handAxes(figure, side)
   const half = thickness(figure, side, palm)
@@ -68,22 +83,23 @@ export function graspOf(rig: Rig, side: Side, thick: number, carry: Carry): Gras
   const [ahead, off] = [0.83 * knuckle, half.palm + thick / 2]
   const fingers: Partial<Record<Finger, FingerShape>> = {}
   const pose = restPose(figure)
-  /** How near a bone of a finger comes to the middle of the thing, seen along it: from its middle to its end. */
-  const near = (finger: Finger, bone: number): number => {
+  const mount = mountOf(rig, side, carry, slant)
+  const at = add(add(scaled(along, ahead), scaled(palm, off)), scaled(across, wide))
+  const up = turned(mount, [0, 1, 0])
+  /** The line the fingers close round, through the middle of the thing. */
+  const middle = slant === 0 ? across : up
+  /** Where a joint is in a pose of the hand alone, from the middle of the thing. */
+  const fromMiddle = (places: Float32Array, name: string): Vec3 => {
+    const [j, wrist] = [joint[name as JointName] * 3, joint[`${side}_hand`] * 3]
+    const from = (axis: 0 | 1 | 2) => places[j + axis]! - places[wrist + axis]!
+    return sub([from(0), from(1), from(2)], at)
+  }
+  /** How near a bone of a finger comes to that line: from the middle of the bone to its end. */
+  const near = (finger: Finger, bone: number, line = middle): number => {
     shapeHand(figure, pose, side, fingers)
     const places = jointsOf(figure, pose)
-    const flat = (name: string): [number, number] => {
-      const j = joint[name as JointName] * 3
-      const wrist = joint[`${side}_hand`] * 3
-      const d: Vec3 = [
-        places[j]! - places[wrist]!,
-        places[j + 1]! - places[wrist + 1]!,
-        places[j + 2]! - places[wrist + 2]!,
-      ]
-      return [dot(d, along) - ahead, dot(d, palm) - off]
-    }
-    const [a, b] = [flat(`${side}_hand_${finger}_${bone}`), flat(`${side}_hand_${finger}_${bone + 1}`)]
-    return Math.min(...[0.5, 0.75, 1].map((s) => Math.hypot(a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s)))
+    const [a, b] = [bone, bone + 1].map((n) => fromMiddle(places, `${side}_hand_${finger}_${n}`)) as [Vec3, Vec3]
+    return Math.min(...[0.5, 0.75, 1].map((s) => length(cross(line, add(a, scaled(sub(b, a), s))))))
   }
   const clear = thick / 2 + half.finger
   for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
@@ -94,15 +110,22 @@ export function graspOf(rig: Rig, side: Side, thick: number, carry: Carry): Gras
     }
   }
   // A thumb closes over the fingers, and gives a little where it lies on the thing; around something thick it lies
-  // along it instead.
+  // along it instead. A slant changes nothing of that: else it would go through the thing as the hand gets level.
   for (let step = STEPS; step >= -STEPS; step--) {
     const share = step / STEPS
     const closed = THUMB_MOST * Math.max(0, share)
     fingers.thumb = { bend: [closed, closed, closed], spread: Math.max(0, -share) }
-    if (Math.min(near('thumb', 2), near('thumb', 3)) >= thick / 2 + 0.2 * half.finger) break
+    if (Math.min(near('thumb', 2, across), near('thumb', 3, across)) >= thick / 2 + 0.2 * half.finger) break
   }
+  const tips = ['index', 'middle', 'ring', 'pinky'].flatMap((finger) =>
+    [3, 4].map((n) => `${side}_hand_${finger}_${n}`),
+  )
+  let low = 0
   const turnsOf = (shape: Fingers): [number, Quat][] => {
     shapeHand(figure, pose, side, shape)
+    const places = jointsOf(figure, pose)
+    const down = tips.map((name) => -dot(fromMiddle(places, name), up))
+    low = Math.max(low, ...down.map((far) => far + half.finger))
     return handJoints(side).map((name) => [joint[name], turnOf(pose, joint[name])])
   }
   const opened = Object.fromEntries(
@@ -112,9 +135,9 @@ export function graspOf(rig: Rig, side: Side, thick: number, carry: Carry): Gras
     ]),
   ) as Fingers
   return {
-    at: add(add(scaled(along, ahead), scaled(palm, off)), scaled(across, wide)),
-    mount: carry === 'upright' ? standingAs(across, along) : standingAs(scaled(along, -1), across),
+    ...{ at, mount },
     closed: turnsOf(fingers),
     coming: turnsOf(opened),
+    low,
   }
 }

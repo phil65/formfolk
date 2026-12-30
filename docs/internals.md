@@ -341,7 +341,8 @@ place by the shortest turns and never turns the upper arm about itself, so the h
 (thumb down with the elbow out is 156° by that, and 92° in truth). An elbow bent less than 30° says nothing
 of the turn, as the whole arm can turn then. Three degrees over a limit are nothing, and neither is a peak of up to 10°
 that is over within a quarter of a second. A hand that nothing turns is left out. Taking and putting
-a thing is not silent: the hand stays level then whatever the forearm does, which bends it 40 to 75° aside.
+a thing is silent at usual places ("How the hand comes to it" below). What is left: a cup from high over the head, and what is
+carried `hanging` from a place where its handle is about as high as the hips or higher.
 
 **Two passes.** The first (`legs.ts`, `steps.ts`, `way.ts`) knows only ways, turns and seats: where the person is,
 where they face, and every footprint with four times (heel off, toes off, heel lands, flat). `placeAt` and `headAt`
@@ -504,6 +505,22 @@ placeThing(cup, 'cup', [anna, bruno], seconds)
 - **How it is turned:** a hand comes to an upright thing from where they stand, whatever `facing` it has there, and the thing
   keeps that turn against the hand from then on. So a mug has its handle towards them when they take it: the mug itself on the +z
   side of the handle, and `facing` the way they face. To a `hanging` handle the hand turns along it.
+- **How the hand comes to it** (`coming.ts`): so that the wrist can do it, which the order settles once. It tries poses at four seconds
+  of the way (two before the hand is there, there, and one after) until the wrist is fine in all of them, and keeps what it found in the `Hold`,
+  for taking and for putting apart. An order that is told later and changes how they stand then does not change it.
+  - Something `upright` lets the hand come in at a slant about the way the palm faces: the fingers point down as the forearm does, 50° at
+    most, and up to what is high. The slant is the least with which the wrist bends about 25° aside: 21° for a cup on a table 0.8 m
+    high and 0.4 m ahead of Anna (1.68 m), 39° for one on a low table (0.45 m), none for one at the height of her chest. The
+    fingers close round the thing as it lies across the hand then, the thumb as in a level hand. Fingers that point down go
+    lower: so the hand has the thing higher up, by up to 5 cm, and they stay over the table that its zero point stands on.
+  - On the way into how it is carried, and from there to the place where it is put, hand and fingers go round the thing and along it
+    (`graspBy`). The thing itself does what it would do in a level hand: it stays upright and does not jump.
+  - The handle of something `hanging` lies across and has the hand from above. There the elbow goes out and up, about the line from
+    shoulder to wrist, in steps of 5° and only until nothing is too far. For what is upright and far aside it does the rest that way
+    too, mostly inward.
+  - A mug's handle is taken at a slant like a cup. Nothing says that something is a handle (`by` may be zero there), and the elbow is no
+    way out for it: a hand that is level is bent aside by just as much as the forearm is steep, and with
+    a mug on a table 0.8 m high no elbow gets Anna's wrist below 47°.
 - **How it hangs** (`swing.ts`): a `hanging` thing has its y up, not the hand's: a hand that waves or points turns, and the
   bag still hangs down from it. From there it swings as a pendulum on the point the fingers hold. How far is worked out from
   where the hand was in the last 3 s, at fixed seconds (30 a second), by adding up what is left of each push (damping 0.25: it
