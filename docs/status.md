@@ -1,7 +1,7 @@
 # Status and next steps
 
 As of 2026-12-30. The design is `design.md`; this file says what works, what is weak and what comes next. formfolk is a
-trial (`version: 0`): the format and the API may still change. 0.12.0 is on npm (since 0.2.0: builds that differ, cloth
+trial (`version: 0`): the format and the API may still change. 0.13.0 is on npm (since 0.2.0: builds that differ, cloth
 that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look better, long hair and trousers are new;
 0.4.0: starts and stops, the foot's roll, feet on slopes; 0.5.0: a way that takes the seconds it is given;
 0.6.0: tops that hang, long hair that stays whole when the head or the trunk turns;
@@ -10,7 +10,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
 0.9.0: figures as plain data, people drawn by a program that a host runs, `checkFigure`;
 0.10.0: hands with a thumb, gestures as data with hand places and easing, `checkMotion`, things taken and put;
 0.11.0: `shading: 'toon'`, flat paint and an ink line;
-0.12.0: six gaits with `jog`, a faster `run` and `sprint`, and a hanging thing that swings).
+0.12.0: six gaits with `jog`, a faster `run` and `sprint`, and a hanging thing that swings;
+0.13.0: shoulders that go along with the arms, hands that come to things at a slant, a thumb round a cup, wrists in `checkMotion`).
 
 ## What works
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-30
+
 - A hand that takes something from a shelf or a high table, or puts it there, goes up first and ahead then, and leaves the other
   way round. Until now it went through the edge of the board.
 - The test page has things to take (a cup, a glass, a jar, a rod, a mug by its handle, a bag) from a table, a low table, a shelf
