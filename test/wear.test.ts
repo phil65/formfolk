@@ -268,7 +268,7 @@ test(
     for (const figure of [inSkirt, inCoat]) {
       expect(figure.skeleton.skinning.slice(0, 88).some((joint) => joint.drape)).toBe(false)
       expect(figure.skeleton.skinning.slice(88).every((joint) => joint.drape)).toBe(true)
-      expect(figure.skeleton.skinning.length).toBe(88 + 16)
+      expect(figure.skeleton.skinning.length).toBe(88 + 20)
     }
     const part = (figure: Figure, name: string) => figure.parts.find((one) => one.name === name)!
     const skirt = part(inSkirt, 'skirt')

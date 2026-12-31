@@ -22,6 +22,7 @@ import {
 import {
   buildDraft,
   buildFigure,
+  type CustomWearMap,
   type Draft,
   PUPPET,
   type Figure,
@@ -45,6 +46,8 @@ export interface Take {
   person: Person
   /** The figure as data, in place of what the person's text would grow. */
   draft?: Draft
+  /** Pre-resolved custom `.wear.ts` pieces, keyed by `from` path. */
+  customWear?: CustomWearMap
   pose: string
   shapes: Record<string, number>
   shading: Shading
@@ -268,9 +271,11 @@ async function draw(job: Job): Promise<string> {
 
   // All people first: whole bodies are drawn at one scale, so a sheet shows who is taller.
   const said: string[] = []
-  const cast = job.takes.map(({ person, draft, pose: poseName, shapes, shading, orders, at, hand }) => {
+  const cast = job.takes.map(({ person, draft, customWear, pose: poseName, shapes, shading, orders, at, hand }) => {
     const started = performance.now()
-    const figure = draft ? buildDraft(draft, person) : buildFigure(person, model)
+    const figure = draft
+      ? buildDraft(draft, person)
+      : buildFigure(person, model, customWear ? { wear: customWear } : undefined)
     const built = performance.now() - started
     const make = POSES[poseName as PoseName]
     if (!make) throw new Error(`There is no pose "${poseName}". There are: ${Object.keys(POSES).join(', ')}`)

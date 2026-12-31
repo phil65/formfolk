@@ -60,10 +60,14 @@ function neckFields(body: Body, neck: Neckline): { value: Value; edge: boolean }
     const wide = neck.wide * radius
     const centre = base + HOLE_UP * length
     const ahead = middle + (neck.forward ?? 0) * radius
+    const aspect = neck.aspect ?? 1
+    const drop = neck.drop ?? 0
+    const span = Math.max(1e-6, front - back)
     const value: Value = (v) => {
-      const x = positions[v * 3]!
+      const x = positions[v * 3]! / aspect
+      const frontness = drop ? Math.min(1, Math.max(0, (positions[v * 3 + 2]! - back) / span)) : 0
       // Above its middle the hole goes straight up: nothing of it is on the neck.
-      const y = Math.min(0, positions[v * 3 + 1]! - centre)
+      const y = Math.min(0, positions[v * 3 + 1]! - centre) / (1 + drop * frontness)
       const z = positions[v * 3 + 2]! - ahead
       return Math.sqrt(x * x + y * y + z * z) - wide
     }
@@ -84,6 +88,18 @@ function neckFields(body: Body, neck: Neckline): { value: Value; edge: boolean }
     const slope = ((neck.v + HOLE_UP) * length) / ((neck.wide ?? 1.4) * radius)
     const value: Value = (v) =>
       Math.max(tip + slope * Math.abs(positions[v * 3]!) - positions[v * 3 + 1]!, 4 * (middle - positions[v * 3 + 2]!))
+    out.push({ value, edge: true })
+  }
+  if (neck.square) {
+    const halfW = neck.square.wide * radius
+    const bottom = base - neck.square.deep * length
+    const corner = 0.14 * radius
+    const value: Value = (v) => {
+      const dx = Math.abs(positions[v * 3]!) - (halfW - corner)
+      const dy = bottom + corner - positions[v * 3 + 1]!
+      const box = Math.sqrt(Math.max(dx, 0) ** 2 + Math.max(dy, 0) ** 2) + Math.min(Math.max(dx, dy), 0) - corner
+      return Math.max(box, 4 * (middle - positions[v * 3 + 2]!))
+    }
     out.push({ value, edge: true })
   }
   return out

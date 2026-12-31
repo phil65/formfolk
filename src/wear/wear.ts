@@ -1,13 +1,17 @@
 import type { Made, Maker } from '../figure/build.js'
 import type { BodyFacts, Part } from '../figure/types.js'
 import { LIMBS } from '../model/names.js'
+import { nameOfWearProgram } from '../person/look.js'
 import { sortOf, USUAL } from '../person/shapes.js'
-import type { Bottom, Garment, Shoes, Top } from '../person/types.js'
+import type { Bottom, CustomGarment, Dress, Garment, Shoes, Top } from '../person/types.js'
 import { wearOf } from '../person/usual.js'
 import { type Body, bodyOf } from './body.js'
 import { bottomPieces } from './bottoms.js'
+import { checkPieces } from './check.js'
 import { cutSheet } from './cut.js'
+import { dressPieces } from './dress.js'
 import { fallingBody, mixOf } from './fall.js'
+import { heardBodyOf, type WearProgram, wearRollOf } from './hear.js'
 import { partOf } from './part.js'
 import type { Falls, Piece } from './piece.js'
 import type { Sheet } from './sheet.js'
@@ -16,11 +20,20 @@ import { solidSheet } from './solid.js'
 import { soleSheet } from './sole.js'
 import { topPieces } from './tops.js'
 
-/** A garment as pieces: plain data in the coordinates of the limbs, the same for every body. */
+/** Custom garments handed to `buildFigure(person, model, { wear })`, keyed by `from` path or program name. */
+export type CustomWearMap = Readonly<Record<string, WearProgram | readonly Piece[]>>
+
+/** A built-in garment as pieces: plain data in the coordinates of the limbs, the same for every body. */
 export function piecesOf(garment: Garment, facts: BodyFacts, how: { tucked?: boolean } = {}): Piece[] {
+  if (garment.kind === 'custom') {
+    throw new Error(
+      `Custom garment "${garment.from}" has no built-in pieces: run its .wear.ts program in your host and pass its pieces to buildFigure(person, model, { wear }) or runWearProgram().`,
+    )
+  }
   const body = bodyOf(facts)
   const sort = sortOf(garment.kind)
   if (sort === 'top') return topPieces(garment as Top, body, how)
+  if (sort === 'dress') return dressPieces(garment as Dress, body)
   if (sort === 'bottom') return bottomPieces(garment as Bottom, body)
   return shoePieces(garment as Shoes, body)
 }
@@ -34,14 +47,15 @@ export interface Worn {
 
 /**
  * What is worn, from the inside out. The list's order holds, with what everybody expects of clothes: shoes and boots
- * are under trousers, a sweater or a jacket hangs over trousers and skirts even when it is listed before them, and a
- * shirt listed before them is tucked in.
+ * are under trousers, a sweater, jacket or coat hangs over trousers, skirts and dresses even when it is listed before
+ * them, and a shirt listed before trousers or a skirt is tucked in.
  */
 export function layersOf(wear: readonly Garment[]): Worn[] {
   const sort = (garment: Garment) => sortOf(garment.kind)
   const rest = wear.filter((garment) => sort(garment) !== 'shoes')
-  const last = rest.findLastIndex((garment) => sort(garment) === 'bottom')
-  const over = (garment: Garment, at: number) => at < last && (garment.kind === 'sweater' || garment.kind === 'jacket')
+  const last = rest.findLastIndex((garment) => sort(garment) === 'bottom' || sort(garment) === 'dress')
+  const over = (garment: Garment, at: number) =>
+    at < last && (garment.kind === 'sweater' || garment.kind === 'jacket' || garment.kind === 'coat')
   const ordered = [
     ...wear.filter((garment) => sort(garment) === 'shoes'),
     ...rest.slice(0, last + 1).filter((garment, at) => !over(garment, at)),
@@ -55,7 +69,9 @@ export function layersOf(wear: readonly Garment[]): Worn[] {
 }
 
 interface Built {
+  name: string
   garment: Garment
+  pieces: readonly Piece[]
   sheets: Sheet[]
   /** 1 for each skin triangle that it hides. */
   covered: Uint8Array
@@ -153,9 +169,58 @@ function bodyUnder(bare: Body, falls: Falls | undefined, so: Under): Body {
   return body
 }
 
+function resolveCustom(
+  garment: CustomGarment,
+  facts: BodyFacts,
+  person: Parameters<Maker>[1],
+  custom?: CustomWearMap,
+): readonly Piece[] {
+  const name = nameOfWearProgram(garment.from)
+  const entry = custom?.[garment.from] ?? custom?.[name]
+  if (!entry) {
+    throw new Error(
+      `${person.name ?? 'This person'} wears a garment program, ${garment.from}, which formfolk does not run: ` +
+        `read that file and run it in a sandbox of your own, then hand the result to buildFigure(person, model, { wear: { ${JSON.stringify(garment.from)}: pieces } }) ` +
+        `or await runWearProgram(program, person, model) (docs/wear.md). wearProgramsOf(person) tells before.`,
+    )
+  }
+  let raw: unknown = entry
+  if (!Array.isArray(entry) && typeof (entry as WearProgram).make === 'function') {
+    const program = entry as WearProgram
+    raw = program.make(heardBodyOf(facts, person, garment), wearRollOf(person, program.name), {
+      ...(garment.values ?? {}),
+    })
+    if (
+      raw instanceof Promise ||
+      (typeof raw === 'object' && raw !== null && typeof (raw as PromiseLike<unknown>).then === 'function')
+    ) {
+      throw new Error(
+        `Custom garment program "${garment.from}" returned a Promise inside synchronous buildFigure: await runWearProgram(program, person, model) first and pass its pieces to buildFigure(person, model, { wear }).`,
+      )
+    }
+  }
+  const problems = checkPieces(raw)
+  if (problems.length) {
+    throw new Error(
+      `Custom garment "${garment.from}" has invalid pieces:\n${problems.map(({ message }) => `- ${message}`).join('\n')}`,
+    )
+  }
+  return raw as readonly Piece[]
+}
+
 /** One garment as sheets. `so` learns of it. */
-function build(bare: Body, { garment, tucked }: Worn, so: Under): Built {
-  const pieces = piecesOf(garment, bare.facts, { tucked })
+function build(
+  bare: Body,
+  { garment, tucked }: Worn,
+  so: Under,
+  person: Parameters<Maker>[1],
+  custom?: CustomWearMap,
+): Built {
+  const pieces =
+    garment.kind === 'custom'
+      ? resolveCustom(garment, bare.facts, person, custom)
+      : piecesOf(garment, bare.facts, { tucked })
+  const name = garment.kind === 'custom' ? nameOfWearProgram(garment.from) : garment.kind
   // The pieces of a garment fall as one.
   const body = bodyUnder(bare, pieces[0]!.falls, so)
   const { lies, from } = so
@@ -194,7 +259,7 @@ function build(bare: Body, { garment, tucked }: Worn, so: Under): Built {
   for (let t = 0; t < covered.length; t++) {
     if (gone[index[t * 3]!] && gone[index[t * 3 + 1]!] && gone[index[t * 3 + 2]!]) covered[t] = 1
   }
-  return { garment, sheets, covered }
+  return { name, garment, pieces, sheets, covered }
 }
 
 /** A sheet without the triangles that lie over hidden skin. */
@@ -208,25 +273,30 @@ function uncovered(sheet: Sheet, hidden: Uint8Array): Sheet {
   }
 }
 
-/** The maker of clothes: every garment of `wear` as a part, the skin under them hidden, the person on their soles. */
-export const wear: Maker = (facts, person): Made => {
+/** The maker of clothes, with optional resolved custom `.wear.ts` garment pieces or sync programs. */
+export function wearWith(facts: BodyFacts, person: Parameters<Maker>[1], custom?: CustomWearMap): Made {
   const body = bodyOf(facts)
   const under: Under = { lies: facts.positions.slice(), from: Array(body.count), falls: [], bodies: new Map() }
-  const built = layersOf(wearOf(person)).map((worn) => build(body, worn, under))
+  const built = layersOf(wearOf(person)).map((worn) => build(body, worn, under, person, custom))
   const hidden = new Uint8Array(facts.index.length / 3)
   const parts: Part[] = []
   // From the outside in: each garment loses what the ones over it hide, then hides what is under itself.
-  for (const { garment, sheets, covered } of built.toReversed()) {
+  for (const { name, sheets, covered } of built.toReversed()) {
     const seen = sheets.map((sheet) => uncovered(sheet, hidden)).filter((sheet) => sheet.index.length > 0)
-    if (seen.length) parts.unshift(partOf(facts, garment.kind, seen))
+    if (seen.length) parts.unshift(partOf(facts, name, seen))
     covered.forEach((is, t) => {
       if (is) hidden[t] = 1
     })
   }
-  const soles = built.flatMap(({ garment }) =>
-    sortOf(garment.kind) === 'shoes'
-      ? [(garment as Shoes).soleHeight ?? USUAL[(garment as Shoes).kind].soleHeight]
-      : [],
+  const soles = built.flatMap(({ garment, pieces }) =>
+    garment.kind === 'custom'
+      ? pieces.flatMap((piece) => (piece.type === 'sole' ? [piece.height] : []))
+      : sortOf(garment.kind) === 'shoes'
+        ? [(garment as Shoes).soleHeight ?? USUAL[(garment as Shoes).kind].soleHeight]
+        : [],
   )
   return { parts, hidden, lift: soles.length ? Math.max(...soles) : 0 }
 }
+
+/** The maker of clothes: every garment of `wear` as a part, the skin under them hidden, the person on their soles. */
+export const wear: Maker = (facts, person): Made => wearWith(facts, person)

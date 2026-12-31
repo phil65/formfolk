@@ -25,13 +25,13 @@ import {
   type Shape,
   type Sort,
   sortOf,
-  TOPS,
   USUAL,
   WEAR,
+  wearFileMistake,
   WEAR_INSTEAD,
 } from './shapes.js'
 import { programOf } from './look.js'
-import type { Garment, GarmentKind, Person } from './types.js'
+import type { CustomGarment, Garment, GarmentKind, Person } from './types.js'
 
 export interface CheckOptions {
   /**
@@ -65,9 +65,11 @@ const inFile = (value: unknown) => (typeof value === 'string' && !value.startsWi
 // ── Where a field is known ──────────────────────────────────────────────────
 
 const SORT_WORDS: Record<Sort, string> = {
-  top: 'a shirt, sweater or jacket in wear',
+  top: 'a shirt, sweater, jacket or coat in wear',
   bottom: 'trousers or a skirt in wear',
+  dress: 'a dress in wear',
   shoes: 'shoes, boots or sandals in wear',
+  custom: 'a custom garment in wear',
 }
 
 /** Every field by its name, with the places that have one. */
@@ -161,25 +163,91 @@ function fieldErrors(
 
 // ── What is worn ────────────────────────────────────────────────────────────
 
-const A: Record<GarmentKind, string> = {
-  ...{ shirt: 'a shirt', sweater: 'a sweater', jacket: 'a jacket' },
-  ...{ trousers: 'trousers', skirt: 'a skirt', shoes: 'shoes', boots: 'boots', sandals: 'sandals' },
+const A: Record<GarmentKind | 'custom', string> = {
+  ...{ shirt: 'a shirt', sweater: 'a sweater', jacket: 'a jacket', coat: 'a coat' },
+  ...{ trousers: 'trousers', skirt: 'a skirt', dress: 'a dress' },
+  ...{ shoes: 'shoes', boots: 'boots', sandals: 'sandals', custom: 'a custom garment' },
 }
-const KINDS = GARMENT_KINDS.map((kind) => `"${kind}"`).join(', ')
+const ALL_KINDS = [...GARMENT_KINDS, 'custom'] as const
+const KINDS = ALL_KINDS.map((kind) => `"${kind}"`).join(', ')
 
 /** A kind nobody knows: a word for one, one that comes later, or a typing error. */
 function kindError(kind: unknown, path: Path): Problem {
   const name = nameOf(path)
   const at = [...path, 'kind']
   if (typeof kind !== 'string') return error(`${name}.kind must be one of ${KINDS}, got ${got(kind)}`, at, 'kind')
+  if (kind.endsWith('.wear.ts'))
+    return error(
+      `${name}: a garment program is written with kind: custom and from: write { kind: custom, from: ${inFile(kind)} }`,
+      at,
+      'kind',
+    )
   const word = plain(kind)
   if (Object.hasOwn(KIND_WORDS, word))
     return error(`${name}: there is no kind "${kind}"; write kind: ${KIND_WORDS[word]}`, at, 'kind')
   if (Object.hasOwn(LATER, word))
     return error(`${name}: "${kind}" is not there yet: ${LATER[word]}. Leave it out`, at, 'kind')
-  const like = nearest(kind, GARMENT_KINDS)
+  const like = nearest(kind, ALL_KINDS)
   const hint = like ? `did you mean "${like}"? There are` : 'there are'
   return error(`${name}: there is no kind "${kind}"; ${hint} ${KINDS}`, at, 'kind')
+}
+
+function optionValueErrors(values: unknown, path: Path, sample: string): Problem[] {
+  if (values === undefined) return []
+  const name = nameOf(path)
+  if (!isRecord(values) || Object.keys(values).length > MOST_VALUES) {
+    return [
+      error(
+        `${name} must be up to ${MOST_VALUES} options of the program by their names like ${sample}, got ${got(values)}`,
+        path,
+        'values',
+      ),
+    ]
+  }
+  return Object.entries(values)
+    .filter(([key, value]) => !isOptionName(key) || !isOptionValue(value))
+    .map(([key, value]) =>
+      error(
+        !isOptionName(key)
+          ? `${name}.${key}: every object has something of that name, so no option is called that; leave it out`
+          : value === null
+            ? `${name}.${key} is empty: in YAML a # starts a comment, write a color in quotes`
+            : `${name}.${key} must be a text, a number, true or false, got ${got(value)}`,
+        [...path, key],
+        key,
+      ),
+    )
+}
+
+function customGarmentErrors(item: Fields, path: Path): Problem[] {
+  const name = nameOf(path)
+  const allowed = Object.keys(WEAR.custom)
+  const unknown = Object.keys(item)
+    .filter((key) => !allowed.includes(key))
+    .map((key) => {
+      const near = nearest(key, allowed)
+      const instead = near
+        ? `did you mean "${near}"?`
+        : `what the program is told goes into values: write { kind: custom, from: …, values: { ${key}: ${inFile(item[key])} } }`
+      return error(`${name}: no field is called "${key}"; ${instead}`, [...path, key], key)
+    })
+  const from =
+    item.from === undefined
+      ? [
+          error(
+            `${name} needs from, the file of a garment program: write { kind: custom, from: cape.wear.ts }`,
+            path,
+            'from',
+          ),
+        ]
+      : (() => {
+          const bad = wearFileMistake(`${name}.from`, item.from)
+          return bad ? [error(bad, [...path, 'from'], 'from')] : []
+        })()
+  const colorErr = item.color === undefined ? [] : valueErrors(item.color, WEAR.custom.color, [...path, 'color'])
+  const fitErr = item.fit === undefined ? [] : valueErrors(item.fit, WEAR.custom.fit, [...path, 'fit'])
+  const valErr = optionValueErrors(item.values, [...path, 'values'], '{ length: 0.8 }')
+  return [...unknown, ...from, ...colorErr, ...fitErr, ...valErr]
 }
 
 function garmentErrors(item: unknown, path: Path): Problem[] {
@@ -187,9 +255,22 @@ function garmentErrors(item: unknown, path: Path): Problem[] {
   if (!isRecord(item)) {
     const kind = typeof item === 'string' ? (known(KIND_WORDS, plain(item)) ?? nearest(item, GARMENT_KINDS)) : undefined
     if (kind) return [error(`${name} has fields of its own: write { kind: ${kind} }`, path)]
+    if (typeof item === 'string' && item.endsWith('.wear.ts'))
+      return [error(`${name} has fields of its own: write { kind: custom, from: ${inFile(item)} }`, path)]
     return [error(`${name} must be a garment like { kind: shirt, color: "#c8553d" }, got ${got(item)}`, path)]
   }
-  if (item.kind === undefined) return [error(`${name} needs a kind: one of ${KINDS}`, path, 'kind')]
+  if (item.kind === undefined) {
+    if (item.from !== undefined)
+      return [
+        error(
+          `${name}: a garment program needs kind: custom: write { kind: custom, from: ${inFile(item.from)} }`,
+          path,
+          'kind',
+        ),
+      ]
+    return [error(`${name} needs a kind: one of ${KINDS}`, path, 'kind')]
+  }
+  if (item.kind === 'custom') return customGarmentErrors(item, path)
   const sort = sortOf(item.kind)
   if (!sort) return [kindError(item.kind, path)]
   const kind = item.kind as GarmentKind
@@ -203,12 +284,29 @@ function garmentErrors(item: unknown, path: Path): Problem[] {
   ]
 }
 
+/** Layer rank for upper-body garments, from inside out. */
+const LAYER_RANK: Partial<Record<GarmentKind, number>> = {
+  shirt: 0,
+  dress: 1,
+  sweater: 2,
+  jacket: 3,
+  coat: 4,
+}
+
 /** Two of a kind, two for the legs or the feet, and tops in the wrong order. */
 function orderErrors(wear: Garment[]): Problem[] {
   const at = (i: number) => `wear[${i}]`
-  const twice = wear.flatMap(({ kind }, i): Problem[] => {
-    const first = wear.findIndex((other) => other.kind === kind)
-    return first === i ? [] : [error(`wear has ${A[kind]} twice (${at(first)} and ${at(i)}): remove one`, ['wear', i])]
+  const twice = wear.flatMap((item, i): Problem[] => {
+    if (item.kind === 'custom') {
+      const first = wear.findIndex((other) => other.kind === 'custom' && other.from === item.from)
+      return first === i
+        ? []
+        : [error(`wear has ${item.from} twice (${at(first)} and ${at(i)}): remove one`, ['wear', i])]
+    }
+    const first = wear.findIndex((other) => other.kind === item.kind)
+    return first === i
+      ? []
+      : [error(`wear has ${A[item.kind]} twice (${at(first)} and ${at(i)}): remove one`, ['wear', i])]
   })
   const rivals = (['bottom', 'shoes'] as const).flatMap((sort): Problem[] => {
     const found = wear.flatMap(({ kind }, i) => (sortOf(kind) === sort ? [{ kind, i }] : []))
@@ -222,16 +320,29 @@ function orderErrors(wear: Garment[]): Problem[] {
       ),
     ]
   })
-  const tops = wear.flatMap(({ kind }, i) =>
-    sortOf(kind) === 'top' ? [{ kind, i, rank: TOPS.indexOf(kind as never) }] : [],
-  )
-  const order = tops.flatMap((inner, n): Problem[] => {
-    const outer = tops.slice(0, n).find((one) => one.rank > inner.rank)
+  // A dress and a skirt both hang over the legs as free cloth.
+  const dressIdx = wear.findIndex(({ kind }) => kind === 'dress')
+  const skirtIdx = wear.findIndex(({ kind }) => kind === 'skirt')
+  const dressSkirt =
+    dressIdx >= 0 && skirtIdx >= 0
+      ? [
+          error(
+            `wear has a dress and a skirt (${at(dressIdx)} and ${at(skirtIdx)}), but only one skirt or dress goes on the legs: remove one`,
+            ['wear', Math.max(dressIdx, skirtIdx)],
+          ),
+        ]
+      : []
+  const upper = wear.flatMap(({ kind }, i) => {
+    const rank = kind === 'custom' ? undefined : LAYER_RANK[kind]
+    return rank === undefined ? [] : [{ kind, i, rank }]
+  })
+  const order = upper.flatMap((inner, n): Problem[] => {
+    const outer = upper.slice(0, n).find((one) => one.rank > inner.rank)
     if (!outer) return []
     const say = `wear goes from the inside out, but the ${inner.kind} (${at(inner.i)}) comes after the ${outer.kind} (${at(outer.i)})`
     return [error(`${say}: put the ${inner.kind} first`, ['wear', inner.i])]
   })
-  return [...twice, ...rivals, ...order]
+  return [...twice, ...rivals, ...dressSkirt, ...order]
 }
 
 function wearErrors(wear: unknown): Problem[] {
@@ -269,31 +380,7 @@ function lookErrors(look: unknown): Problem[] {
       ]
     : []
   const { values } = look
-  if (values === undefined) return [...unknown, ...from]
-  if (!isRecord(values) || Object.keys(values).length > MOST_VALUES)
-    return [
-      ...unknown,
-      ...from,
-      error(
-        `look.values must be up to ${MOST_VALUES} options of the program by their names like { edge: 0.3 }, got ${got(values)}`,
-        ['look', 'values'],
-        'values',
-      ),
-    ]
-  const wrong = Object.entries(values)
-    .filter(([key, value]) => !isOptionName(key) || !isOptionValue(value))
-    .map(([key, value]) =>
-      error(
-        !isOptionName(key)
-          ? `look.values.${key}: every object has something of that name, so no option is called that; leave it out`
-          : value === null
-            ? `look.values.${key} is empty: in YAML a # starts a comment, write a color in quotes`
-            : `look.values.${key} must be a text, a number, true or false, got ${got(value)}`,
-        ['look', 'values', key],
-        key,
-      ),
-    )
-  return [...unknown, ...from, ...wrong]
+  return [...unknown, ...from, ...optionValueErrors(values, ['look', 'values'], '{ edge: 0.3 }')]
 }
 
 // ── The whole text ──────────────────────────────────────────────────────────
@@ -376,12 +463,19 @@ const LIKE_SKIN = 24
 
 function wearWarnings({ wear = [], skin }: Person): Problem[] {
   const bare = wear.flatMap((garment, i): Problem[] => {
-    if (garment.kind !== 'jacket' || !garment.open || wear.slice(0, i).some(({ kind }) => sortOf(kind) === 'top'))
+    if (
+      (garment.kind !== 'jacket' && garment.kind !== 'coat') ||
+      !garment.open ||
+      wear.slice(0, i).some(({ kind }) => {
+        const sort = sortOf(kind)
+        return sort === 'top' || sort === 'dress' || sort === 'custom'
+      })
+    )
       return []
     return [
       warning(
         'wear',
-        `wear[${i}]: an open jacket with nothing under it shows bare skin: put a shirt before it, or leave open out`,
+        `wear[${i}]: an open ${garment.kind} with nothing under it shows bare skin: put a shirt before it, or leave open out`,
         ['wear', i, 'open'],
       ),
     ]
@@ -389,10 +483,11 @@ function wearWarnings({ wear = [], skin }: Person): Problem[] {
   const tone = skin?.color ?? USUAL.skin.color
   const naked = wear.flatMap((garment, i): Problem[] => {
     if (!garment.color || sortOf(garment.kind) === 'shoes' || apart(garment.color, tone) > LIKE_SKIN) return []
+    const label = garment.kind === 'custom' ? (garment as CustomGarment).from : garment.kind
     return [
       warning(
         'color',
-        `wear[${i}].color "${garment.color}" is almost that of the skin ("${tone}"): the ${garment.kind} will look like bare skin, take another color`,
+        `wear[${i}].color "${garment.color}" is almost that of the skin ("${tone}"): the ${label} will look like bare skin, take another color`,
         ['wear', i, 'color'],
       ),
     ]

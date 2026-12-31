@@ -1,8 +1,9 @@
 import { LIMBS } from '../model/names.js'
 import type { Color } from '../person/types.js'
 import { type Body, heightOf, jointAt } from './body.js'
+import { shade } from './colors.js'
 import { drapedAt } from './drape.js'
-import type { Ring } from './piece.js'
+import type { Pleats, Ring } from './piece.js'
 import { addPoint, fourOf, type Sheet } from './sheet.js'
 
 /** Skin this far above and below a ring counts as the body that the ring goes around, in metres. */
@@ -65,6 +66,51 @@ export function farIn(outline: Flat[], centre: Flat, direction: Flat): number {
   return far
 }
 
+/** Radial pleat wave in [0, 1] at direction `(dx, dz)`: 0 at a trough, 1 at a crest, symmetric left to right. */
+function pleatWave(dx: number, dz: number, pleats: Pleats): number {
+  const theta = Math.atan2(dx, dz)
+  const u = ((((pleats.count * theta) / (2 * Math.PI)) % 1) + 1) % 1
+  const soft = 0.5 * (1 + Math.cos(2 * Math.PI * u))
+  const crisp = 1 - Math.abs(2 * u - 1)
+  const sharp = clamp(pleats.sharp ?? 0.5)
+  return soft * (1 - sharp) + crisp * sharp
+}
+
+interface StartPoint {
+  direction: Flat
+  far: number
+  held: Map<number, number>
+  top: number
+}
+
+/** Subdivides a starting chain `sub` times per segment so pleats have enough vertices to resolve cleanly. */
+function subdivideStart(start: readonly StartPoint[], closed: boolean, sub: number): StartPoint[] {
+  if (sub <= 1 || start.length < 2) return [...start]
+  const out: StartPoint[] = []
+  const last = closed ? start.length : start.length - 1
+  for (let i = 0; i < last; i++) {
+    const a = start[i]!
+    const b = start[(i + 1) % start.length]!
+    for (let s = 0; s < sub; s++) {
+      const t = s / sub
+      const dx = a.direction[0] * (1 - t) + b.direction[0] * t
+      const dz = a.direction[1] * (1 - t) + b.direction[1] * t
+      const len = Math.hypot(dx, dz) || 1
+      const held = new Map<number, number>()
+      for (const [joint, weight] of a.held) held.set(joint, (held.get(joint) ?? 0) + (1 - t) * weight)
+      for (const [joint, weight] of b.held) held.set(joint, (held.get(joint) ?? 0) + t * weight)
+      out.push({
+        direction: [dx / len, dz / len],
+        far: a.far * (1 - t) + b.far * t,
+        held,
+        top: a.top * (1 - t) + b.top * t,
+      })
+    }
+  }
+  if (!closed) out.push(start.at(-1)!)
+  return out
+}
+
 /**
  * Free cloth below edges of a sheet: ring after ring at its level, each vertex straight under the one above or
  * further out where the body with what it wears (`under`) is wider, never nearer to that than the ring's `out`.
@@ -94,11 +140,15 @@ export function hangFrom(
           return [positions[v * 3]! + worn * normals[v * 3]!, positions[v * 3 + 2]! + worn * normals[v * 3 + 2]!]
         }),
       )
-      return { height, around, outline, out: ring.out }
+      return { height, around, outline, out: ring.out, spread: ring.spread ?? 0, pleats: ring.pleats }
     })
+  const maxPleats = down.reduce(
+    (most, { pleats }) => (pleats && pleats.depth > 0 ? Math.max(most, pleats.count) : most),
+    0,
+  )
   for (const chain of chains) {
     let above = chain.vertices
-    const start = above.map((v) => {
+    const rawStart = above.map((v): StartPoint => {
       const x = sheet.positions[v * 3]! - centre[0]
       const z = sheet.positions[v * 3 + 2]! - centre[1]
       const far = Math.sqrt(x * x + z * z) || 1
@@ -107,12 +157,15 @@ export function hangFrom(
         const joint = sheet.joints[v * 4 + k]!
         held.set(joint, (held.get(joint) ?? 0) + sheet.weights[v * 4 + k]!)
       }
-      return { direction: [x / far, z / far] as Flat, far, held, top: sheet.positions[v * 3 + 1]! }
+      return { direction: [x / far, z / far], far, held, top: sheet.positions[v * 3 + 1]! }
     })
+    const sub =
+      maxPleats > 0 && rawStart.length >= 2 ? Math.max(1, Math.min(4, Math.ceil((maxPleats * 8) / rawStart.length))) : 1
+    const start = subdivideStart(rawStart, chain.closed, sub)
     const far = start.map((vertex) => vertex.far)
-    for (const { height, outline, out } of down) {
+    down.forEach(({ height, outline, out, spread, pleats }, ringIndex) => {
       for (let i = 0; i < start.length; i++) {
-        far[i] = Math.max(far[i]!, farIn(outline, centre, start[i]!.direction) + out)
+        far[i] = Math.max(far[i]!, start[i]!.far + spread, farIn(outline, centre, start[i]!.direction) + out)
       }
       if (chain.closed) {
         for (let pass = 0; pass < 2; pass++) {
@@ -123,9 +176,18 @@ export function hangFrom(
           }
         }
       }
+      const hasPleats = pleats !== undefined && pleats.count > 0 && pleats.depth > 0
       const now = start.map(({ direction, held, top }, i) => {
-        const x = centre[0] + direction[0] * far[i]!
-        const z = centre[1] + direction[1] * far[i]!
+        let radius = far[i]!
+        let tint = color
+        if (hasPleats) {
+          const wave = pleatWave(direction[0], direction[1], pleats)
+          radius += pleats.depth * wave
+          const fold = (1 - wave) * Math.min(1, pleats.depth / 0.018)
+          if (fold > 0.01) tint = shade(color, 0.16 * fold)
+        }
+        const x = centre[0] + direction[0] * radius
+        const z = centre[1] + direction[1] * radius
         const free = smooth(clamp((top - height) / TAKEOVER))
         const weighted = new Map<number, number>()
         for (const [joint, weight] of held) weighted.set(joint, (1 - free) * weight)
@@ -133,19 +195,41 @@ export function hangFrom(
           weighted.set(joint, (weighted.get(joint) ?? 0) + free * weight)
         }
         const position = [x, height, z] as const
-        return addPoint(sheet, { position, ...fourOf(weighted) }, color)
+        return addPoint(sheet, { position, ...fourOf(weighted) }, tint)
       })
-      const last = chain.closed ? now.length : now.length - 1
-      for (let i = 0; i < last; i++) {
-        const j = (i + 1) % now.length
-        sheet.index.push(above[j]!, above[i]!, now[i]!, above[j]!, now[i]!, now[j]!)
-        sheet.source.push(-1, -1)
+      if (ringIndex === 0 && sub > 1) {
+        const last = chain.closed ? above.length : above.length - 1
+        const mid = Math.floor(sub / 2)
+        for (let i = 0; i < last; i++) {
+          const j = (i + 1) % above.length
+          const n = (k: number) => now[(i * sub + k) % now.length]!
+          for (let k = 0; k < mid; k++) {
+            sheet.index.push(above[i]!, n(k), n(k + 1))
+            sheet.source.push(-1)
+          }
+          sheet.index.push(above[j]!, above[i]!, n(mid))
+          sheet.source.push(-1)
+          for (let k = mid; k < sub; k++) {
+            sheet.index.push(above[j]!, n(k), n(k + 1))
+            sheet.source.push(-1)
+          }
+        }
+      } else {
+        const last = chain.closed ? now.length : now.length - 1
+        for (let i = 0; i < last; i++) {
+          const j = (i + 1) % now.length
+          sheet.index.push(above[j]!, above[i]!, now[i]!, above[j]!, now[i]!, now[j]!)
+          sheet.source.push(-1, -1)
+        }
       }
       above = now
-    }
+    })
   }
   // What hangs later lies over these rings: over each vertex by the widest ring near it.
   const more = new Map<number, number>()
-  for (const { around, out } of down) for (const v of around) more.set(v, Math.max(more.get(v) ?? 0, out))
+  for (const { around, out, pleats } of down) {
+    const reach = out + (pleats && pleats.depth > 0 ? pleats.depth : 0)
+    for (const v of around) more.set(v, Math.max(more.get(v) ?? 0, reach))
+  }
   for (const [v, out] of more) under[v]! += out
 }

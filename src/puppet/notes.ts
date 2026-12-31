@@ -1,7 +1,7 @@
 /** What a person's text says that a puppet has no place for. */
 import { nameOf, type Problem, type WarningKind } from '../person/problem.js'
 import { sortOf } from '../person/shapes.js'
-import type { Person, Top } from '../person/types.js'
+import type { Bottom, Dress, Neck, Person, Top } from '../person/types.js'
 import { SHOWN_MEASURES } from './sizes.js'
 
 const warning = (kind: WarningKind, path: Problem['path'], why: string): Problem => ({
@@ -38,10 +38,26 @@ export function puppetNotes(person: Person): Problem[] {
     .filter((name) => hair[name] !== undefined && !SHOWN_HAIR[hair.style ?? 'crop']?.includes(name))
     .filter(() => hair.style !== 'bald')
     .map((name) => warning('hair', ['hair', name], `the style ${hair.style ?? 'crop'} is cut without it`))
-  const first = wear.findIndex(({ kind }) => sortOf(kind) === 'top')
+  const first = wear.findIndex(({ kind }) => sortOf(kind) === 'top' || sortOf(kind) === 'dress')
+  const deepNecks: readonly Neck[] = ['v', 'scoop', 'square']
   const worn = wear.flatMap((garment, i) => {
-    if (sortOf(garment.kind) !== 'top' || i === first || (garment as Top).neck !== 'v') return []
-    return [warning('wear', ['wear', i, 'neck'], 'only the innermost top is cut deep, what is over it closes')]
+    const out: Problem[] = []
+    if (garment.kind === 'custom') {
+      out.push(warning('wear', ['wear', i], 'custom .wear.ts garments work on natural bodies, not on puppets'))
+      return out
+    }
+    if (
+      (sortOf(garment.kind) === 'top' || sortOf(garment.kind) === 'dress') &&
+      i !== first &&
+      (garment as Top | Dress).neck !== undefined &&
+      deepNecks.includes((garment as Top | Dress).neck!)
+    ) {
+      out.push(warning('wear', ['wear', i, 'neck'], 'only the innermost top is cut deep, what is over it closes'))
+    }
+    if ((garment.kind === 'skirt' || garment.kind === 'dress') && ((garment as Bottom | Dress).pleats ?? 0) > 0) {
+      out.push(warning('wear', ['wear', i, 'pleats'], 'a puppet skirt is a smooth cone without pleats'))
+    }
+    return out
   })
   return [...measures, ...fields, ...plain, ...locks, ...worn]
 }

@@ -84,3 +84,24 @@ ${constant('DRAFT_TYPES', '`src/draft/types.ts`.', own)}
 ${constant('PROGRAM_TYPES', '`src/program/types.ts`, and what it takes from `src/person/types.ts`.', `${after(program, SHOWN_FROM)}\n\n${worn}`)}
 ${constant('SMALL_PROGRAM', '`examples/figures/pegs.figure.ts`.', example.trim())}`
 }
+
+// ── The guide for writers of garment programs ───────────────────────────────
+
+/** What `src/wear/shown.ts` must be: `Piece` types, `HeardBody` types, and the small cape example. */
+export async function wearShownFile(root: string): Promise<string> {
+  const read = (file: string) => Bun.file(`${root}/${file}`).text()
+  const [piece, program, example] = await Promise.all([
+    read('src/wear/piece.ts'),
+    read('src/wear/program-types.ts'),
+    read('examples/wear/cape.wear.ts'),
+  ])
+  const after = (text: string, mark: string) => text.slice(text.indexOf(mark) + mark.length).trim()
+  const ownPiece = piece.slice(piece.indexOf('export type Side')).trim()
+  const constant = (name: string, about: string, text: string) =>
+    `/** ${about} */\nexport const ${name} = ${literal(text)}\n`
+  return `/** Written by \`bun scripts/format.ts\` from the files themselves: what \`wearGuide\` shows of them. */
+
+${constant('PIECE_TYPES', '`src/wear/piece.ts`.', ownPiece)}
+${constant('WEAR_PROGRAM_TYPES', '`src/wear/program-types.ts`.', after(program, SHOWN_FROM))}
+${constant('SMALL_WEAR_PROGRAM', '`examples/wear/cape.wear.ts`.', example.trim())}`
+}

@@ -1,5 +1,5 @@
 export { nearestSkin, type PartGiven, partOn } from './bind.js'
-export { buildFigure, growBody, type GrownBody, type Made, type Maker, needsModel } from './build.js'
+export { buildFigure, type BuildOptions, growBody, type GrownBody, type Made, type Maker, needsModel } from './build.js'
 export { checkFigure } from './check.js'
 export { describeFigure } from './describe.js'
 export { normalsOf } from './mesh.js'

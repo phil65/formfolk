@@ -1,23 +1,12 @@
 import { USUAL } from '../person/shapes.js'
 import type { Bottom } from '../person/types.js'
-import { type Body, jointAt, levelOf } from './body.js'
+import type { Body } from './body.js'
 import { shade } from './colors.js'
-import type { Cut, Piece, Ring } from './piece.js'
-import { HIPS, WAIST } from './tops.js'
+import { HIPS, skirtHemLevel, skirtRings, WAIST } from './components.js'
+import type { Cut, Piece } from './piece.js'
 
 /** `length` of trousers as `along` of the leg: 0 just under the crotch, 0.5 the knee, 1 the ankle. */
 const legOf = (length: number) => (length <= 0.5 ? 0.17 + 0.66 * length : 0.5 + 0.98 * (length - 0.5))
-
-/** `length` of a skirt as the level of its hem: 0 just under the crotch, 0.5 the knee, 1 the ankle. */
-function hemOf(body: Body, length: number): number {
-  const knee = jointAt(body.facts, 'left_knee')[1]
-  const ankle = jointAt(body.facts, 'left_foot')[1]
-  const high = body.crotch - 0.05
-  return levelOf(
-    body,
-    length <= 0.5 ? high + (knee - high) * 2 * length : knee + (ankle + 0.03 - knee) * 2 * (length - 0.5),
-  )
-}
 
 function trousers(bottom: Bottom, fit: number, color: string): Piece[] {
   const end = legOf(bottom.length ?? USUAL.trousers.length)
@@ -51,16 +40,11 @@ function trousers(bottom: Bottom, fit: number, color: string): Piece[] {
 }
 
 function skirt(bottom: Bottom, body: Body, fit: number, color: string): Piece[] {
-  const hem = hemOf(body, bottom.length ?? USUAL.skirt.length)
+  const hem = skirtHemLevel(body, bottom.length ?? USUAL.skirt.length)
   const flare = bottom.flare ?? USUAL.skirt.flare
+  const pleats = bottom.pleats ?? USUAL.skirt.pleats
   const out = 0.004 + 0.004 * fit
-  const rings: Ring[] = []
-  const many = Math.max(1, Math.ceil((hem - HIPS) / 0.07))
-  const metres = body.top - body.crotch
-  for (let ring = 1; ring <= many; ring++) {
-    const level = HIPS + ((hem - HIPS) * ring) / many
-    rings.push({ level, out: 0.01 + 0.02 * fit + 0.3 * flare * (level - HIPS) * metres })
-  }
+  const rings = skirtRings(body, { from: HIPS, to: hem, fit, flare, pleats })
   const main: Cut = {
     type: 'cut',
     color,

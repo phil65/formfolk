@@ -102,7 +102,7 @@ test('the schema refuses what the check refuses, as far as a schema can', () => 
     { body: { height: 168 } },
     { skin: { color: null } },
     { hair: { style: 'ponytails' } },
-    { wear: [{ kind: 'dress' }] },
+    { wear: [{ kind: 'gloves' }] },
     { wear: [{ kind: 'trousers', sleeves: 1 }] },
     { wear: 'shirt' },
     { version: 1 },
@@ -148,7 +148,7 @@ test('docs/format.md is the guide, and short enough for a skill', async () => {
   // Else: bun scripts/format.ts
   const guide = personGuide()
   expect(await Bun.file(`${root}/docs/format.md`).text()).toBe(guide)
-  expect(guide.length).toBeLessThan(12_000)
+  expect(guide.length).toBeLessThan(15_000)
   expect(guide).toContain('| `height` | Standing, without shoes. | 1 to 2.4 m | follows from the others |')
   expect(guide).toContain('| `body: { height: 168 }` | body.height is 168 m: measures are in metres, write 1.68 |')
   expect(guide).toContain('seed: 7')

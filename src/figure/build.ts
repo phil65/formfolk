@@ -6,7 +6,7 @@ import { programOf } from '../person/look.js'
 import { USUAL } from '../person/shapes.js'
 import type { Person, Style } from '../person/types.js'
 import { buildPuppet } from '../puppet/build.js'
-import { wear } from '../wear/wear.js'
+import { type CustomWearMap, wear, wearWith } from '../wear/wear.js'
 import { colorsOf } from './colors.js'
 import { normalsOf } from './mesh.js'
 import type { BodyFacts, Figure, FigureMeasures, MaterialKind, Part, Skeleton, Vec3 } from './types.js'
@@ -349,11 +349,20 @@ function uncovered(skin: Part, hidden: Uint8Array): Part {
 export const needsModel = (person: Person | null | undefined): boolean =>
   (person?.look ?? USUAL.look) !== 'puppet' && !programOf(person)
 
+/** Options for `buildFigure`. */
+export interface BuildOptions {
+  /**
+   * Custom `.wear.ts` garment programs (sync) or pre-built `Piece[]` returned by a host sandbox,
+   * keyed by the garment entry's `from` path (e.g. `'cape.wear.ts'`) or program name (`'cape'`).
+   */
+  wear?: CustomWearMap
+}
+
 /**
  * A person as a figure, by their `look`: the same text and model always give the same one. A puppet needs no model, and
  * one that is handed in changes nothing; for everybody else it throws without one. `needsModel(person)` tells before.
  */
-export function buildFigure(person: Person, model?: Model): Figure {
+export function buildFigure(person: Person, model?: Model, options?: BuildOptions): Figure {
   const program = programOf(person)
   if (program)
     throw new Error(
@@ -379,7 +388,10 @@ export function buildFigure(person: Person, model?: Model): Figure {
   const hidden = new Uint8Array(facts.index.length / 3)
   let lift = 0
   for (const make of MAKERS) {
-    const made = make(facts, person, figure.parts.slice(parts.length))
+    const made =
+      make === wear && options?.wear
+        ? wearWith(facts, person, options.wear)
+        : make(facts, person, figure.parts.slice(parts.length))
     figure.parts.push(...made.parts)
     made.hidden?.forEach((covered, t) => {
       if (covered) hidden[t] = 1

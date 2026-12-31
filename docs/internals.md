@@ -145,7 +145,8 @@ a short cut at the waist and rings down to its hem.
 
 **The joints of free cloth** (`src/wear/drape.ts`, `Drape` in `src/figure/types.ts`). Cloth that follows the nearer
 leg tears in a stride: one half goes forward, the other back. So free cloth has skinning joints of its own, which the
-first garment that hangs adds to the end of `facts.skeleton.skinning` (16 of them: a figure in trousers has none).
+first garment that hangs adds to the end of `facts.skeleton.skinning` (20 of them: 6 upper skirt, 6 lower skirt, 4
+upper tail and 4 lower tail; a figure in trousers has none).
 They are ordinary skinning joints: parts name them in `joints`, `posed` and three.js treat them as any other, and
 they hold plain data. Each stands for a direction around the hips (front left, left, back left, and the same on the
 right), once above the knees and once below, and a pose turns it as **the line that is furthest out in its

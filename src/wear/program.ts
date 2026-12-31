@@ -1,0 +1,162 @@
+/** From a `.wear.ts` garment program and a person to a checked, built figure. */
+import { buildFigure, growBody } from '../figure/build.js'
+import type { Figure, Part } from '../figure/types.js'
+import type { Model } from '../model/read.js'
+import { nameOfWearProgram } from '../person/look.js'
+import { type Problem, reasonOf } from '../person/problem.js'
+import type { Color, CustomGarment, LookValues, Person, WearFile } from '../person/types.js'
+import { wearOf } from '../person/usual.js'
+import { checkPieces, MAX_WEAR_VERTICES } from './check.js'
+import { heardBodyOf, type WearProgram, wearRollOf } from './hear.js'
+import type { Piece } from './piece.js'
+
+/** What is wrong with what a garment program made, or that it failed: then with its line, if the error has one. */
+export interface WearProblem extends Problem {
+  /** The line in the program. */
+  line?: number
+}
+
+/** A dressed figure with the custom garment's pieces and built part, or what is wrong. */
+export type Dressed =
+  | { figure: Figure; pieces: Piece[]; part: Part; problems: [] }
+  | { figure?: undefined; pieces?: unknown; part?: undefined; problems: WearProblem[] }
+
+export interface RunWearOptions {
+  /** Options passed to the garment program. Without: those in the matching `person.wear` entry, or `{}`. */
+  values?: LookValues
+  /** Base color override for the garment entry. */
+  color?: Color
+  /** Fit override (0 to 1) for the garment entry. */
+  fit?: number
+  /** Extra resolved custom garments if `person.wear` names other `.wear.ts` files besides this one. */
+  other?: Readonly<Record<string, WearProgram | readonly Piece[]>>
+}
+
+function lineOf(thrown: unknown): number | undefined {
+  try {
+    const { line } = Object(thrown) as { line?: unknown }
+    return Number.isInteger(line) ? (line as number) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const problem = (message: string): WearProblem => ({ message, severity: 'error', path: [] })
+
+function failed(thrown: unknown, program: string): WearProblem {
+  const line = lineOf(thrown)
+  const where = line === undefined ? '' : ` in line ${line}`
+  return {
+    ...problem(`the garment program ${program} failed${where}: ${reasonOf(thrown)}`),
+    ...(line !== undefined && { line }),
+  }
+}
+
+function checkBuiltPart(part: Part, program: string, skinningCount: number): WearProblem[] {
+  const count = part.positions.length / 3
+  if (count === 0 || part.index.length === 0) {
+    return [problem(`the garment program ${program} produced no visible geometry: check its region bounds`)]
+  }
+  if (count > MAX_WEAR_VERTICES) {
+    return [
+      problem(
+        `the garment program ${program} produced ${count.toLocaleString('en-US')} vertices (limit ${MAX_WEAR_VERTICES.toLocaleString('en-US')}): use fewer rings or pieces`,
+      ),
+    ]
+  }
+  if (!part.positions.every(Number.isFinite) || !part.normals.every(Number.isFinite)) {
+    return [problem(`the garment program ${program} produced non-finite vertices or normals`)]
+  }
+  for (let v = 0; v < count; v++) {
+    const sum = part.weights[v * 4]! + part.weights[v * 4 + 1]! + part.weights[v * 4 + 2]! + part.weights[v * 4 + 3]!
+    if (sum !== 255) return [problem(`the garment program ${program} produced invalid skinning weights at vertex ${v}`)]
+  }
+  if (part.joints.some((j) => j >= skinningCount)) {
+    return [problem(`the garment program ${program} references a skinning joint that does not exist`)]
+  }
+  if (part.index.some((i) => i >= count)) {
+    return [problem(`the garment program ${program} has an out-of-range triangle index`)]
+  }
+  return []
+}
+
+/**
+ * Runs a `.wear.ts` garment program on a person, validates the returned `Piece[]`, builds the garment onto the figure,
+ * and checks the resulting mesh for degenerate/non-finite geometry and limits. Never throws for what a program does.
+ */
+export async function runWearProgram(
+  program: WearProgram,
+  person: Person,
+  model: Model,
+  options: RunWearOptions = {},
+): Promise<Dressed> {
+  const existingWear = wearOf(person)
+  const matchIdx = existingWear.findIndex(
+    (g): g is CustomGarment =>
+      g.kind === 'custom' && (g.from === `${program.name}.wear.ts` || nameOfWearProgram(g.from) === program.name),
+  )
+  const matched = matchIdx >= 0 ? (existingWear[matchIdx] as CustomGarment) : undefined
+  const from: WearFile = matched?.from ?? (`${program.name}.wear.ts` as WearFile)
+  const entry: CustomGarment = {
+    kind: 'custom',
+    from,
+    ...(options.color !== undefined
+      ? { color: options.color }
+      : matched?.color !== undefined
+        ? { color: matched.color }
+        : {}),
+    ...(options.fit !== undefined ? { fit: options.fit } : matched?.fit !== undefined ? { fit: matched.fit } : {}),
+    values: { ...(matched?.values ?? {}), ...(options.values ?? {}) },
+  }
+
+  let facts: ReturnType<typeof growBody>['facts']
+  try {
+    facts = growBody(person, model).facts
+  } catch (error) {
+    return {
+      problems: [problem(`the body can not be grown (${reasonOf(error)}): check the person with checkPerson first`)],
+    }
+  }
+
+  const heard = heardBodyOf(facts, person, entry)
+  const roll = wearRollOf(person, program.name)
+  let raw: unknown
+  try {
+    raw = await program.make(heard, roll, { ...(entry.values ?? {}) })
+  } catch (error) {
+    return { problems: [failed(error, program.name)] }
+  }
+  if (raw === undefined || raw === null) {
+    return {
+      problems: [problem(`the garment program ${program.name} gave nothing: its function has to return Piece[]`)],
+    }
+  }
+  const pieceProblems = checkPieces(raw)
+  if (pieceProblems.length) return { pieces: raw, problems: pieceProblems }
+
+  const pieces = raw as Piece[]
+  const nextWear = matchIdx >= 0 ? existingWear.map((g, i) => (i === matchIdx ? entry : g)) : [...existingWear, entry]
+  const dressedPerson: Person = { ...person, wear: nextWear }
+
+  let figure: Figure
+  try {
+    figure = buildFigure(dressedPerson, model, { wear: { ...(options.other ?? {}), [from]: pieces } })
+  } catch (error) {
+    return { pieces, problems: [problem(reasonOf(error))] }
+  }
+  const partName = nameOfWearProgram(from)
+  const part = figure.parts.find((one) => one.name === partName)
+  if (!part) {
+    return {
+      pieces,
+      problems: [
+        problem(
+          `the garment program ${program.name} produced no visible triangles on this body (check region bounds or layering)`,
+        ),
+      ],
+    }
+  }
+  const builtProblems = checkBuiltPart(part, program.name, figure.skeleton.skinning.length)
+  if (builtProblems.length) return { pieces, problems: builtProblems }
+  return { figure, pieces, part, problems: [] }
+}

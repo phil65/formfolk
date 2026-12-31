@@ -8,6 +8,8 @@ import { addPoint, borderOf, chainsOf, type Sheet, sheetOf, weightsBetween } fro
 
 /** The most that smoothing lifts cloth over where it would lie: what it spans between two hills of the body. */
 const BRIDGE = 0.06
+/** Near the neck, smoothing lifts cloth much less so necklines stay close to the nape and collarbones. */
+const NECK_BRIDGE = 0.004
 /** Metres that cloth lies over the garment under it, at least. */
 export const OVER = 0.003
 /** The least that a turned-in edge stays over the skin. */
@@ -44,7 +46,19 @@ function reachOf(body: Body, piece: Cut, involved: Uint8Array, under: Float32Arr
     mine.push(v)
     least[v] = Math.max(least[v]!, under[v]! + OVER)
   }
-  const { positions } = facts
+  const { positions, limb } = facts
+  const neckLimb = LIMBS.indexOf('neck')
+  const torsoLimb = LIMBS.indexOf('torso')
+  const bridge = new Float32Array(count).fill(BRIDGE)
+  if (piece.neck) {
+    for (const v of mine) {
+      if (limb[v] === neckLimb) bridge[v] = NECK_BRIDGE
+      else if (limb[v] === torsoLimb && body.level[v]! < 0.16) {
+        const t = clamp((body.level[v]! - 0.02) / 0.14)
+        bridge[v] = NECK_BRIDGE + (BRIDGE - NECK_BRIDGE) * t
+      }
+    }
+  }
   let reach = Float32Array.from(least)
   let next = Float32Array.from(least)
   const lies = new Float32Array(count * 3)
@@ -71,7 +85,7 @@ function reachOf(body: Body, piece: Cut, involved: Uint8Array, under: Float32Arr
         (x / many - positions[v * 3]!) * normals[v * 3]! +
         (y / many - positions[v * 3 + 1]!) * normals[v * 3 + 1]! +
         (z / many - positions[v * 3 + 2]!) * normals[v * 3 + 2]!
-      next[v] = Math.min(least[v]! + BRIDGE, Math.max(least[v]!, (reach[v]! + along) / 2))
+      next[v] = Math.min(least[v]! + bridge[v]!, Math.max(least[v]!, (reach[v]! + along) / 2))
     }
     ;[reach, next] = [next, reach]
   }

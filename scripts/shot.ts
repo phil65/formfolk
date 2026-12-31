@@ -47,7 +47,19 @@ import { parse } from 'yaml'
 import { type MoodName, MOODS } from '../src/figure/moods.js'
 import { HAND_SHAPE_NAMES, type HandShape } from '../src/act/index.js'
 import { checkDraft } from '../src/draft/index.js'
-import { checkPerson, LOOKS } from '../src/person/index.js'
+import { growBody } from '../src/figure/build.js'
+import { readModel } from '../src/model/index.js'
+import { checkPerson, LOOKS, wearProgramsOf } from '../src/person/index.js'
+import { usualValues } from '../src/program/index.js'
+import {
+  checkPieces,
+  heardBodyOf,
+  type Piece,
+  wearDice,
+  type WearFunction,
+  type WearOptions,
+  wearRollOf,
+} from '../src/wear/index.js'
 import type { Job, Shading, Take } from './shot-page.ts'
 
 const root = resolve(import.meta.dir, '..')
@@ -170,6 +182,39 @@ for (const shading of shadings) {
     process.exit(2)
   }
 }
+const body = { fine: 'data/body.bin', coarse: 'data/body-coarse.bin' }[values.body]
+if (!body) {
+  console.error(`--body is fine or coarse, not "${values.body}"`)
+  process.exit(2)
+}
+// If any person names a `.wear.ts` garment program, run it here (host side) and hand its validated Piece[] to the page.
+const customWears: (Record<string, Piece[]> | undefined)[] = people.map(() => undefined)
+if (people.some((person, i) => !drafts[i] && wearProgramsOf(person).length > 0)) {
+  const hostModel = await readModel(new Uint8Array(await Bun.file(join(root, body)).arrayBuffer()))
+  for (let i = 0; i < people.length; i++) {
+    const person = people[i]!
+    const refs = drafts[i] ? [] : wearProgramsOf(person)
+    if (!refs.length) continue
+    const { facts } = growBody(person, hostModel)
+    const resolved: Record<string, Piece[]> = {}
+    for (const ref of refs) {
+      const mod = (await import(resolve(ref.from))) as { default: WearFunction; options?: WearOptions }
+      const entry = person.wear?.[ref.index]
+      const heard = heardBodyOf(facts, person, entry?.kind === 'custom' ? entry : undefined)
+      const pieces = mod.default(heard, wearDice(wearRollOf(person, ref.name)), {
+        ...usualValues(mod.options),
+        ...ref.values,
+      } as never)
+      const bad = checkPieces(pieces)
+      if (bad.length) {
+        console.error(`${ref.from}:\n${bad.map(({ message }) => `- ${message}`).join('\n')}`)
+        process.exit(2)
+      }
+      resolved[ref.from] = pieces
+    }
+    customWears[i] = resolved
+  }
+}
 const still: Take[] = people.flatMap((person, i) =>
   values.pose.flatMap((pose) =>
     hands.flatMap((hand) =>
@@ -190,6 +235,7 @@ const still: Take[] = people.flatMap((person, i) =>
             ...{ person, pose, shapes: face.shapes, shading, label: said.join(' · ') },
             ...(hand && { hand }),
             ...(drafts[i] && { draft: drafts[i] }),
+            ...(customWears[i] && { customWear: customWears[i] }),
           }
         }),
       ),
@@ -211,6 +257,7 @@ const moving: Take[] = people.flatMap((person, i) =>
       orders,
       at,
       ...(drafts[i] && { draft: drafts[i] }),
+      ...(customWears[i] && { customWear: customWears[i] }),
     }
   }),
 )
@@ -256,11 +303,6 @@ if (!built.success) {
   process.exit(1)
 }
 const script = await built.outputs[0]!.text()
-const body = { fine: 'data/body.bin', coarse: 'data/body-coarse.bin' }[values.body]
-if (!body) {
-  console.error(`--body is fine or coarse, not "${values.body}"`)
-  process.exit(2)
-}
 const server = Bun.serve({
   port: 0,
   fetch(request) {

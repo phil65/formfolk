@@ -25,9 +25,13 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   under 3 mm at worst; given measures are met to 0.1 mm. `docs/internals.md` says what to build on.
 - **Toon** (`src/three/toon.ts`): `figureObject(figure, { shading: 'toon' })` draws flat colours with one hard step to a shade
   of its own colour, and ink around each part, for every look. `docs/internals.md`, "Toon", says how. Sheets: `toon-*.png`.
-- **Clothes** (`src/wear/`): shirt, sweater, jacket (open, closed), trousers, skirt, shoes, boots, sandals; necks `crew`,
-  `v`, `collar`, `roll`; `fit`, `sleeves`, `length`, `flare`, `shaft`, `soleHeight`. A kind is a function to `Piece[]`
-  (`cut`, `hang`, `solid`), one builder makes the parts; a closed layer hides the skin under it. Sheets: `wear-*.png`.
+- **Clothes** (`src/wear/`): shirt, sweater, jacket (open, closed), coat (open, closed, long tail below the knees),
+  trousers, skirt, dress (bodice, optional belt, flared/pleated skirt), shoes, boots, sandals; necks `crew`, `v`,
+  `scoop`, `square`, `boat`, `collar`, `roll`; `fit`, `sleeves`, `length`, `flare`, `pleats`, `belt`, `shaft`,
+  `soleHeight`. A kind is a function to `Piece[]` (`cut`, `sole`, `solid`), one builder makes the parts; a closed layer
+  hides the skin under it. Custom `.wear.ts` garment programs (`{ kind: custom, from: cape.wear.ts }`) return `Piece[]`
+  from a `HeardBody` with `checkPieces`, `runWearProgram`, `tryWearProgram`, `wearGuide()` (`docs/wear.md`), and three
+  examples in `examples/wear/`. Sheets: `wear-*.png`.
 - **Hair and looks** (`src/hair/`, `src/figure/colors.ts`): nine styles with `length`, `volume`, `part`, `color`; brows and
   lashes that follow the face shapes; blush, lips, iris with rim and pupil. Sheets: `hair-*.png`, `looks-*.png`.
 - **Acting** (`src/act/`, entry `formfolk/act`): `createActor(figure)` with orders as calls or as data (`tell`), a pure
@@ -74,10 +78,8 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   over a large bust, and a button sits on the nearest vertex, so it can be a centimetre off the middle. Free cloth is the tent over both
   legs (`wear-walk.png`, `wear-sit-down.png`): a wide stride or a run
   opens a skirt as far as the legs go, however narrow it is cut, and its hem has corners at the sides; behind, where
-  both halves of a skirt meet, there can be a crease; cloth does not swing, and it knows of no chair. Collars are
-  lumpy from near. Not there: trousers in boots, heels.
-- **Round necks on heavy people:** the neckline stands off the neck behind, and one sees into the shirt (since the slit along the
-  shoulders was closed on 2026-12-30).
+  both halves of a skirt meet, there can be a crease; cloth does not swing, and it knows of no chair. Not there:
+  trousers in boots, heels.
 - **Cloth and light:** where cloth is shorter behind a bent leg its joint shrinks along the leg (to about half), and
   three.js turns normals with the same matrix as positions, not with its inverse transpose. That was measured and is not
   worth a shader of our own. The two differ by 38° at the worst vertex (a long skirt in `squat`) but by 6° or less on
@@ -86,8 +88,7 @@ that falls, the pack, the coarse body; 0.3.0: people run, turns and walks look b
   the matrix at one vertex does not know. Against the normals of the posed triangles, skirts are 8 to 18° off on
   average in `squat`, `sit` and `stride`; the inverse transpose takes at most 3° of that away in a squat and adds up to
   1.5° in a stride. Better light would need normals made from the posed triangles.
-- **Coats:** a top ends at the middle of the thigh at most; a coat below the knee would need a tail there too. A leg
-  turned half around (no pose does it) leaves its cloth without a direction.
+- **A leg turned half around** (no pose does it) leaves its cloth without a direction.
 - **Hair:** all of long hair goes behind the shoulders, whatever the head does; where its locks crowd together over the
   shoulder blades small dark edges show from near; with the head turned far the lock beside the face is drawn back in a
   straight line below the ear; near the crown some roots of locks show the darker cap; `curls` are short curved locks,

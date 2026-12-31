@@ -12,10 +12,18 @@ export {
   MEASURE_NAMES,
   type MeasureRange,
   MEASURES,
+  NECKS,
   USUAL,
   WALKS,
 } from './shapes.js'
-export { type LookProgram, nameOfProgram, programOf } from './look.js'
+export {
+  type LookProgram,
+  nameOfProgram,
+  nameOfWearProgram,
+  programOf,
+  type WearProgramRef,
+  wearProgramsOf,
+} from './look.js'
 export { hairOf, seedOf, wearOf } from './usual.js'
 export { chance, mm, normal, pick, whole, type Who, within } from './dice.js'
 export { type Example, EXAMPLES } from './examples.js'

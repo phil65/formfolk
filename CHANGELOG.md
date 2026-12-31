@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+- New built-in garments: `dress` (bodice with sleeves and neckline, optional waist `belt` with buckle, and flared or
+  pleated skirt in one garment) and `coat` (open or closed long coat down to calf/ankle with lapels, buttons and
+  proper lower-tail draping below the knees in `sit`, `stride` and `squat`; `Skeleton.skinning` adds 20 free-cloth
+  joints instead of 16). Both also work on `look: puppet`.
+- Pleats and smooth flare on hanging skirts and dresses: `pleats` (0 to 1) on `skirt` and `dress` in `Person`, and
+  `Ring.pleats` (`{ count, depth, sharp }`) + `Ring.spread` on `Piece` for crisp or soft radial pleats with subtle
+  fold shading and smooth hip-to-hem flare without bottom kick-out on heavy builds.
+- New necklines: `scoop`, `square` and `boat` beside `crew`, `v`, `collar` and `roll`. Round necks no longer stand off
+  at the nape on heavy people, and collars are smoother and overlap cleanly.
+- Custom `.wear.ts` garment programs (`{ kind: custom, from: cape.wear.ts, color, fit, values }`): zero-dep contract
+  (`WearProgram`, `HeardBody`, `WearOptions`, `WearProblem`, `Dressed`) with `heardBodyOf`, `checkPieces`,
+  `runWearProgram`, `tryWearProgram`, `wearProgramsOf`, `wearGuide()` (`docs/wear.md`), `buildFigure(person, model, { wear })`,
+  `scripts/try-wear.ts`, and three standalone examples in `examples/wear/` (`cape.wear.ts`, `pleated-dress.wear.ts`,
+  `kimono.wear.ts`).
+- Reusable modular garment component builders exported from `src/wear/` (`NECK_SPECS`, `collarPiece`, `lapelPiece`,
+  `skirtRings`, `tailRings`, `waistbandPieces`, `buttonPieces`).
+
 ## [0.13.0] - 2026-12-30
 
 - A hand that takes something from a shelf or a high table, or puts it there, goes up first and ahead then, and leaves the other

@@ -337,8 +337,13 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
 
   function top(one: HeardTop) {
     const { color, kind } = one
-    const step = ({ shirt: 0.005, sweater: 0.009, jacket: 0.01 }[kind] + 0.009 * one.fit) * H
-    const hem = one.length <= 0.5 ? mix(ribs, hip, one.length * 2) : mix(hip, (hip + knee) / 2, one.length * 2 - 1)
+    const step = ({ shirt: 0.005, sweater: 0.009, jacket: 0.01, coat: 0.012 }[kind] + 0.009 * one.fit) * H
+    const hem =
+      kind === 'coat'
+        ? mix(hip, ankle, one.length)
+        : one.length <= 0.5
+          ? mix(ribs, hip, one.length * 2)
+          : mix(hip, (hip + knee) / 2, one.length * 2 - 1)
     for (const place of ['chest', 'waist', 'hip'] as const) off[place] += step
     const chest = more(bare.chest, 2 * off.chest)
     const hips = more(bare.hip, 2 * off.hip)
@@ -351,7 +356,7 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
     // Over the waistband.
     if (kind !== 'shirt' && hem < belt)
       waist = [Math.max(waist[0], 0.985 * hips[0]), Math.max(waist[1], 0.985 * hips[1])]
-    const open = kind === 'jacket' && one.open
+    const open = (kind === 'jacket' || kind === 'coat') && one.open
     const forms: Form[] = []
     /** One block around the trunk, or a back and two fronts. */
     const slab = (low: number, high: number, [wide, deep]: Size, upper: Size, on: BoxForm['on']) => {

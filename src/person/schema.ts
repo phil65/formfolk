@@ -18,7 +18,9 @@ function objectOf(shape: Shape, needed: readonly string[] = []): JsonSchema {
 
 function personSchema(): JsonSchema {
   const { properties, ...rest } = objectOf(PERSON)
-  const garments = Object.values(WEAR).map((shape) => objectOf(shape, ['kind']))
+  const garments = Object.entries(WEAR).map(([sort, shape]) =>
+    objectOf(shape, sort === 'custom' ? ['kind', 'from'] : ['kind']),
+  )
   const wear = { ...(properties as Record<string, JsonSchema>).wear, items: { anyOf: garments } }
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema',

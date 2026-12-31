@@ -47,19 +47,39 @@ export interface Neckline {
   wide?: number
   /** How far in front of the neck's middle the hole's is, in radii of the neck: then it is higher at the nape. */
   forward?: number
+  /** Horizontal stretch of the round hole (> 1 for a wide boat neckline). Default 1. */
+  aspect?: number
+  /** Vertical drop factor in front (> 0 elongates the cutout downward for a scoop neckline). Default 0. */
+  drop?: number
   /** A line above which nothing is, for what goes up the neck: its height over the neck's base at the nape and at the throat. */
   back?: number
   front?: number
   /** A notch down the front: how far below the neck's base its tip is. */
   v?: number
+  /** A square front cutout: half-width in neck radii (`wide`) and depth below the neck's base in neck lengths (`deep`). */
+  square?: { wide: number; deep: number }
   /** Only so much from the hole and its notch is kept (without a hole: below the line): a collar. */
   band?: number
+}
+
+/** Pleats, gathers or ruffles around a ring of free cloth. */
+export interface Pleats {
+  /** Number of pleats around the full circumference (e.g. 12 to 24). */
+  count: number
+  /** How far each pleat crest stands out from the base ring, in metres. */
+  depth: number
+  /** 0 soft sinusoidal gathers/ruffles, 1 crisp accordion folds. Default 0.5. */
+  sharp?: number
 }
 
 /** A ring of free cloth: its `level` (as `Region.level`) and how far from the body it hangs, in metres. */
 export interface Ring {
   level: number
   out: number
+  /** Optional smooth outward flare relative to the starting hip edge, in metres. */
+  spread?: number
+  /** Optional radial wave (pleats, gathers, or ruffles) around this ring. */
+  pleats?: Pleats
 }
 
 /** Skin, cut out along its bounds and pushed out. */
