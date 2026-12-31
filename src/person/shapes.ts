@@ -290,11 +290,12 @@ export const HAIR_STYLES: readonly HairStyle[] = [
   ...(['long', 'bun', 'ponytail', 'curls'] as const),
 ]
 export const PARTS = ['left', 'middle', 'right'] as const
-export const NECKS = ['crew', 'v', 'collar', 'roll'] as const
-export const TOPS = ['shirt', 'sweater', 'jacket'] as const
+export const NECKS = ['crew', 'v', 'scoop', 'square', 'boat', 'collar', 'roll'] as const
+export const TOPS = ['shirt', 'sweater', 'jacket', 'coat'] as const
 export const BOTTOMS = ['trousers', 'skirt'] as const
+export const DRESSES = ['dress'] as const
 export const SHOES = ['shoes', 'boots', 'sandals'] as const
-export const GARMENT_KINDS: readonly GarmentKind[] = [...TOPS, ...BOTTOMS, ...SHOES]
+export const GARMENT_KINDS: readonly GarmentKind[] = [...TOPS, ...BOTTOMS, ...DRESSES, ...SHOES]
 /** Most things anybody wears at once. */
 export const MOST_WEAR = 6
 
@@ -312,8 +313,11 @@ export const USUAL = {
   shirt: { color: '#e9e5dc', sleeves: 0.35, length: 0.5, neck: 'crew' },
   sweater: { color: '#7a8c6e', sleeves: 1, length: 0.5, neck: 'crew' },
   jacket: { color: '#3d4654', sleeves: 1, length: 0.6, neck: 'collar', open: false },
-  trousers: { color: '#3b4a5e', length: 1, flare: 0 },
-  skirt: { color: '#7b4a5a', length: 0.5, flare: 0.4 },
+  coat: { color: '#3b3530', sleeves: 1, length: 0.7, neck: 'collar', open: false },
+  trousers: { color: '#3b4a5e', length: 1, flare: 0, pleats: 0 },
+  skirt: { color: '#7b4a5a', length: 0.5, flare: 0.4, pleats: 0 },
+  dress: { color: '#7d3a4b', sleeves: 0.35, length: 0.55, neck: 'scoop', flare: 0.45, pleats: 0 },
+  custom: { color: '#6b7078' },
   shoes: { color: '#4a3b32', soleColor: '#e8e4da', soleHeight: 0.025 },
   boots: { color: '#3a2c25', soleColor: '#2a211c', soleHeight: 0.025, shaft: 0.35 },
   sandals: { color: '#8a6a4a', soleColor: '#5a4632', soleHeight: 0.025 },
@@ -321,7 +325,7 @@ export const USUAL = {
   wear: [{ kind: 'shirt' }, { kind: 'trousers' }, { kind: 'shoes' }],
 } as const
 
-// ── A look that is a program ────────────────────────────────────────────────
+// ── A look or garment that is a program ─────────────────────────────────────
 
 /**
  * A path from the text to its program, written the same on every computer: with `/`, beside the text (`blocks.figure.ts`,
@@ -331,32 +335,51 @@ export const USUAL = {
 /** Line breaks and all else that is no letter: no name of a file has them, and `.` in a pattern stops at some. */
 const SIGNS = String.raw`\u0000-\u001f\u007f-\u009f\u2028\u2029`
 const WRITTEN = String.raw`^(?!.*//)[^\\:*?"<>|%${SIGNS}]*[^/\\:*?"<>|%${SIGNS}]\.figure\.ts$`
+const WEAR_WRITTEN = String.raw`^(?!.*//)[^\\:*?"<>|%${SIGNS}]*[^/\\:*?"<>|%${SIGNS}]\.wear\.ts$`
 const FIGURE_FILE = new RegExp(WRITTEN)
+const WEAR_FILE = new RegExp(WEAR_WRITTEN)
 const SIGN = new RegExp(`[${SIGNS}]`)
 const NOT_IN_A_NAME = new RegExp(`[%${SIGNS}]`, 'g')
 const LONGEST_FILE = 200
 const LIKE_LOOK = '{ from: blocks.figure.ts, values: { edge: 0.3 } }'
 
-/** The path of a figure program, or what is wrong with it. */
-export function fileMistake(name: string, v: unknown): string | undefined {
-  if (typeof v !== 'string') return `${name} must be the file of a program like blocks.figure.ts, got ${got(v)}`
-  if (v.length <= LONGEST_FILE && FIGURE_FILE.test(v)) return undefined
-  const bareOf = (path: string) => path.replace(NOT_IN_A_NAME, '').replace(/(\.figure)?(\.[cm]?[jt]sx?)?$/, '')
+function programFileMistake(
+  name: string,
+  v: unknown,
+  kind: 'figure' | 'wear',
+  pattern: RegExp,
+  sample: string,
+  folder: string,
+  about: string,
+): string | undefined {
+  const ending = `.${kind}.ts`
+  if (typeof v !== 'string') return `${name} must be the file of a program like ${sample}${ending}, got ${got(v)}`
+  if (v.length <= LONGEST_FILE && pattern.test(v)) return undefined
+  const bareOf = (path: string) =>
+    path.replace(NOT_IN_A_NAME, '').replace(new RegExp(`(\\.${kind})?(\\.[cm]?[jt]sx?)?$`), '')
   if (SIGN.test(v)) {
     const bare = bareOf(v.split(/[/\\]/).at(-1)!)
-    return `${name} has a line break or another sign that no name of a file has: write ${bare || 'blocks'}.figure.ts, got ${got(v)}`
+    return `${name} has a line break or another sign that no name of a file has: write ${bare || sample}${ending}, got ${got(v)}`
   }
-  if (!v.endsWith('.figure.ts')) {
+  if (!v.endsWith(ending)) {
     const bare = bareOf(v)
-    return `${name}: a program that draws people is a file that ends in .figure.ts: write ${bare || 'blocks'}.figure.ts`
+    return `${name}: a program that ${about} is a file that ends in ${ending}: write ${bare || sample}${ending}`
   }
   const file = v
     .split(/[/\\:]/)
     .at(-1)!
     .replace(NOT_IN_A_NAME, '')
     .replace(/[*?"<>|]/g, '')
-  return `${name} must be a path of up to ${LONGEST_FILE} signs written with /, like styles/${file === '.figure.ts' ? 'blocks.figure.ts' : file}, without \\, //, %, : or a sign like * and ?, got ${got(v)}`
+  return `${name} must be a path of up to ${LONGEST_FILE} signs written with /, like ${folder}/${file === ending ? `${sample}${ending}` : file}, without \\, //, %, : or a sign like * and ?, got ${got(v)}`
 }
+
+/** The path of a figure program, or what is wrong with it. */
+export const fileMistake = (name: string, v: unknown): string | undefined =>
+  programFileMistake(name, v, 'figure', FIGURE_FILE, 'blocks', 'styles', 'draws people')
+
+/** The path of a garment program, or what is wrong with it. */
+export const wearFileMistake = (name: string, v: unknown): string | undefined =>
+  programFileMistake(name, v, 'wear', WEAR_FILE, 'cape', 'wear', 'draws garments')
 /** What every object has already: a value of that name would be there without being set, or change the object. */
 const RESERVED = [
   ...['__proto__', 'constructor', 'prototype', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable'],
@@ -526,7 +549,34 @@ const fit: Field = {
   usual: `${USUAL.fit}`,
 }
 
-/** The fields of what is worn, by the three sorts of it. */
+const wearFileSchema = { type: 'string', pattern: WEAR_WRITTEN, maxLength: LONGEST_FILE }
+const valuesSchema = {
+  type: 'object',
+  maxProperties: 40,
+  propertyNames: { not: { enum: RESERVED } },
+  additionalProperties: { type: ['string', 'number', 'boolean'] },
+  description: 'Options of the program by their names.',
+}
+const wearFile = test(
+  'a .wear.ts file',
+  wearFileSchema,
+  (v) => (typeof v === 'string' && !wearFileMistake('from', v) ? undefined : 'a garment program like cape.wear.ts'),
+  wearFileMistake,
+)
+const wearValues = test('options by name', valuesSchema, (v) =>
+  isRecord(v) ? undefined : 'options by name like { length: 0.8 }',
+)
+const neckTest = oneOf(NECKS, {
+  ...{ round: 'crew', turtleneck: 'roll', turtle: 'roll', polo: 'collar', 'v-neck': 'v' },
+  ...{ bateau: 'boat', u: 'scoop', 'u-neck': 'scoop' },
+})
+const pleatsField: Field = {
+  must: share({ none: 0, soft: 0.35, crisp: 0.7, sharp: 1 }),
+  text: '0 smooth, 1 deep crisp pleats.',
+  usual: '0',
+}
+
+/** The fields of what is worn, by the sorts of it. */
 export const WEAR = {
   top: {
     kind: { must: oneOf(TOPS), text: 'What it is.' },
@@ -539,15 +589,15 @@ export const WEAR = {
     },
     length: {
       must: share({ short: 0.2, cropped: 0.2, hip: 0.5, long: 1 }),
-      text: '0 at the ribs, 0.5 the hip, 1 the middle of the thigh.',
+      text: '0 ribs, 0.5 hip, 1 mid-thigh (coat: 0 hip, 0.5 knee, 1 ankle).',
       usual: byKind(TOPS, (kind) => USUAL[kind].length),
     },
     neck: {
-      must: oneOf(NECKS, { round: 'crew', turtleneck: 'roll', turtle: 'roll', polo: 'collar', 'v-neck': 'v' }),
+      must: neckTest,
       text: 'Its neckline.',
       usual: byKind(TOPS, (kind) => USUAL[kind].neck),
     },
-    open: { must: boolean, text: 'Jackets only: worn open.', usual: 'false' },
+    open: { must: boolean, text: 'Jackets and coats only: worn open.', usual: 'false' },
   },
   bottom: {
     kind: { must: oneOf(BOTTOMS), text: 'What it is.' },
@@ -563,6 +613,34 @@ export const WEAR = {
       text: 'How much wider it gets downwards.',
       usual: byKind(BOTTOMS, (kind) => USUAL[kind].flare),
     },
+    pleats: { ...pleatsField, text: 'Skirts only: 0 smooth, 1 deep crisp pleats.' },
+  },
+  dress: {
+    kind: { must: oneOf(DRESSES), text: 'A dress: bodice and skirt.' },
+    color: clothColor(DRESSES),
+    fit,
+    sleeves: {
+      must: share({ none: 0, sleeveless: 0, short: 0.35, elbow: 0.5, long: 1 }),
+      text: '0 at the shoulder, 0.5 the elbow, 1 the wrist.',
+      usual: `${USUAL.dress.sleeves}`,
+    },
+    length: {
+      must: share({ short: 0.3, knee: 0.5, long: 1, ankle: 1 }),
+      text: '0 at the hip, 0.5 the knee, 1 the ankle.',
+      usual: `${USUAL.dress.length}`,
+    },
+    neck: {
+      must: neckTest,
+      text: 'Its neckline.',
+      usual: USUAL.dress.neck,
+    },
+    flare: {
+      must: share(),
+      text: 'How much wider the skirt gets downwards.',
+      usual: `${USUAL.dress.flare}`,
+    },
+    pleats: pleatsField,
+    belt: { must: color, text: 'Optional waist belt color.', usual: 'none' },
   },
   shoes: {
     kind: { must: oneOf(SHOES), text: 'What it is.' },
@@ -579,6 +657,13 @@ export const WEAR = {
       usual: `${USUAL.boots.shaft}`,
     },
   },
+  custom: {
+    kind: { must: oneOf(['custom']), text: 'Drawn by a `.wear.ts` program.' },
+    from: { must: wearFile, text: 'The garment program file (`docs/wear.md`).' },
+    color: { must: color, text: 'Its base color.', usual: quoted(USUAL.custom.color) },
+    fit,
+    values: { must: wearValues, text: 'Options of the program by name.', usual: '{}' },
+  },
 } satisfies Record<string, Shape>
 export type Sort = keyof typeof WEAR
 
@@ -587,13 +672,18 @@ export const sortOf = (kind: unknown): Sort | undefined =>
     ? 'top'
     : BOTTOMS.includes(kind as never)
       ? 'bottom'
-      : SHOES.includes(kind as never)
-        ? 'shoes'
-        : undefined
+      : DRESSES.includes(kind as never)
+        ? 'dress'
+        : SHOES.includes(kind as never)
+          ? 'shoes'
+          : kind === 'custom'
+            ? 'custom'
+            : undefined
 
 /** Fields that only some kinds have. */
 export const ONLY: Record<string, { kinds: readonly GarmentKind[]; say: string }> = {
-  open: { kinds: ['jacket'], say: 'only a jacket can be worn open' },
+  open: { kinds: ['jacket', 'coat'], say: 'only a jacket or coat can be worn open' },
+  pleats: { kinds: ['skirt', 'dress'], say: 'only a skirt or dress has pleats' },
   shaft: { kinds: ['boots'], say: 'only boots have a shaft' },
 }
 
@@ -667,7 +757,8 @@ const NO_AGE = 'the model knows adults only; hair color and manner: tired make s
 const NO_EXTRAS = 'there are no glasses, hats, scarves, bags or jewellery yet'
 const NO_PRINT = 'cloth and skin have one color each so far'
 const NO_BEARD = 'there are no beards yet'
-const NO_KIND = 'the kinds so far are shirt, sweater, jacket, trousers, skirt, shoes, boots and sandals'
+const NO_KIND =
+  'the kinds so far are shirt, sweater, jacket, coat, trousers, skirt, dress, shoes, boots, sandals and custom'
 /** What the format is meant to have one day: who has read of it hears that it isn't a typing error. */
 export const LATER: Record<string, string> = {
   ...{ age: NO_AGE, beard: NO_BEARD, moustache: NO_BEARD, stubble: NO_BEARD },
@@ -675,7 +766,7 @@ export const LATER: Record<string, string> = {
   ...{ jewellery: NO_EXTRAS, jewelry: NO_EXTRAS, earrings: NO_EXTRAS, watch: NO_EXTRAS, accessories: NO_EXTRAS },
   ...{ pattern: NO_PRINT, print: NO_PRINT, texture: NO_PRINT, stripes: NO_PRINT, logo: NO_PRINT },
   ...{ freckles: NO_PRINT, tattoo: NO_PRINT, makeup: NO_PRINT, wrinkles: NO_PRINT },
-  ...{ dress: NO_KIND, coat: NO_KIND, gloves: NO_KIND, socks: NO_KIND, tie: NO_KIND, belt: NO_KIND, vest: NO_KIND },
+  ...{ gloves: NO_KIND, socks: NO_KIND, tie: NO_KIND, belt: NO_KIND, vest: NO_KIND },
   ...{ voice: 'people do not talk yet', children: NO_AGE },
 }
 
@@ -712,6 +803,13 @@ export const KIND_WORDS: Record<string, string> = {
   ...{ tanktop: 'shirt, sleeves: 0', longsleeve: 'shirt, sleeves: 1' },
   ...{ pullover: 'sweater', jumper: 'sweater', hoodie: 'sweater', cardigan: 'jacket, open: true' },
   ...{ turtleneck: 'sweater, neck: roll', blazer: 'jacket', suit: 'jacket' },
+  ...{ trench: 'coat', trenchcoat: 'coat', overcoat: 'coat', parka: 'coat' },
+  ...{
+    sundress: 'dress, sleeves: 0',
+    gown: 'dress, length: 1',
+    maxidress: 'dress, length: 1',
+    minidress: 'dress, length: 0.25',
+  },
   ...{ pants: 'trousers', jeans: 'trousers', leggings: 'trousers, fit: 0', shorts: 'trousers, length: 0.35' },
   ...{ miniskirt: 'skirt, length: 0.3' },
   ...{ sneakers: 'shoes', trainers: 'shoes', loafers: 'shoes', slippers: 'shoes', heels: 'shoes, soleHeight: 0.06' },

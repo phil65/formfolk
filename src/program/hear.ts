@@ -31,9 +31,19 @@ function bodyOf(person: Person, height: number): HeardPerson['body'] {
 }
 
 function garmentOf(garment: Garment): HeardGarment {
+  if (garment.kind === 'custom') {
+    return {
+      kind: 'custom',
+      from: garment.from,
+      color: garment.color ?? USUAL.custom.color,
+      fit: garment.fit ?? USUAL.fit,
+      values: garment.values ? { ...garment.values } : {},
+    }
+  }
   const usual = USUAL[garment.kind]
   if ('soleColor' in usual) return over<object>({ shaft: 0, ...usual }, garment) as HeardGarment
   const fit = { fit: USUAL.fit }
+  if (garment.kind === 'dress') return over<object>({ ...fit, belt: '', ...usual }, garment) as HeardGarment
   if ('flare' in usual) return over<object>({ ...fit, ...usual }, garment) as HeardGarment
   return over<object>({ ...fit, open: false, ...usual }, garment) as HeardGarment
 }

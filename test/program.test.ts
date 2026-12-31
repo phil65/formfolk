@@ -253,7 +253,17 @@ test('a program hears every field of a person, and which of them the text says',
     const { wear: _usual, given: _none, ...usual } = all
     expect(new Set(fields(rest).match(/"\w+"/g))).toEqual(new Set(fields(usual).match(/"\w+"/g)))
     for (const garment of heard.wear) {
-      expect(Object.keys(garment).length).toBe('soleColor' in garment ? 5 : 'flare' in garment ? 5 : 7)
+      expect(Object.keys(garment).length).toBe(
+        garment.kind === 'custom'
+          ? 5
+          : garment.kind === 'dress'
+            ? 9
+            : 'soleColor' in garment
+              ? 5
+              : 'flare' in garment
+                ? 6
+                : 7,
+      )
     }
   }
   const stout = heardOf({

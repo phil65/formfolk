@@ -38,16 +38,28 @@
  * Figures drawn by a program, `blocks.figure.ts`: scripts/try.ts tries one out and makes its sheets with this script.
  * The browser is Chromium's headless shell, as playwright installs it (`bunx playwright install chromium`).
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { parse } from 'yaml'
 import { type MoodName, MOODS } from '../src/figure/moods.js'
 import { HAND_SHAPE_NAMES, type HandShape } from '../src/act/index.js'
 import { checkDraft } from '../src/draft/index.js'
-import { checkPerson, LOOKS } from '../src/person/index.js'
+import { growBody, needsModel } from '../src/figure/build.js'
+import { readModel } from '../src/model/index.js'
+import { checkPerson, LOOKS, wearProgramsOf } from '../src/person/index.js'
+import { usualValues } from '../src/program/index.js'
+import {
+  heardBodyOf,
+  type Piece,
+  readPieces,
+  wearDice,
+  type WearFunction,
+  type WearOptions,
+  wearRollOf,
+} from '../src/wear/index.js'
 import type { Job, Shading, Take } from './shot-page.ts'
 
 const root = resolve(import.meta.dir, '..')
@@ -64,6 +76,7 @@ const { values, positionals } = parseArgs({
     shading: { type: 'string', multiple: true, default: ['smooth'] },
     body: { type: 'string', default: 'fine' },
     look: { type: 'string' },
+    wear: { type: 'string', multiple: true, default: [] },
     order: { type: 'string', multiple: true, default: [] },
     at: { type: 'string', default: '0' },
     seat: { type: 'string' },
@@ -170,6 +183,137 @@ for (const shading of shadings) {
     process.exit(2)
   }
 }
+const body = { fine: 'data/body.bin', coarse: 'data/body-coarse.bin' }[values.body]
+if (!body) {
+  console.error(`--body is fine or coarse, not "${values.body}"`)
+  process.exit(2)
+}
+// Resolve `.wear.ts` garment programs safely: skip puppets/figure programs, and only import paths explicitly
+// allowlisted via `--wear <file>` or canonical real paths strictly inside `examples/wear/` (no symlink escape).
+const examplesWearReal = realpathSync(resolve(root, 'examples', 'wear'))
+const allowedWear = new Map<string, string>()
+for (const given of values.wear) {
+  const full = resolve(given)
+  if (!existsSync(full)) {
+    console.error(`--wear file not found: "${given}"`)
+    process.exit(2)
+  }
+  const real = realpathSync(full)
+  allowedWear.set(given, real)
+  allowedWear.set(full, real)
+  allowedWear.set(real, real)
+  allowedWear.set(basename(full), real)
+}
+function canonicalInside(parentReal: string, candidate: string): string | undefined {
+  if (!existsSync(candidate)) return undefined
+  const real = realpathSync(candidate)
+  const rel = relative(parentReal, real)
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) ? real : undefined
+}
+function resolveWearPath(from: string): string {
+  const explicit = allowedWear.get(from) ?? allowedWear.get(basename(from))
+  if (explicit) return explicit
+  if (!isAbsolute(from) && !from.split(/[\\/]/).includes('..')) {
+    const direct = canonicalInside(examplesWearReal, resolve(root, from))
+    if (direct) return direct
+    const nested = canonicalInside(examplesWearReal, resolve(examplesWearReal, from))
+    if (nested) return nested
+  }
+  console.error(
+    `Refusing to import custom garment program "${from}" from a person file: only safe relative paths inside examples/wear/ run automatically. Pass --wear <path> to allow it explicitly.`,
+  )
+  process.exit(2)
+}
+
+const COLOR_RE = /^#[0-9a-fA-F]{6}$/
+function validateWearValues(
+  from: string,
+  given: Record<string, unknown> | undefined,
+  declared: WearOptions | undefined,
+): void {
+  if (!given || !declared) return
+  for (const [key, val] of Object.entries(given)) {
+    const spec = declared[key]
+    if (!spec) {
+      const allowed = Object.keys(declared)
+      console.error(
+        `${from}: unknown option "${key}"${allowed.length ? ` (allowed: ${allowed.join(', ')})` : ' (program takes no options)'}`,
+      )
+      process.exit(2)
+    }
+    if (spec.type === 'boolean') {
+      if (typeof val !== 'boolean') {
+        console.error(`${from}: option "${key}" must be true or false, got ${JSON.stringify(val)}`)
+        process.exit(2)
+      }
+      continue
+    }
+    if (spec.type === 'number' || spec.type === 'integer') {
+      const isNum =
+        typeof val === 'number' && Number.isFinite(val) && (spec.type !== 'integer' || Number.isInteger(val))
+      if (!isNum || val < spec.minimum || val > spec.maximum) {
+        console.error(
+          `${from}: option "${key}" must be ${spec.type === 'integer' ? 'an integer' : 'a number'} from ${spec.minimum} to ${spec.maximum}, got ${JSON.stringify(val)}`,
+        )
+        process.exit(2)
+      }
+      continue
+    }
+    if (spec.type === 'string') {
+      if (typeof val !== 'string') {
+        console.error(`${from}: option "${key}" must be a string, got ${JSON.stringify(val)}`)
+        process.exit(2)
+      }
+      if ('enum' in spec && !spec.enum.includes(val)) {
+        console.error(`${from}: option "${key}" must be one of ${spec.enum.join(', ')}, got ${JSON.stringify(val)}`)
+        process.exit(2)
+      }
+      if ('format' in spec && spec.format === 'color' && !COLOR_RE.test(val)) {
+        console.error(`${from}: option "${key}" must be a #rrggbb color, got ${JSON.stringify(val)}`)
+        process.exit(2)
+      }
+      if ('anyOf' in spec) {
+        const [words, fmt] = spec.anyOf
+        if (!words.enum.includes(val) && !(fmt.format === 'color' && COLOR_RE.test(val))) {
+          console.error(
+            `${from}: option "${key}" must be ${words.enum.join(', ')} or a #rrggbb color, got ${JSON.stringify(val)}`,
+          )
+          process.exit(2)
+        }
+      }
+    }
+  }
+}
+
+const customWears: (Record<string, Piece[]> | undefined)[] = people.map(() => undefined)
+if (people.some((person, i) => !drafts[i] && needsModel(person) && wearProgramsOf(person).length > 0)) {
+  const hostModel = await readModel(new Uint8Array(await Bun.file(join(root, body)).arrayBuffer()))
+  for (let i = 0; i < people.length; i++) {
+    const person = people[i]!
+    const refs = drafts[i] || !needsModel(person) ? [] : wearProgramsOf(person)
+    if (!refs.length) continue
+    const { facts } = growBody(person, hostModel)
+    const resolved: Record<string, Piece[]> = {}
+    for (const ref of refs) {
+      const target = resolveWearPath(ref.from)
+      const mod = (await import(target)) as { default: WearFunction; options?: WearOptions }
+      validateWearValues(ref.from, ref.values, mod.options)
+      const entry = person.wear?.[ref.index]
+      const heard = heardBodyOf(facts, person, entry?.kind === 'custom' ? entry : undefined)
+      const raw = mod.default(heard, wearDice(wearRollOf(person, ref.name)), {
+        ...usualValues(mod.options),
+        ...ref.values,
+      } as never)
+      const { pieces, problems: bad } = readPieces(raw)
+      if (bad.length || !pieces) {
+        console.error(`${ref.from}:\n${bad.map(({ message }) => `- ${message}`).join('\n')}`)
+        process.exit(2)
+      }
+      resolved[ref.from] = pieces
+    }
+    customWears[i] = resolved
+  }
+}
 const still: Take[] = people.flatMap((person, i) =>
   values.pose.flatMap((pose) =>
     hands.flatMap((hand) =>
@@ -190,6 +334,7 @@ const still: Take[] = people.flatMap((person, i) =>
             ...{ person, pose, shapes: face.shapes, shading, label: said.join(' · ') },
             ...(hand && { hand }),
             ...(drafts[i] && { draft: drafts[i] }),
+            ...(customWears[i] && { customWear: customWears[i] }),
           }
         }),
       ),
@@ -211,6 +356,7 @@ const moving: Take[] = people.flatMap((person, i) =>
       orders,
       at,
       ...(drafts[i] && { draft: drafts[i] }),
+      ...(customWears[i] && { customWear: customWears[i] }),
     }
   }),
 )
@@ -256,11 +402,6 @@ if (!built.success) {
   process.exit(1)
 }
 const script = await built.outputs[0]!.text()
-const body = { fine: 'data/body.bin', coarse: 'data/body-coarse.bin' }[values.body]
-if (!body) {
-  console.error(`--body is fine or coarse, not "${values.body}"`)
-  process.exit(2)
-}
 const server = Bun.serve({
   port: 0,
   fetch(request) {

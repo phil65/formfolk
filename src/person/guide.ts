@@ -54,7 +54,9 @@ function fields(): string {
   const wear = [
     ['Tops', 'at most one of each, in this order from the inside out', WEAR.top],
     ['On the legs', 'one of them', WEAR.bottom],
+    ['Dress', 'bodice and skirt in one; goes under sweaters, jackets and coats', WEAR.dress],
     ['On the feet', 'one of them', WEAR.shoes],
+    ['Custom', 'a `.wear.ts` program (`docs/wear.md`)', WEAR.custom],
   ] as const
   return [
     `## Fields\n\n${table(top)}`,
@@ -85,7 +87,7 @@ const MISTAKES: readonly (readonly [written: string, given: unknown])[] = [
   ['`hair: bob`', { hair: 'bob' }],
   ['`hair: { style: ponytails }`', { hair: { style: 'ponytails' } }],
   ['`wear: [{ kind: tshirt }]`', { wear: [{ kind: 'tshirt' }] }],
-  ['`wear: [{ kind: dress }]`', { wear: [{ kind: 'dress' }] }],
+  ['`wear: [{ kind: gloves }]`', { wear: [{ kind: 'gloves' }] }],
   ['`wear: [{ kind: shirt, color: navy }]`', { wear: [{ kind: 'shirt', color: 'navy' }] }],
   ['`wear: [{ kind: shirt, sleeves: long }]`', { wear: [{ kind: 'shirt', sleeves: 'long' }] }],
   ['`wear: [{ kind: jacket }, { kind: shirt }]`', { wear: [{ kind: 'jacket' }, { kind: 'shirt' }] }],

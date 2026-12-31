@@ -4,7 +4,7 @@
  */
 import type { Draft } from '../draft/types.js'
 import type { MeasureName } from '../figure/types.js'
-import type { Bottom, Color, Hair, Shoes, Top, Walk } from '../person/types.js'
+import type { Bottom, Color, Dress, Hair, LookValues, Shoes, Top, Walk, WearFile } from '../person/types.js'
 
 // The guide for writers shows this file from here on.
 
@@ -51,18 +51,28 @@ export interface HeardPerson {
   given: string[]
 }
 /** `fit`: 0 tight, 1 loose. */
-export type HeardGarment = HeardTop | HeardBottom | HeardShoes
+export type HeardGarment = HeardTop | HeardBottom | HeardDress | HeardShoes | HeardCustom
 /** One type for each kind: after `one.kind === 'boots'` it is known. */
 type EachKind<G extends { kind: string }> = { [K in G['kind']]: Required<G> & { kind: K } }[G['kind']]
 /**
- * A shirt, sweater or jacket. `sleeves`: 0 at the shoulder, 0.5 the elbow, 1 the wrist. `length`: 0 at the ribs, 0.5 the
- * hip, 1 the middle of the thigh. `neck`: crew, v, collar or roll. `open`: a jacket worn open.
+ * A shirt, sweater, jacket or coat. `sleeves`: 0 at the shoulder, 0.5 the elbow, 1 the wrist. `length`: 0 at the ribs, 0.5 the
+ * hip, 1 the middle of the thigh (coat: 0 hip, 0.5 knee, 1 ankle). `neck`: crew, v, scoop, square, boat, collar or roll. `open`: a jacket or coat worn open.
  */
 export type HeardTop = EachKind<Top>
-/** Trousers or a skirt. `length`: 0 at the hip, 0.5 the knee, 1 the ankle. `flare`: 0 to 1, wider downwards. */
+/** Trousers or a skirt. `length`: 0 at the hip, 0.5 the knee, 1 the ankle. `flare`: 0 to 1, wider downwards. `pleats`: 0 to 1. */
 export type HeardBottom = EachKind<Bottom>
+/** A dress: bodice and skirt. `belt`: `#rrggbb`, or `''` when none. */
+export type HeardDress = Required<Omit<Dress, 'belt'>> & { belt: Color }
 /** Shoes, boots or sandals. `soleHeight`: metres. `shaft`: of boots, 0 ends at the ankle, 1 at the knee; 0 for others. */
 export type HeardShoes = EachKind<Shoes>
+/** A custom `.wear.ts` garment entry. */
+export interface HeardCustom {
+  kind: 'custom'
+  from: WearFile
+  color: Color
+  fit: number
+  values: LookValues
+}
 
 /** Chance by name: the same name for the same person is always the same number, so each decision needs one of its own. */
 export interface FigureDice {

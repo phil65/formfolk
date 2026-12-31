@@ -148,11 +148,15 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
   }
   const trousers = wear.find((one) => one.kind === 'trousers')
   const skirt = wear.find((one) => one.kind === 'skirt')
+  const dress = wear.find((one) => one.kind === 'dress')
   const shoes = wear.find((one) => one.kind === 'shoes' || one.kind === 'boots' || one.kind === 'sandals')
-  const tops = wear.filter((one) => one.kind === 'shirt' || one.kind === 'sweater' || one.kind === 'jacket')
-  const skirtEnd = Math.min(mix(hip, ankle, skirt?.length ?? 0), crotch - 0.03 * H)
+  const tops = wear.filter(
+    (one) => one.kind === 'shirt' || one.kind === 'sweater' || one.kind === 'jacket' || one.kind === 'coat',
+  )
+  const lowerSkirt = skirt ?? dress
+  const skirtEnd = Math.min(mix(hip, ankle, lowerSkirt?.length ?? 0), crotch - 0.03 * H)
   /** A covered knee must not poke through the cloth. */
-  const veiled = skirt !== undefined && skirt.length > 0.5
+  const veiled = lowerSkirt !== undefined && lowerSkirt.length > 0.5
 
   /** An arm or a sleeve down to a share of the arm, 0.5 the elbow, `out` thicker than the arm. */
   function sleeve(to: number, out: number, color: string): Form[] {
@@ -180,8 +184,8 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
     const end = mix(hip, ankle, to)
     const upper = stack(
       to > 0.52 ? knee - thick * (veiled ? 0 : 0.42) : end,
-      // Under a skirt it begins lower: who sits would show its upper end.
-      hip + (skirt ? -Math.min(0.09 * H, 0.6 * (hip - skirtEnd)) : thick * 0.4),
+      // Under a skirt or dress it begins lower: who sits would show its upper end.
+      hip + (lowerSkirt ? -Math.min(0.09 * H, 0.6 * (hip - skirtEnd)) : thick * 0.4),
       legX,
       0,
       [wide, thick * legDeep],
@@ -228,14 +232,14 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
 
   // ── The body ────────────────────────────────────────────────────────────────
 
-  const closed = tops.filter((one) => !(one.kind === 'jacket' && one.open))
+  const closed = tops.filter((one) => !((one.kind === 'jacket' || one.kind === 'coat') && one.open))
   const finger = (joint: 'ring_1' | 'index_1' | 'thumb_2', long: number, wide: number, deep: number) =>
     stack(-palm * long, palm * 0.12, 0, 0, [hand * wide, hand * deep], skin, { base: `left_hand_${joint}`, both: true })
   const ear = 0.05 * H * style.head * (1 + 0.12 * says('ears.size', face.ears.size))
   const headY = H - headTall / 2
   part('skin', 'skin', [
     stack(shoulder - 0.02 * H, chin + 0.02 * H, 0, -0.004 * H, [neck, 0.95 * neck], dark(skin, 0.06), { on: 'neck' }),
-    ...(closed.length
+    ...(closed.length || dress
       ? []
       : [
           stack(ribs - 0.01 * H, shoulder, 0, 0, between2(bare.chest, bare.waist, 0.4), skin, {
@@ -243,10 +247,10 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
             top: bare.chest,
           }),
         ]),
-    ...(closed.some((one) => one.length >= 0.4)
+    ...(closed.some((one) => one.length >= 0.4) || dress
       ? []
       : [stack(belt - 0.02 * H, ribs + 0.02 * H, 0, 0, bare.waist, skin, { on: 'spine_1' })]),
-    ...(trousers || skirt ? [] : [stack(crotch, belt, 0, 0, bare.hip, skin, { on: 'hips' })]),
+    ...(trousers || lowerSkirt ? [] : [stack(crotch, belt, 0, 0, bare.hip, skin, { on: 'hips' })]),
     ...sleeve(0.97, 0, skin),
     ...(trousers && trousers.length > 0.97 ? [] : leg(1, 0, 0, skin)),
     // A hand: the palm, fingers as one block with the first one apart, a thumb.
@@ -264,12 +268,12 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
   ])
 
   // Something decent for somebody without clothes.
-  if (!trousers && !skirt) {
+  if (!trousers && !lowerSkirt) {
     const plain = '#8d97a3'
     part('underwear', 'cloth', [
       stack(crotch - 0.004 * H, belt - 0.02 * H, 0, 0, more(bare.hip, 0.008 * H), plain, { on: 'hips' }),
       ...leg(0.2, 0.004 * H, 0, plain),
-      ...(tops.length || person.build === 'man'
+      ...(tops.length || dress || person.build === 'man'
         ? []
         : [stack(ribs, shoulder - 0.05 * H, 0, 0, more(bare.chest, 0.008 * H), plain, { on: 'spine_3' })]),
     ])
@@ -332,13 +336,60 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
     ])
     thigh = Math.max(thigh, 2.6 * size[1])
   }
+  if (dress) {
+    const step = (0.005 + 0.008 * dress.fit) * H
+    for (const place of ['chest', 'waist', 'hip'] as const) off[place] += step
+    const chest = more(bare.chest, 2 * off.chest)
+    const waist = more(bare.waist, 2 * off.waist)
+    const size = more(bare.hip, 2 * off.hip)
+    const end = Math.min(mix(hip, ankle, dress.length), crotch - 0.03 * H)
+    const at = (y: number): Size => {
+      const grow = 1 + ((0.6 + 1.5 * dress.flare) * Math.max(0, hip - y)) / H
+      return [size[0] * grow, size[1] * grow]
+    }
+    const over = Math.max(1, Math.round((hip - Math.max(end, knee)) / (0.09 * H)))
+    const under = end < knee - 0.02 * H ? Math.max(1, Math.round((knee - end) / (0.09 * H))) : 0
+    const edges = [
+      belt,
+      ...Array.from({ length: over }, (_, i) => mix(hip, under ? knee : end, i / over)),
+      ...Array.from({ length: under + 1 }, (_, i) => (under ? mix(knee, end, i / under) : end)),
+    ]
+    const tiers = edges.slice(1).map((low, i) =>
+      stack(low, edges[i]!, 0, 0, more(at(low), 0.006 * H), i % 2 ? dark(dress.color, 0.08) : dress.color, {
+        ...{ on: 'cloth', top: at(edges[i]!), round: 0 },
+      }),
+    )
+    const arm = off.arm + step * 0.8
+    const long = Math.min(dress.sleeves, 0.98)
+    const beltTone = dress.belt || (set.trim ? dark(dress.color, 0.25) : '')
+    part('dress', 'cloth', [
+      stack(ribs - 0.012 * H, shoulder + 0.004 * H, 0, 0, between2(chest, waist, 0.6), dress.color, {
+        on: 'spine_3',
+        top: chest,
+      }),
+      stack(belt - 0.02 * H, ribs + 0.02 * H, 0, 0, waist, dress.color, { on: 'spine_1' }),
+      ...tiers,
+      ...(beltTone
+        ? [stack(belt - 0.012 * H, belt + 0.014 * H, 0, 0, more(waist, 0.008 * H), beltTone, { on: 'hips' })]
+        : []),
+      ...(long > 0.05 ? sleeve(long, arm, dress.color) : []),
+      ...neckOf({ ...dress, kind: 'shirt', open: false }, chest, false),
+    ])
+    off.arm = arm
+    thigh = Math.max(thigh, 2.6 * size[1])
+  }
   for (const one of tops) if (one.kind !== 'shirt') top(one)
   if (shoes) footwear(shoes)
 
   function top(one: HeardTop) {
     const { color, kind } = one
-    const step = ({ shirt: 0.005, sweater: 0.009, jacket: 0.01 }[kind] + 0.009 * one.fit) * H
-    const hem = one.length <= 0.5 ? mix(ribs, hip, one.length * 2) : mix(hip, (hip + knee) / 2, one.length * 2 - 1)
+    const step = ({ shirt: 0.005, sweater: 0.009, jacket: 0.01, coat: 0.012 }[kind] + 0.009 * one.fit) * H
+    const hem =
+      kind === 'coat'
+        ? mix(hip, ankle + 0.05 * H, one.length)
+        : one.length <= 0.5
+          ? mix(ribs, hip, one.length * 2)
+          : mix(hip, (hip + knee) / 2, one.length * 2 - 1)
     for (const place of ['chest', 'waist', 'hip'] as const) off[place] += step
     const chest = more(bare.chest, 2 * off.chest)
     const hips = more(bare.hip, 2 * off.hip)
@@ -351,7 +402,7 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
     // Over the waistband.
     if (kind !== 'shirt' && hem < belt)
       waist = [Math.max(waist[0], 0.985 * hips[0]), Math.max(waist[1], 0.985 * hips[1])]
-    const open = kind === 'jacket' && one.open
+    const open = (kind === 'jacket' || kind === 'coat') && one.open
     const forms: Form[] = []
     /** One block around the trunk, or a back and two fronts. */
     const slab = (low: number, high: number, [wide, deep]: Size, upper: Size, on: BoxForm['on']) => {
@@ -367,9 +418,33 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
     // What is tucked into a skirt ends at its belt: it would come through where the skirt lies on the lap.
     const tucked = kind === 'shirt' && skirt !== undefined
     if (hem < belt && !tucked) slab(Math.max(hem, crotch - 0.004 * H), belt, hips, hips, 'hips')
-    // What hangs lower is a tail: its back stays behind when they sit.
-    if (hem < crotch - 0.01 * H && !tucked)
-      slab(hem, crotch + 0.01 * H, more(hips, 0.024 * H), more(hips, 0.004 * H), 'tail')
+    // What hangs lower: jackets hang as a short tail, while long coats bend cleanly at the knee over the legs.
+    if (hem < crotch - 0.01 * H && !tucked) {
+      if (kind === 'coat') {
+        const coatAt = (y: number): Size => {
+          const grow = 1 + (0.25 * Math.max(0, hip - y)) / H
+          return [hips[0] * grow, hips[1] * grow]
+        }
+        const over = Math.max(1, Math.round((crotch - Math.max(hem, knee)) / (0.09 * H)))
+        const under = hem < knee - 0.02 * H ? Math.max(1, Math.round((knee - hem) / (0.09 * H))) : 0
+        const edges = [
+          crotch + 0.01 * H,
+          ...Array.from({ length: over }, (_, i) => mix(crotch, under ? knee : hem, (i + 1) / over)),
+          ...Array.from({ length: under }, (_, i) => mix(knee, hem, (i + 1) / under)),
+        ]
+        for (let i = 1; i < edges.length; i++) {
+          slab(
+            edges[i]!,
+            edges[i - 1]!,
+            more(coatAt(edges[i]!), 0.008 * H),
+            more(coatAt(edges[i - 1]!), 0.004 * H),
+            'cloth',
+          )
+        }
+      } else {
+        slab(hem, crotch + 0.01 * H, more(hips, 0.024 * H), more(hips, 0.004 * H), 'tail')
+      }
+    }
     const arm = off.arm + step * 0.8
     const long = Math.min(one.sleeves, 0.98)
     if (long > 0.05) forms.push(...sleeve(long, arm, color))
@@ -383,21 +458,34 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
     const high = shoulder + 0.004 * H
     const front = chest[1] / 2
     const on = 'spine_3'
-    if (cut === 'crew')
-      return [stack(high - 0.008 * H, high + 0.01 * H, 0, 0, [neck * 1.4, neck * 1.35], dark(color, 0.16), { on })]
+    if (cut === 'crew' || cut === 'boat')
+      return [
+        stack(
+          high - 0.008 * H,
+          high + 0.01 * H,
+          0,
+          0,
+          [neck * (cut === 'boat' ? 1.65 : 1.4), neck * 1.35],
+          dark(color, 0.16),
+          {
+            on,
+          },
+        ),
+      ]
     if (cut === 'roll')
       return [
         stack(high - 0.01 * H, chin + 0.012 * H, 0, 0, [neck * 1.28, neck * 1.3], dark(color, 0.08), { on: 'neck' }),
       ]
-    if (cut === 'v') {
+    if (cut === 'v' || cut === 'scoop' || cut === 'square') {
       if (open) return []
-      // What is under it, narrower downwards.
+      // What is under it, narrower downwards for V, wider for scoop/square.
       const under = off.chest > 0.016 * H ? dark(color, 0.35) : skin
+      const bottomWide = cut === 'v' ? neck * 0.16 : neck * 0.9
       return [
-        stack(high - 0.066 * H, high, 0, front, [neck * 0.16, 0.007 * H], under, { on, top: [neck * 1.15, 0.007 * H] }),
+        stack(high - 0.066 * H, high, 0, front, [bottomWide, 0.007 * H], under, { on, top: [neck * 1.15, 0.007 * H] }),
       ]
     }
-    const tone = kind === 'jacket' ? dark(color, 0.18) : light(color, 0.18)
+    const tone = kind === 'jacket' || kind === 'coat' ? dark(color, 0.18) : light(color, 0.18)
     return [
       stack(high - 0.008 * H, high + 0.022 * H, 0, -neck * 0.62, [neck * 1.45, 0.02 * H], tone, { on }),
       block([neck * 0.5, high - 0.006 * H, front - 0.002 * H], [neck * 0.62, 0.032 * H, 0.016 * H], tone, {

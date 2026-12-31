@@ -469,7 +469,7 @@ JSON Schema). The reasons:
   the dial from a natural person to a drawn one. Measures in `body` still hold for the body.
 - A field gets into the types only when it works. Better six garments than twelve words that do nothing.
 - As long as `version` is 0 the format may change without migration.
-- Planned fields (dress, coat, glasses, beard, pattern) get the answer "not there yet, leave it out", not "unknown".
+- Planned fields (gloves, vest, glasses, beard, pattern) get the answer "not there yet, leave it out", not "unknown".
 - The package takes the parsed object, so it needs no YAML parser.
 
 ## 7. Check

@@ -2,12 +2,14 @@ import { LIMBS } from '../model/names.js'
 import { type Body, jointAt, limbsOf } from './body.js'
 import { type Cloth, clip, clothOf, valueAt } from './cloth.js'
 import { type Fields, fieldsOf } from './field.js'
-import { hangFrom } from './hang.js'
+import { hangFrom, type HungHulls, type VertexBudget } from './hang.js'
 import type { Cut } from './piece.js'
 import { addPoint, borderOf, chainsOf, type Sheet, sheetOf, weightsBetween } from './sheet.js'
 
 /** The most that smoothing lifts cloth over where it would lie: what it spans between two hills of the body. */
 const BRIDGE = 0.06
+/** Near the neck, smoothing lifts cloth much less so necklines stay close to the nape and collarbones. */
+const NECK_BRIDGE = 0.004
 /** Metres that cloth lies over the garment under it, at least. */
 export const OVER = 0.003
 /** The least that a turned-in edge stays over the skin. */
@@ -44,11 +46,24 @@ function reachOf(body: Body, piece: Cut, involved: Uint8Array, under: Float32Arr
     mine.push(v)
     least[v] = Math.max(least[v]!, under[v]! + OVER)
   }
-  const { positions } = facts
+  const { positions, limb } = facts
+  const neckLimb = LIMBS.indexOf('neck')
+  const torsoLimb = LIMBS.indexOf('torso')
+  const bridge = new Float32Array(count).fill(BRIDGE)
+  if (piece.neck) {
+    for (const v of mine) {
+      if (limb[v] === neckLimb) bridge[v] = NECK_BRIDGE
+      else if (limb[v] === torsoLimb && body.level[v]! < 0.16) {
+        const t = clamp((body.level[v]! - 0.02) / 0.14)
+        bridge[v] = NECK_BRIDGE + (BRIDGE - NECK_BRIDGE) * t
+      }
+    }
+  }
   let reach = Float32Array.from(least)
   let next = Float32Array.from(least)
   const lies = new Float32Array(count * 3)
-  for (let pass = 0; pass < (piece.smooth ?? 0); pass++) {
+  const passes = Number.isFinite(piece.smooth) ? Math.min(60, Math.max(0, Math.floor(piece.smooth!))) : 0
+  for (let pass = 0; pass < passes; pass++) {
     for (const v of mine) {
       for (let a = 0; a < 3; a++) lies[v * 3 + a] = positions[v * 3 + a]! + reach[v]! * normals[v * 3 + a]!
     }
@@ -71,7 +86,7 @@ function reachOf(body: Body, piece: Cut, involved: Uint8Array, under: Float32Arr
         (x / many - positions[v * 3]!) * normals[v * 3]! +
         (y / many - positions[v * 3 + 1]!) * normals[v * 3 + 1]! +
         (z / many - positions[v * 3 + 2]!) * normals[v * 3 + 2]!
-      next[v] = Math.min(least[v]! + BRIDGE, Math.max(least[v]!, (reach[v]! + along) / 2))
+      next[v] = Math.min(least[v]! + bridge[v]!, Math.max(least[v]!, (reach[v]! + along) / 2))
     }
     ;[reach, next] = [next, reach]
   }
@@ -139,10 +154,24 @@ function straighten(sheet: Sheet, border: readonly (readonly [number, number, nu
  * A cut piece as a mesh: the skin inside its bounds, pushed out by `out` (and over what lies `under` it at each skin
  * vertex, in metres) and smoothed, its edges turned in, and free cloth below its hem.
  */
-export function cutSheet(body: Body, piece: Cut, under: Float32Array, cuffDrop = 0): Built {
+export function cutSheet(
+  body: Body,
+  piece: Cut,
+  under: Float32Array,
+  cuffDrop = 0,
+  hulls?: HungHulls,
+  budget?: VertexBudget,
+): Built {
   const { facts, normals } = body
   const fields = fieldsOf(body, piece.from, piece.neck)
   const cloth = cutOut(body, fields)
+  const count = cloth.skin.length / 3
+  if (budget && count > budget.remaining) {
+    const projected = budget.limit - budget.remaining + count
+    throw new Error(
+      `Custom garment "${budget.from}" would produce ${projected.toLocaleString('en-US')} vertices (limit ${budget.limit.toLocaleString('en-US')}): use fewer rings, pleats or pieces`,
+    )
+  }
   const involved = new Uint8Array(body.count)
   for (const v of cloth.skin) involved[v] = 1
   const reach = reachOf(body, piece, involved, under)
@@ -159,12 +188,13 @@ export function cutSheet(body: Body, piece: Cut, under: Float32Array, cuffDrop =
     })
     return { position, skin, share, ...weightsBetween(facts, skin, share) }
   }
-  const count = cloth.skin.length / 3
   for (let v = 0; v < count; v++) addPoint(sheet, pointOf(v), piece.color)
   sheet.index.push(...cloth.index)
   sheet.source.push(...cloth.source)
 
-  const hem = piece.hang?.length && fields.hem >= 0 ? fields.bounds[fields.hem]! : undefined
+  const hem = piece.hang?.length
+    ? (fields.hemField ?? (fields.hem >= 0 ? fields.bounds[fields.hem]! : undefined))
+    : undefined
   const onHem = (v: number) => hem !== undefined && Math.abs(valueAt(cloth, hem, v)) < 1e-5
   const border = borderOf(cloth.index)
   const moved = straighten(sheet, border)
@@ -216,7 +246,7 @@ export function cutSheet(body: Body, piece: Cut, under: Float32Array, cuffDrop =
     }
   }
   if (piece.hang?.length && free.length)
-    hangFrom(body, sheet, chainsOf(free), piece.hang, under, piece.color, piece.tail)
+    hangFrom(body, sheet, chainsOf(free), piece.hang, under, piece.color, piece.tail, hulls, budget)
 
   const covered =
     piece.covers === 'all'

@@ -201,6 +201,8 @@ export class Bones {
     const drape: Drape = {
       ...{ rest: [x * ax, ay, az] as Vec3, toward: [x / far, 0, z / far] as Vec3, lines, on },
       ...(tail && z <= 0 && { never: [0, 0, 1] as Vec3 }),
+      ...(!tail && shin && back && { never: [0, 0, 1] as Vec3 }),
+      ...(!tail && shin && z > 0 && { never: [0, 0, -1] as Vec3 }),
     }
     const made = this.#add(key, { follows: j('hips'), driver: -1, fraction: 0, drape })
     if (!shin) this.free[tail ? 'tail' : 'cloth'].push({ bone: made, z })

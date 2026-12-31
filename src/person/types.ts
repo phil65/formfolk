@@ -5,6 +5,8 @@ export type Walk = 'calm' | 'lively' | 'tired' | 'proud'
 export type LookName = 'natural' | 'puppet'
 /** A program that draws people another way: a file that whoever shows the person runs (`docs/figures.md`). */
 export type FigureFile = `${string}.figure.ts`
+/** A program that draws one garment: a file that whoever shows the person runs (`docs/wear.md`). */
+export type WearFile = `${string}.wear.ts`
 /** What such a program is told besides the person: its own options, each by its name. */
 export type LookValues = Record<string, string | number | boolean>
 /** What kind of figure a person becomes. */
@@ -103,20 +105,22 @@ export interface Hair {
   color?: Color
 }
 
-export type Garment = Top | Bottom | Shoes
+export type Neck = 'crew' | 'v' | 'scoop' | 'square' | 'boat' | 'collar' | 'roll'
+export type BuiltInGarment = Top | Bottom | Dress | Shoes
+export type Garment = BuiltInGarment | CustomGarment
 interface Cloth {
   color?: Color
   /** 0 tight, 1 loose; default 0.3. */
   fit?: number
 }
 export interface Top extends Cloth {
-  kind: 'shirt' | 'sweater' | 'jacket'
+  kind: 'shirt' | 'sweater' | 'jacket' | 'coat'
   /** 0 at the shoulder, 0.5 the elbow, 1 the wrist. */
   sleeves?: number
-  /** 0 at the ribs, 0.5 the hip, 1 the middle of the thigh. */
+  /** 0 at the ribs, 0.5 the hip, 1 the middle of the thigh (coat: 0 hip, 0.5 knee, 1 ankle). */
   length?: number
-  neck?: 'crew' | 'v' | 'collar' | 'roll'
-  /** Jackets only. */
+  neck?: Neck
+  /** Jackets and coats only. */
   open?: boolean
 }
 export interface Bottom extends Cloth {
@@ -125,6 +129,22 @@ export interface Bottom extends Cloth {
   length?: number
   /** 0 to 1. */
   flare?: number
+  /** Skirts only: 0 smooth, 1 deep crisp pleats. */
+  pleats?: number
+}
+export interface Dress extends Cloth {
+  kind: 'dress'
+  /** 0 at the shoulder, 0.5 the elbow, 1 the wrist. */
+  sleeves?: number
+  /** 0 at the hip, 0.5 the knee, 1 the ankle. */
+  length?: number
+  neck?: Neck
+  /** 0 to 1. */
+  flare?: number
+  /** 0 smooth, 1 deep crisp pleats. */
+  pleats?: number
+  /** Optional waist belt color. */
+  belt?: Color
 }
 export interface Shoes {
   kind: 'shoes' | 'boots' | 'sandals'
@@ -135,9 +155,16 @@ export interface Shoes {
   /** Boots: 0 the ankle, 1 the knee. */
   shaft?: number
 }
+export interface CustomGarment extends Cloth {
+  kind: 'custom'
+  /** The garment program file, e.g. `cape.wear.ts` (`docs/wear.md`). */
+  from: WearFile
+  /** Options of the garment program by their names. */
+  values?: LookValues
+}
 
 export type Build = NonNullable<Body['build']>
 export type HairStyle = NonNullable<Hair['style']>
-export type GarmentKind = Garment['kind']
+export type GarmentKind = BuiltInGarment['kind']
 /** A measure of the body, in metres. */
 export type MeasureName = Exclude<keyof Body, 'build' | 'seed'>

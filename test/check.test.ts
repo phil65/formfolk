@@ -105,10 +105,10 @@ test('a field in the wrong place gets its place', () => {
     'face.nose: no field is called "size" here, it is a field of face.eyes or face.ears; there are length, width, depth',
   )
   expect(first({ wear: [{ kind: 'trousers', sleeves: 1 }] }).message).toMatch(
-    /a field of a shirt, sweater or jacket in wear/,
+    /a field of a shirt, sweater, jacket or coat in wear/,
   )
   expect(first({ wear: [{ kind: 'shirt', open: true }] }).message).toBe(
-    'wear[0].open: only a jacket can be worn open, this is a shirt; leave it out',
+    'wear[0].open: only a jacket or coat can be worn open, this is a shirt; leave it out',
   )
   expect(first({ wear: [{ kind: 'shoes', shaft: 0.5 }] }).message).toMatch(/only boots have a shaft, this is shoes/)
 })
@@ -138,7 +138,7 @@ test('what comes later says so, and is no typing error', () => {
   }
   expect(first({ skin: { freckles: 0.5 } }).message).toMatch(/^skin: "freckles" is not there yet/)
   expect(first({ wear: [{ kind: 'shirt', pattern: 'stripes' }] }).message).toMatch(/"pattern" is not there yet/)
-  for (const kind of ['dress', 'coat']) {
+  for (const kind of ['gloves', 'vest']) {
     expect(first({ wear: [{ kind }] }).message).toMatch(
       new RegExp(`^wear\\[0\\]: "${kind}" is not there yet: the kinds so far`),
     )

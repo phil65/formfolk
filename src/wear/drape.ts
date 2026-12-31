@@ -28,8 +28,9 @@ interface Drapes {
   /** The skinning joints above the knees, as `AROUND`, and those below. */
   upper: number[]
   lower: number[]
-  /** As `upper`, for a tail: at the sides and behind it hangs when the legs go forward. */
+  /** As `upper` and `lower`, for a tail: at the sides and behind it hangs when the legs go forward. */
   tail: number[]
+  tailLower: number[]
   /** Between the hip joints, and between the knees; x is half of the way from one leg to the other. */
   hip: Vec3
   knee: Vec3
@@ -83,19 +84,38 @@ function drapesOf(body: Body): Drapes {
           toward: [x / far, 0, z / far],
           lines,
           on: at === hip ? -1 : first + k,
+          // In a sit or deep squat, flared/pleated cloth behind the hips lies closer to the thighs instead of swinging into the floor.
+          ...(at === hip && back && { lies: [1, 0.72, 0] }),
+          // Below the knee, front cloth never tucks backward under a squatting shin and back cloth never tilts forward into the floor.
+          ...(at === knee && back && { never: [0, 0, 1] }),
+          ...(at === knee && z > 0 && { never: [0, 0, -1] }),
         },
       })
     })
   }
   const upper = AROUND.map((_, k) => first + k)
   const lower = AROUND.map((_, k) => first + AROUND.length + k)
+  // A coat tail at the sides and behind hangs straight down from the hips and shortens with hip-to-ankle distance
+  // in a sit or squat so long hems stay above the floor instead of stabbing through it.
+  const tailSpans = sides.map((side) => line(`${side}_leg`, `${side}_foot`, `${side}_foot`, 0))
   const tail = [...upper]
   for (const k of [1, 2, 3, 4]) {
     tail[k] = first + more.length
-    more.push({ ...more[k]!, drape: { ...more[k]!.drape!, never: [0, 0, 1] } })
+    more.push({
+      ...more[k]!,
+      drape: { ...more[k]!.drape!, lines: tailSpans, never: [0, 0, 1] },
+    })
+  }
+  const tailLower = [...lower]
+  for (const k of [1, 2, 3, 4]) {
+    tailLower[k] = first + more.length
+    more.push({
+      ...more[AROUND.length + k]!,
+      drape: { ...more[AROUND.length + k]!.drape!, lines: tailSpans, on: tail[k]!, never: [0, 0, 1] },
+    })
   }
   skeleton.skinning.push(...more)
-  const drapes: Drapes = { upper, lower, tail, hip, knee, hips: boneOf(body.facts, 'hips') }
+  const drapes: Drapes = { upper, lower, tail, tailLower, hip, knee, hips: boneOf(body.facts, 'hips') }
   made.set(skeleton, drapes)
   return drapes
 }
@@ -107,8 +127,9 @@ function drapesOf(body: Body): Drapes {
  * held around the legs.
  */
 export function drapedAt(body: Body, x: number, height: number, z: number, tail = false): Map<number, number> {
-  const { lower, hip, knee, hips, ...drapes } = drapesOf(body)
+  const { hip, knee, hips, ...drapes } = drapesOf(body)
   const upper = tail ? drapes.tail : drapes.upper
+  const lower = tail ? drapes.tailLower : drapes.lower
   const left = x >= 0
   const front = z >= hip[2]
   const side = 1 - smooth(clamp(Math.abs(z - hip[2]) / (0.5 * hip[0])))
