@@ -189,18 +189,17 @@ export async function tryWearProgram(
         let time = 0
         const timed: WearProgram = {
           name: progName,
-          make: async (...given) => {
+          make: async (body, roll, given) => {
             const start = performance.now()
             try {
-              return await program.make(...given)
+              // Fill option defaults for `make` without polluting `body.given` on the default run.
+              return await program.make(body, roll, { ...usual, ...given })
             } finally {
               time = performance.now() - start
             }
           },
         }
-        const result = await runWearProgram(timed, person, model, {
-          values: { ...usual, ...(set && { [set.name]: set.value }) },
-        })
+        const result = await runWearProgram(timed, person, model, set ? { values: { [set.name]: set.value } } : {})
         const wrong =
           result.figure && result.parts?.length ? checkPoses(result.figure, result.parts, progName) : result.problems
         const vertices = result.parts ? result.parts.reduce((sum, p) => sum + p.positions.length / 3, 0) : 0

@@ -1,6 +1,6 @@
 /** Checks and snapshots `Piece[]` returned by a `.wear.ts` program, with agent-friendly messages and strict bounds. */
 import { MATERIAL_KINDS } from '../figure/pack.js'
-import type { MaterialKind } from '../figure/types.js'
+import type { MaterialKind, Part } from '../figure/types.js'
 import { nearest } from '../person/find.js'
 import { nameOf, type Problem, reasonOf } from '../person/problem.js'
 import { color as colorTest, got, isRecord } from '../person/shapes.js'
@@ -56,11 +56,33 @@ const err = (message: string, path: Path, field?: string): Problem => ({
 const finite = (v: unknown, low: number, high: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= low && v <= high
 
-/** Reads every own enumerable property of a record once into a fresh plain map (no double getter reads). */
-function snapRecord(value: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = Object.create(null)
-  for (const key of Object.keys(value)) out[key] = value[key]
-  return out
+/**
+ * Reads only the allowed own enumerable keys of `value` once into a fresh plain map, reporting unknown keys without
+ * ever invoking getters on unknown properties, and short-circuiting once `out.length >= MOST_PROBLEMS`.
+ */
+function snapRecord(
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+  path: Path,
+  out: Problem[],
+): Record<string, unknown> {
+  const keys = Object.keys(value)
+  const here = nameOf(path)
+  const prefix = here ? `${here}: ` : ''
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!
+    if (allowed.includes(key)) continue
+    if (out.length >= MOST_PROBLEMS) break
+    const near = nearest(key, allowed)
+    const hint = near ? `did you mean "${near}"?` : `allowed fields are ${allowed.join(', ')}`
+    out.push(err(`${prefix}no field is called "${key}"; ${hint}`, [...path, key], key))
+  }
+  const snap: Record<string, unknown> = Object.create(null)
+  for (let i = 0; i < allowed.length; i++) {
+    const key = allowed[i]!
+    if (Object.hasOwn(value, key)) snap[key] = value[key]
+  }
+  return snap
 }
 
 /**
@@ -84,17 +106,6 @@ function snapArray(
     items[i] = value[i]
   }
   return { kind: 'ok', items }
-}
-
-function checkKeys(obj: Record<string, unknown>, allowed: readonly string[], path: Path, out: Problem[]): void {
-  const here = nameOf(path)
-  const prefix = here ? `${here}: ` : ''
-  for (const key of Object.keys(obj)) {
-    if (allowed.includes(key)) continue
-    const near = nearest(key, allowed)
-    const hint = near ? `did you mean "${near}"?` : `allowed fields are ${allowed.join(', ')}`
-    out.push(err(`${prefix}no field is called "${key}"; ${hint}`, [...path, key], key))
-  }
 }
 
 function readNumber(
@@ -154,12 +165,12 @@ function readRange(
 }
 
 function readRegion(value: unknown, path: Path, out: Problem[], allowReversed = false): Region | undefined {
+  if (out.length >= MOST_PROBLEMS) return undefined
   if (!isRecord(value)) {
     out.push(err(`${nameOf(path)} must be a region like { limb: "torso", level: [0, 0.8] }, got ${got(value)}`, path))
     return undefined
   }
-  const rec = snapRecord(value)
-  checkKeys(rec, REGION_KEYS, path, out)
+  const rec = snapRecord(value, REGION_KEYS, path, out)
   const limb = rec.limb
   if (!LIMB_WORDS.includes(limb as never)) {
     const near = typeof limb === 'string' ? nearest(limb, LIMB_WORDS) : undefined
@@ -193,12 +204,12 @@ function readRegion(value: unknown, path: Path, out: Problem[], allowReversed = 
 }
 
 function readNeckline(value: unknown, path: Path, out: Problem[]): Neckline | undefined {
+  if (out.length >= MOST_PROBLEMS) return undefined
   if (!isRecord(value)) {
     out.push(err(`${nameOf(path)} must be a neckline like { wide: 1.45, forward: 0.45 }, got ${got(value)}`, path))
     return undefined
   }
-  const rec = snapRecord(value)
-  checkKeys(rec, NECK_KEYS, path, out)
+  const rec = snapRecord(value, NECK_KEYS, path, out)
   const wide = rec.wide !== undefined ? readNumber(rec.wide, 0.1, 4, [...path, 'wide'], out) : undefined
   const forward = rec.forward !== undefined ? readNumber(rec.forward, -2, 3, [...path, 'forward'], out) : undefined
   const aspect = rec.aspect !== undefined ? readNumber(rec.aspect, 0.3, 3, [...path, 'aspect'], out) : undefined
@@ -219,8 +230,7 @@ function readNeckline(value: unknown, path: Path, out: Problem[]): Neckline | un
         ),
       )
     } else {
-      const sq = snapRecord(rec.square)
-      checkKeys(sq, ['wide', 'deep'], sqPath, out)
+      const sq = snapRecord(rec.square, ['wide', 'deep'], sqPath, out)
       const sqWide = readNumber(sq.wide, 0.3, 3.5, [...sqPath, 'wide'], out)
       const sqDeep = readNumber(sq.deep, 0.1, 3, [...sqPath, 'deep'], out)
       if (sqWide !== undefined && sqDeep !== undefined) square = { wide: sqWide, deep: sqDeep }
@@ -240,12 +250,12 @@ function readNeckline(value: unknown, path: Path, out: Problem[]): Neckline | un
 }
 
 function readRing(value: unknown, path: Path, out: Problem[]): Ring | undefined {
+  if (out.length >= MOST_PROBLEMS) return undefined
   if (!isRecord(value)) {
     out.push(err(`${nameOf(path)} must be a ring like { level: 1.2, out: 0.04 }, got ${got(value)}`, path))
     return undefined
   }
-  const rec = snapRecord(value)
-  checkKeys(rec, RING_KEYS, path, out)
+  const rec = snapRecord(value, RING_KEYS, path, out)
   const level = readNumber(rec.level, 0, 4, [...path, 'level'], out)
   const ringOut = readNumber(rec.out, 0, 0.5, [...path, 'out'], out, 'a number from 0 to 0.5 (metres)')
   const spread =
@@ -264,8 +274,7 @@ function readRing(value: unknown, path: Path, out: Problem[]): Ring | undefined 
         ),
       )
     } else {
-      const p = snapRecord(rec.pleats)
-      checkKeys(p, PLEAT_KEYS, pPath, out)
+      const p = snapRecord(rec.pleats, PLEAT_KEYS, pPath, out)
       const count = readNumber(
         p.count,
         1,
@@ -331,8 +340,7 @@ function readStuff(
         err(`${nameOf(fPath)} must be { share, until? } like { share: 1 }, got ${got(rec.falls)}`, fPath, 'falls'),
       )
     } else {
-      const f = snapRecord(rec.falls)
-      checkKeys(f, FALLS_KEYS, fPath, out)
+      const f = snapRecord(rec.falls, FALLS_KEYS, fPath, out)
       const share = readNumber(f.share, 0, 1, [...fPath, 'share'], out)
       const until = f.until !== undefined ? readNumber(f.until, 0, 2, [...fPath, 'until'], out) : undefined
       if (share !== undefined) falls = { share, ...(until !== undefined && { until }) }
@@ -345,8 +353,8 @@ function readStuff(
   }
 }
 
-function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut {
-  checkKeys(rec, CUT_KEYS, path, out)
+function readCut(rawPiece: Record<string, unknown>, path: Path, out: Problem[]): Cut {
+  const rec = snapRecord(rawPiece, CUT_KEYS, path, out)
   const stuff = readStuff(rec, path, out)
   const fromPath = [...path, 'from']
   const from: Region[] = []
@@ -360,7 +368,7 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
       ),
     )
   } else {
-    for (let r = 0; r < fromSnap.items.length; r++) {
+    for (let r = 0; r < fromSnap.items.length && out.length < MOST_PROBLEMS; r++) {
       const region = readRegion(fromSnap.items[r], [...fromPath, r], out)
       if (region) from.push(region)
     }
@@ -368,7 +376,7 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
   const cutOut = readNumber(rec.out, 0, 0.15, [...path, 'out'], out, 'a number from 0 to 0.15 (metres)') ?? 0
   const neck = rec.neck !== undefined ? readNeckline(rec.neck, [...path, 'neck'], out) : undefined
   let ease: Cut['ease']
-  if (rec.ease !== undefined) {
+  if (rec.ease !== undefined && out.length < MOST_PROBLEMS) {
     const ePath = [...path, 'ease']
     const easeSnap = snapArray(rec.ease, MAX_EASE)
     if (easeSnap.kind !== 'ok') {
@@ -381,15 +389,14 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
       )
     } else {
       ease = []
-      for (let i = 0; i < easeSnap.items.length; i++) {
+      for (let i = 0; i < easeSnap.items.length && out.length < MOST_PROBLEMS; i++) {
         const entryPath = [...ePath, i]
         const rawEntry = easeSnap.items[i]
         if (!isRecord(rawEntry)) {
           out.push(err(`${nameOf(entryPath)} must be { in: Region, out: number }, got ${got(rawEntry)}`, entryPath))
           continue
         }
-        const entry = snapRecord(rawEntry)
-        checkKeys(entry, ['in', 'out'], entryPath, out)
+        const entry = snapRecord(rawEntry, ['in', 'out'], entryPath, out)
         const region = readRegion(entry.in, [...entryPath, 'in'], out, true)
         const amount = readNumber(entry.out, 0, 0.3, [...entryPath, 'out'], out, 'a number from 0 to 0.3 (metres)')
         if (region && amount !== undefined) ease.push({ in: region, out: amount })
@@ -397,15 +404,15 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
     }
   }
   const smooth =
-    rec.smooth !== undefined
+    rec.smooth !== undefined && out.length < MOST_PROBLEMS
       ? readNumber(rec.smooth, 0, MAX_SMOOTH, [...path, 'smooth'], out, `an integer from 0 to ${MAX_SMOOTH}`, true)
       : undefined
   const rim =
-    rec.rim !== undefined
+    rec.rim !== undefined && out.length < MOST_PROBLEMS
       ? readNumber(rec.rim, 0, 0.04, [...path, 'rim'], out, 'a number from 0 to 0.04 (metres)')
       : undefined
   let covers: Cut['covers']
-  if (rec.covers !== undefined) {
+  if (rec.covers !== undefined && out.length < MOST_PROBLEMS) {
     if (rec.covers === 'all') {
       covers = 'all'
     } else {
@@ -421,7 +428,7 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
         )
       } else {
         covers = []
-        for (let r = 0; r < coversSnap.items.length; r++) {
+        for (let r = 0; r < coversSnap.items.length && out.length < MOST_PROBLEMS; r++) {
           const region = readRegion(coversSnap.items[r], [...cPath, r], out)
           if (region) covers.push(region)
         }
@@ -429,7 +436,7 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
     }
   }
   let hang: Ring[] | undefined
-  if (rec.hang !== undefined) {
+  if (rec.hang !== undefined && out.length < MOST_PROBLEMS) {
     const hPath = [...path, 'hang']
     const hangSnap = snapArray(rec.hang, MAX_RINGS)
     if (hangSnap.kind !== 'ok') {
@@ -442,7 +449,7 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
       )
     } else {
       hang = []
-      for (let r = 0; r < hangSnap.items.length; r++) {
+      for (let r = 0; r < hangSnap.items.length && out.length < MOST_PROBLEMS; r++) {
         const ring = readRing(hangSnap.items[r], [...hPath, r], out)
         if (!ring) continue
         if (hang.length > 0 && ring.level <= hang.at(-1)!.level + 1e-4) {
@@ -455,6 +462,29 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
           )
         }
         hang.push(ring)
+      }
+      if (hang.length > 0 && from.length > 0 && out.length < MOST_PROBLEMS) {
+        let maxLevelEnd = -Infinity
+        for (const region of from) {
+          if (region.level && region.level[1] < 9) maxLevelEnd = Math.max(maxLevelEnd, region.level[1])
+        }
+        if (maxLevelEnd === -Infinity) {
+          out.push(
+            err(
+              `${nameOf(hPath)} requires at least one region in "from" with a lower level bound (e.g. { limb: "torso", level: [0, 0.86] })`,
+              hPath,
+              'hang',
+            ),
+          )
+        } else if (hang[0]!.level <= maxLevelEnd + 1e-4) {
+          out.push(
+            err(
+              `${nameOf([...hPath, 0, 'level'])} (${hang[0]!.level}) must be strictly greater than the cut hem level (${maxLevelEnd}): hanging rings hang downward below the cut hem`,
+              [...hPath, 0, 'level'],
+              'level',
+            ),
+          )
+        }
       }
     }
   }
@@ -483,8 +513,8 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
   }
 }
 
-function readSole(rec: Record<string, unknown>, path: Path, out: Problem[]): Sole {
-  checkKeys(rec, SOLE_KEYS, path, out)
+function readSole(rawPiece: Record<string, unknown>, path: Path, out: Problem[]): Sole {
+  const rec = snapRecord(rawPiece, SOLE_KEYS, path, out)
   const stuff = readStuff(rec, path, out)
   const side = rec.side
   if (!SIDE_WORDS.includes(side as never)) {
@@ -521,8 +551,8 @@ function readSole(rec: Record<string, unknown>, path: Path, out: Problem[]): Sol
   }
 }
 
-function readSolid(rec: Record<string, unknown>, path: Path, out: Problem[]): Solid {
-  checkKeys(rec, SOLID_KEYS, path, out)
+function readSolid(rawPiece: Record<string, unknown>, path: Path, out: Problem[]): Solid {
+  const rec = snapRecord(rawPiece, SOLID_KEYS, path, out)
   const stuff = readStuff(rec, path, out)
   const shapePath = [...path, 'shape']
   let shape: Solid['shape'] = { disc: 0.01 }
@@ -535,13 +565,11 @@ function readSolid(rec: Record<string, unknown>, path: Path, out: Problem[]): So
       ),
     )
   } else {
-    const sh = snapRecord(rec.shape)
+    const sh = snapRecord(rec.shape, ['disc', 'box'], shapePath, out)
     if ('disc' in sh && !('box' in sh)) {
-      checkKeys(sh, ['disc'], shapePath, out)
       const disc = readNumber(sh.disc, 0.001, 0.15, [...shapePath, 'disc'], out, 'a number from 0.001 to 0.15 (metres)')
       if (disc !== undefined) shape = { disc }
     } else if ('box' in sh && !('disc' in sh)) {
-      checkKeys(sh, ['box'], shapePath, out)
       const boxSnap = snapArray(sh.box, 3)
       if (boxSnap.kind !== 'ok' || boxSnap.items.length !== 3) {
         out.push(
@@ -586,8 +614,7 @@ function readSolid(rec: Record<string, unknown>, path: Path, out: Problem[]): So
   if (!isRecord(rec.at)) {
     out.push(err(`${nameOf(atPath)} must be { limb, along, around, side? }, got ${got(rec.at)}`, atPath, 'at'))
   } else {
-    const a = snapRecord(rec.at)
-    checkKeys(a, AT_KEYS, atPath, out)
+    const a = snapRecord(rec.at, AT_KEYS, atPath, out)
     if (!LIMB_WORDS.includes(a.limb as never)) {
       out.push(
         err(
@@ -666,15 +693,15 @@ export function readPieces(value: unknown): { pieces?: Piece[]; problems: Proble
         )
         continue
       }
-      const rec = snapRecord(rawPiece)
-      if (rec.type === 'cut') pieces.push(readCut(rec, path, problems))
-      else if (rec.type === 'sole') pieces.push(readSole(rec, path, problems))
-      else if (rec.type === 'solid') pieces.push(readSolid(rec, path, problems))
+      const pieceType = Object.hasOwn(rawPiece, 'type') ? rawPiece.type : undefined
+      if (pieceType === 'cut') pieces.push(readCut(rawPiece, path, problems))
+      else if (pieceType === 'sole') pieces.push(readSole(rawPiece, path, problems))
+      else if (pieceType === 'solid') pieces.push(readSolid(rawPiece, path, problems))
       else {
-        const near = typeof rec.type === 'string' ? nearest(rec.type, PIECE_TYPES) : undefined
+        const near = typeof pieceType === 'string' ? nearest(pieceType, PIECE_TYPES) : undefined
         const hint = near ? `; did you mean "${near}"?` : ''
         problems.push(
-          err(`pieces[${i}].type must be "cut", "sole" or "solid"${hint}, got ${got(rec.type)}`, [i, 'type'], 'type'),
+          err(`pieces[${i}].type must be "cut", "sole" or "solid"${hint}, got ${got(pieceType)}`, [i, 'type'], 'type'),
         )
       }
     }
@@ -691,4 +718,136 @@ export function readPieces(value: unknown): { pieces?: Piece[]; problems: Proble
  */
 export function checkPieces(value: unknown): Problem[] {
   return readPieces(value).problems
+}
+
+/**
+ * Checks a built custom garment `Part` for non-finite numbers, invalid weights/indices, and collapsed triangles.
+ * Lives in `check.ts` so `wear.ts` and `program.ts` both use it without a circular import.
+ */
+export function checkBuiltPart(part: Part, program: string, skinningCount: number): Problem[] {
+  const count = part.positions.length / 3
+  if (count === 0 || part.index.length === 0) {
+    return [err(`the garment program ${program} produced no visible geometry: check its region bounds`, [])]
+  }
+  if (count > MAX_WEAR_VERTICES) {
+    return [
+      err(
+        `the garment program ${program} produced ${count.toLocaleString('en-US')} vertices (limit ${MAX_WEAR_VERTICES.toLocaleString('en-US')}): use fewer rings or pieces`,
+        [],
+      ),
+    ]
+  }
+  if (!part.positions.every(Number.isFinite) || !part.normals.every(Number.isFinite)) {
+    return [err(`the garment program ${program} produced non-finite vertices or normals`, [])]
+  }
+  for (let v = 0; v < count; v++) {
+    const sum = part.weights[v * 4]! + part.weights[v * 4 + 1]! + part.weights[v * 4 + 2]! + part.weights[v * 4 + 3]!
+    if (sum !== 255) return [err(`the garment program ${program} produced invalid skinning weights at vertex ${v}`, [])]
+  }
+  if (part.joints.some((j) => j >= skinningCount)) {
+    return [err(`the garment program ${program} references a skinning joint that does not exist`, [])]
+  }
+  if (part.index.some((i) => i >= count)) {
+    return [err(`the garment program ${program} has an out-of-range triangle index`, [])]
+  }
+  let degenerate = 0
+  for (let t = 0; t < part.index.length; t += 3) {
+    const a = part.index[t]! * 3
+    const b = part.index[t + 1]! * 3
+    const c = part.index[t + 2]! * 3
+    const abx = part.positions[b]! - part.positions[a]!
+    const aby = part.positions[b + 1]! - part.positions[a + 1]!
+    const abz = part.positions[b + 2]! - part.positions[a + 2]!
+    const acx = part.positions[c]! - part.positions[a]!
+    const acy = part.positions[c + 1]! - part.positions[a + 1]!
+    const acz = part.positions[c + 2]! - part.positions[a + 2]!
+    const cx = aby * acz - abz * acy
+    const cy = abz * acx - abx * acz
+    const cz = abx * acy - aby * acx
+    if (cx * cx + cy * cy + cz * cz <= 1e-18) degenerate++
+  }
+  if (degenerate > 0) {
+    return [
+      err(
+        `the garment program ${program} produced ${degenerate} collapsed zero-area triangle${degenerate === 1 ? '' : 's'}: ensure cut bounds and hang ring levels are strictly distinct`,
+        [],
+      ),
+    ]
+  }
+  return []
+}
+
+/**
+ * Safely detects whether `value` is a native Promise or thenable and attaches a no-op rejection handler without
+ * letting throwing `constructor` or `then` getters escape or leave unhandled rejections.
+ */
+export function disarmPromiseLike(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  // 1. Try native Promise.prototype.then directly (never reads `value.then` or `Symbol.hasInstance`).
+  try {
+    Promise.prototype.then.call(value, undefined, () => {})
+    return true
+  } catch {
+    // Could be non-Promise OR a native Promise with a throwing own/inherited `constructor` getter.
+  }
+  // 2. If `constructor` is a configurable own property or inherited getter on a native Promise, temporarily mask it.
+  try {
+    const ownCtor = Object.getOwnPropertyDescriptor(value, 'constructor')
+    if (ownCtor?.configurable) {
+      Object.defineProperty(value, 'constructor', { value: Promise, configurable: true, writable: true })
+      try {
+        Promise.prototype.then.call(value, undefined, () => {})
+        return true
+      } catch {
+        // Not a native Promise.
+      } finally {
+        try {
+          Object.defineProperty(value, 'constructor', ownCtor)
+        } catch {
+          // Ignore restore errors.
+        }
+      }
+    } else if (!ownCtor) {
+      const proto = Reflect.getPrototypeOf(value)
+      if (proto !== null && proto !== Promise.prototype && Object.isExtensible(value)) {
+        Object.defineProperty(value, 'constructor', { value: Promise, configurable: true, writable: true })
+        try {
+          Promise.prototype.then.call(value, undefined, () => {})
+          return true
+        } catch {
+          // Not a native Promise.
+        } finally {
+          try {
+            delete (value as { constructor?: unknown }).constructor
+          } catch {
+            // Ignore restore errors.
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore reflection errors on hostile proxies.
+  }
+  // 3. Detect native Promises even if `constructor` is non-configurable (via Prototype chain).
+  try {
+    if (Reflect.getPrototypeOf(value) === Promise.prototype) return true
+  } catch {
+    // Ignore.
+  }
+  // 4. Custom non-native thenable.
+  let thenFn: unknown
+  try {
+    thenFn = (value as PromiseLike<unknown>).then
+  } catch {
+    return false
+  }
+  if (typeof thenFn === 'function') {
+    try {
+      thenFn.call(value, undefined, () => {})
+    } catch {
+      // Ignore throwing custom thenables.
+    }
+    return true
+  }
+  return false
 }

@@ -1,8 +1,8 @@
 import { LIMBS } from '../model/names.js'
 import { type Body, jointAt, limbsOf } from './body.js'
 import { type Cloth, clip, clothOf, valueAt } from './cloth.js'
-import { type Fields, fieldsOf, groupRegions } from './field.js'
-import { hangFrom, type HungHulls } from './hang.js'
+import { type Fields, fieldsOf } from './field.js'
+import { hangFrom, type HungHulls, type VertexBudget } from './hang.js'
 import type { Cut } from './piece.js'
 import { addPoint, borderOf, chainsOf, type Sheet, sheetOf, weightsBetween } from './sheet.js'
 
@@ -154,50 +154,23 @@ function straighten(sheet: Sheet, border: readonly (readonly [number, number, nu
  * A cut piece as a mesh: the skin inside its bounds, pushed out by `out` (and over what lies `under` it at each skin
  * vertex, in metres) and smoothed, its edges turned in, and free cloth below its hem.
  */
-export function cutSheet(body: Body, piece: Cut, under: Float32Array, cuffDrop = 0, hulls?: HungHulls): Built {
+export function cutSheet(
+  body: Body,
+  piece: Cut,
+  under: Float32Array,
+  cuffDrop = 0,
+  hulls?: HungHulls,
+  budget?: VertexBudget,
+): Built {
   const { facts, normals } = body
-  const groups = groupRegions(piece.from)
-  let cloth: Cloth
-  let inside: Uint8Array
-  let onHem: (v: number) => boolean
-  if (groups.length <= 1) {
-    const fields = fieldsOf(body, piece.from, piece.neck)
-    cloth = cutOut(body, fields)
-    inside = fields.inside
-    const hem = piece.hang?.length && fields.hem >= 0 ? fields.bounds[fields.hem]! : undefined
-    onHem = (v: number) => hem !== undefined && Math.abs(valueAt(cloth, hem, v)) < 1e-5
-  } else {
-    const skin: number[] = []
-    const share: number[] = []
-    const index: number[] = []
-    const source: number[] = []
-    const onHemFlags: number[] = []
-    inside = new Uint8Array(body.count)
-    // Pick the lowest `level<` across all groups so `hang` attaches to the true lowest hem.
-    let lowestHem = -Infinity
-    for (const region of piece.from)
-      if (region.level && region.level[1] < 9) lowestHem = Math.max(lowestHem, region.level[1])
-    for (const group of groups) {
-      const fields = fieldsOf(body, group, piece.neck)
-      const partCloth = cutOut(body, fields)
-      for (let v = 0; v < body.count; v++) if (fields.inside[v]) inside[v] = 1
-      const groupLowest = group.reduce((m, r) => (r.level && r.level[1] < 9 ? Math.max(m, r.level[1]) : m), -Infinity)
-      const hem =
-        piece.hang?.length && fields.hem >= 0 && Math.abs(groupLowest - lowestHem) < 1e-6
-          ? fields.bounds[fields.hem]!
-          : undefined
-      const base = skin.length / 3
-      const vCount = partCloth.skin.length / 3
-      for (let v = 0; v < vCount; v++) {
-        onHemFlags.push(hem !== undefined && Math.abs(valueAt(partCloth, hem, v)) < 1e-5 ? 1 : 0)
-      }
-      for (const s of partCloth.skin) skin.push(s)
-      for (const w of partCloth.share) share.push(w)
-      for (const idx of partCloth.index) index.push(base + idx)
-      for (const src of partCloth.source) source.push(src)
-    }
-    cloth = { skin, share, index, source }
-    onHem = (v: number) => Boolean(onHemFlags[v])
+  const fields = fieldsOf(body, piece.from, piece.neck)
+  const cloth = cutOut(body, fields)
+  const count = cloth.skin.length / 3
+  if (budget && count > budget.remaining) {
+    const projected = budget.limit - budget.remaining + count
+    throw new Error(
+      `Custom garment "${budget.from}" would produce ${projected.toLocaleString('en-US')} vertices (limit ${budget.limit.toLocaleString('en-US')}): use fewer rings, pleats or pieces`,
+    )
   }
   const involved = new Uint8Array(body.count)
   for (const v of cloth.skin) involved[v] = 1
@@ -215,11 +188,14 @@ export function cutSheet(body: Body, piece: Cut, under: Float32Array, cuffDrop =
     })
     return { position, skin, share, ...weightsBetween(facts, skin, share) }
   }
-  const count = cloth.skin.length / 3
   for (let v = 0; v < count; v++) addPoint(sheet, pointOf(v), piece.color)
   sheet.index.push(...cloth.index)
   sheet.source.push(...cloth.source)
 
+  const hem = piece.hang?.length
+    ? (fields.hemField ?? (fields.hem >= 0 ? fields.bounds[fields.hem]! : undefined))
+    : undefined
+  const onHem = (v: number) => hem !== undefined && Math.abs(valueAt(cloth, hem, v)) < 1e-5
   const border = borderOf(cloth.index)
   const moved = straighten(sheet, border)
   const free = border.filter(([a, b]) => onHem(a) && onHem(b))
@@ -270,18 +246,11 @@ export function cutSheet(body: Body, piece: Cut, under: Float32Array, cuffDrop =
     }
   }
   if (piece.hang?.length && free.length)
-    hangFrom(body, sheet, chainsOf(free), piece.hang, under, piece.color, piece.tail, hulls)
+    hangFrom(body, sheet, chainsOf(free), piece.hang, under, piece.color, piece.tail, hulls, budget)
 
-  let covered: Uint8Array | undefined
-  if (piece.covers === 'all') {
-    covered = inside
-  } else if (piece.covers) {
-    const coverGroups = groupRegions(piece.covers)
-    covered = new Uint8Array(body.count)
-    for (const group of coverGroups) {
-      const groupInside = fieldsOf(body, group).inside
-      for (let v = 0; v < body.count; v++) if (groupInside[v] && inside[v]) covered[v] = 1
-    }
-  }
+  const covered =
+    piece.covers === 'all'
+      ? fields.inside
+      : piece.covers && fieldsOf(body, piece.covers).inside.map((is, v) => is & fields.inside[v]!)
   return covered ? { sheet, reach, deep: deepOf(body, covered) } : { sheet, reach }
 }

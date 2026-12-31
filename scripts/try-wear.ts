@@ -44,18 +44,59 @@ if (!file) {
 const full = resolve(file)
 const program = (await import(full)) as { default: WearFunction; options?: WearOptions }
 const name = nameOfWearProgram(full)
-const set = parse(`{${(values.set ?? '').replace(/^\{|\}$/g, '')}}`) as Record<string, never>
+const set = parse(`{${(values.set ?? '').replace(/^\{|\}$/g, '')}}`) as Record<string, unknown>
+const declared = program.options ?? {}
+const unknown = Object.keys(set).filter((key) => !Object.hasOwn(declared, key))
+if (unknown.length) {
+  console.error(`${name} has no option ${unknown.join(', ')}; there are ${Object.keys(declared).join(', ') || 'none'}`)
+  process.exit(2)
+}
+const COLOR_RE = /^#[0-9a-fA-F]{6}$/
+for (const [key, val] of Object.entries(set)) {
+  const spec = declared[key]!
+  if (spec.type === 'boolean') {
+    if (typeof val !== 'boolean') {
+      console.error(`${name}: --set ${key} must be true or false, got ${JSON.stringify(val)}`)
+      process.exit(2)
+    }
+  } else if (spec.type === 'number' || spec.type === 'integer') {
+    const ok = typeof val === 'number' && Number.isFinite(val) && (spec.type !== 'integer' || Number.isInteger(val))
+    if (!ok || val < spec.minimum || val > spec.maximum) {
+      console.error(
+        `${name}: --set ${key} must be ${spec.type === 'integer' ? 'an integer' : 'a number'} from ${spec.minimum} to ${spec.maximum}, got ${JSON.stringify(val)}`,
+      )
+      process.exit(2)
+    }
+  } else if (spec.type === 'string') {
+    if (typeof val !== 'string') {
+      console.error(`${name}: --set ${key} must be a string, got ${JSON.stringify(val)}`)
+      process.exit(2)
+    }
+    if ('enum' in spec && !spec.enum.includes(val)) {
+      console.error(`${name}: --set ${key} must be one of ${spec.enum.join(', ')}, got ${JSON.stringify(val)}`)
+      process.exit(2)
+    }
+    if ('format' in spec && spec.format === 'color' && !COLOR_RE.test(val)) {
+      console.error(`${name}: --set ${key} must be a #rrggbb color, got ${JSON.stringify(val)}`)
+      process.exit(2)
+    }
+    if ('anyOf' in spec) {
+      const [words, fmt] = spec.anyOf
+      if (!words.enum.includes(val) && !(fmt.format === 'color' && COLOR_RE.test(val))) {
+        console.error(
+          `${name}: --set ${key} must be ${words.enum.join(', ')} or a #rrggbb color, got ${JSON.stringify(val)}`,
+        )
+        process.exit(2)
+      }
+    }
+  }
+}
 const options = Object.fromEntries(
-  Object.entries(program.options ?? {}).map(([key, option]) => [
+  Object.entries(declared).map(([key, option]) => [
     key,
     Object.hasOwn(set, key) ? { ...option, default: set[key] } : option,
   ]),
 ) as WearOptions
-const unknown = Object.keys(set).filter((key) => !Object.hasOwn(options, key))
-if (unknown.length) {
-  console.error(`${name} has no option ${unknown.join(', ')}; there are ${Object.keys(options).join(', ') || 'none'}`)
-  process.exit(2)
-}
 
 const root = resolve(import.meta.dir, '..')
 const model = await readModel(new Uint8Array(await Bun.file(join(root, 'data/body.bin')).arrayBuffer()))
@@ -94,6 +135,7 @@ if (values.pictures !== undefined && trial.fine) {
   ]
   const bodiesOut = resolve(values.pictures, `${name}-bodies.png`)
   const posesOut = resolve(values.pictures, `${name}-poses.png`)
+  let shotFailed = false
   for (const [label, args, out] of [
     [
       'bodies',
@@ -138,9 +180,12 @@ if (values.pictures !== undefined && trial.fine) {
       stdout: 'ignore',
       stderr: 'pipe',
     })
-    const wrong = (await run.exited) === 0 ? '' : await new Response(run.stderr).text()
+    const code = await run.exited
+    const wrong = code === 0 ? '' : await new Response(run.stderr).text()
+    if (code !== 0) shotFailed = true
     console.log(wrong ? `no picture ${label}: ${wrong.trim().split('\n').slice(-3).join(' | ')}` : out)
   }
+  if (shotFailed) process.exit(1)
 }
 
 process.exit(trial.fine ? 0 : 1)

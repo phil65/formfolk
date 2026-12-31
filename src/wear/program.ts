@@ -6,7 +6,7 @@ import { nameOfWearProgram } from '../person/look.js'
 import { type Problem, reasonOf } from '../person/problem.js'
 import type { Color, CustomGarment, LookValues, Person, WearFile } from '../person/types.js'
 import { wearOf } from '../person/usual.js'
-import { MAX_WEAR_VERTICES, readPieces } from './check.js'
+import { checkBuiltPart, disarmPromiseLike, MAX_WEAR_VERTICES, readPieces } from './check.js'
 import { heardBodyOf, type WearProgram, wearRollOf } from './hear.js'
 import type { Piece } from './piece.js'
 
@@ -50,58 +50,6 @@ function failed(thrown: unknown, program: string): WearProblem {
     ...problem(`the garment program ${program} failed${where}: ${reasonOf(thrown)}`),
     ...(line !== undefined && { line }),
   }
-}
-
-/** Checks a built custom garment `Part` for non-finite numbers, invalid weights/indices, and collapsed triangles. */
-export function checkBuiltPart(part: Part, program: string, skinningCount: number): WearProblem[] {
-  const count = part.positions.length / 3
-  if (count === 0 || part.index.length === 0) {
-    return [problem(`the garment program ${program} produced no visible geometry: check its region bounds`)]
-  }
-  if (count > MAX_WEAR_VERTICES) {
-    return [
-      problem(
-        `the garment program ${program} produced ${count.toLocaleString('en-US')} vertices (limit ${MAX_WEAR_VERTICES.toLocaleString('en-US')}): use fewer rings or pieces`,
-      ),
-    ]
-  }
-  if (!part.positions.every(Number.isFinite) || !part.normals.every(Number.isFinite)) {
-    return [problem(`the garment program ${program} produced non-finite vertices or normals`)]
-  }
-  for (let v = 0; v < count; v++) {
-    const sum = part.weights[v * 4]! + part.weights[v * 4 + 1]! + part.weights[v * 4 + 2]! + part.weights[v * 4 + 3]!
-    if (sum !== 255) return [problem(`the garment program ${program} produced invalid skinning weights at vertex ${v}`)]
-  }
-  if (part.joints.some((j) => j >= skinningCount)) {
-    return [problem(`the garment program ${program} references a skinning joint that does not exist`)]
-  }
-  if (part.index.some((i) => i >= count)) {
-    return [problem(`the garment program ${program} has an out-of-range triangle index`)]
-  }
-  let degenerate = 0
-  for (let t = 0; t < part.index.length; t += 3) {
-    const a = part.index[t]! * 3
-    const b = part.index[t + 1]! * 3
-    const c = part.index[t + 2]! * 3
-    const abx = part.positions[b]! - part.positions[a]!
-    const aby = part.positions[b + 1]! - part.positions[a + 1]!
-    const abz = part.positions[b + 2]! - part.positions[a + 2]!
-    const acx = part.positions[c]! - part.positions[a]!
-    const acy = part.positions[c + 1]! - part.positions[a + 1]!
-    const acz = part.positions[c + 2]! - part.positions[a + 2]!
-    const cx = aby * acz - abz * acy
-    const cy = abz * acx - abx * acz
-    const cz = abx * acy - aby * acx
-    if (cx * cx + cy * cy + cz * cz <= 1e-18) degenerate++
-  }
-  if (degenerate > 0) {
-    return [
-      problem(
-        `the garment program ${program} produced ${degenerate} collapsed zero-area triangle${degenerate === 1 ? '' : 's'}: ensure cut bounds and hang ring levels are strictly distinct`,
-      ),
-    ]
-  }
-  return []
 }
 
 /**
@@ -179,9 +127,12 @@ export async function runWearProgram(
     const heard = heardBodyOf(facts, person, entry)
     const roll = wearRollOf(person, name)
     let raw: unknown
+    let returned: unknown
     try {
-      raw = await program.make(heard, roll, { ...(entry.values ?? {}) })
+      returned = program.make(heard, roll, { ...(entry.values ?? {}) })
+      raw = await returned
     } catch (error) {
+      disarmPromiseLike(returned)
       return { problems: [failed(error, name)] }
     }
     if (raw === undefined || raw === null) {

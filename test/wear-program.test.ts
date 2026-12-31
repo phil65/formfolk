@@ -1268,3 +1268,302 @@ test('L4: blocks.figure.ts draws coat and dress garments', async () => {
   expect(dressRes.problems).toEqual([])
   expect(dressRes.figure!.parts.some((p) => p.name === 'dress')).toBe(true)
 })
+
+// ── Third cross-review regressions (items 1-15) ──────────────────────────────
+
+test(
+  'R1 + R8: pre-allocation vertex budget rejects huge hang rings early, and overlapping/duplicate regions emit zero duplicate triangles',
+  async () => {
+    // R8: repeating identical torso regions produces the exact same triangle count as one region (no duplicate coincident geometry).
+    const single = await runWearProgram(
+      {
+        name: 'single',
+        make: () => [{ type: 'cut', color: '#334455', from: [{ limb: 'torso', level: [0.1, 0.5] }], out: 0.005 }],
+      },
+      { wear: [] },
+      model,
+    )
+    const doubled = await runWearProgram(
+      {
+        name: 'doubled',
+        make: () => [
+          {
+            type: 'cut',
+            color: '#334455',
+            from: [
+              { limb: 'torso', level: [0.1, 0.5] },
+              { limb: 'torso', level: [0.1, 0.5] },
+            ],
+            out: 0.005,
+          },
+        ],
+      },
+      { wear: [] },
+      model,
+    )
+    expect(single.problems).toEqual([])
+    expect(doubled.problems).toEqual([])
+    expect(doubled.part!.index.length).toBe(single.part!.index.length)
+
+    // R1: multiple heavy pleated cuts with 48 rings + 48 pleats hit the vertex budget BEFORE allocating excess rings.
+    const rings = Array.from({ length: 48 }, (_, i) => ({
+      level: 0.62 + i * 0.02,
+      out: 0.02,
+      pleats: { count: 48, depth: 0.01 },
+    }))
+    const heavyCuts: Piece[] = Array.from({ length: 4 }, () => ({
+      type: 'cut',
+      color: '#334455',
+      from: [{ limb: 'torso', level: [0.5, 0.6] }],
+      out: 0.005,
+      hang: rings,
+    }))
+    const t0 = performance.now()
+    expect(() =>
+      buildFigure({ wear: [{ kind: 'custom', from: 'huge-hang.wear.ts' }] }, model, {
+        wear: { 'huge-hang.wear.ts': heavyCuts },
+      }),
+    ).toThrow(/40,000/)
+    expect(performance.now() - t0).toBeLessThan(1000)
+  },
+  SLOW,
+)
+
+test('R2: checkPieces never invokes getters on unknown properties and short-circuits at MOST_PROBLEMS', () => {
+  let unknownReads = 0
+  const hostile: Record<string, unknown> = {
+    type: 'cut',
+    color: '#334455',
+    from: [{ limb: 'torso', level: [0.1, 0.5] }],
+    out: 0.005,
+  }
+  for (let k = 0; k < 500; k++) {
+    Object.defineProperty(hostile, `extra_${k}`, {
+      enumerable: true,
+      get() {
+        unknownReads++
+        return 123
+      },
+    })
+  }
+  const problems = checkPieces([hostile])
+  expect(problems.length).toBeLessThanOrEqual(20)
+  expect(problems.length).toBeGreaterThan(0)
+  expect(unknownReads).toBe(0)
+})
+
+test(
+  'R3: an underlying jacket does not disable an outer closed coat tail drape in sit',
+  () => {
+    const fig = buildFigure({ wear: [{ kind: 'jacket' }, { kind: 'coat', length: 1, open: false }] }, model)
+    const coat = fig.parts.find((p) => p.name === 'coat')!
+    const sit = POSES.sit(fig)
+    const hipZ = jointsOf(fig, sit)[JOINTS.indexOf('left_leg') * 3 + 2]!
+    const at = posed(fig, coat, sit)
+    let minRestY = Infinity
+    for (let i = 1; i < coat.positions.length; i += 3) minRestY = Math.min(minRestY, coat.positions[i]!)
+    let backMaxZ = -Infinity
+    for (let v = 0; v < coat.positions.length / 3; v++) {
+      if (coat.positions[v * 3 + 1]! < minRestY + 0.05 && coat.positions[v * 3 + 2]! < -0.1) {
+        backMaxZ = Math.max(backMaxZ, at[v * 3 + 2]!)
+      }
+    }
+    expect(backMaxZ).toBeLessThan(hipZ - 0.05)
+  },
+  SLOW,
+)
+
+test(
+  'R4: blocks.figure.ts long coats stay above the floor across all 6 test bodies in stand, stride, sit and squat',
+  async () => {
+    const blocksProg = {
+      name: 'blocks',
+      make: (
+        person: Parameters<typeof blocksFigure>[0],
+        roll: (name: string) => number,
+        values: Record<string, unknown>,
+      ) => blocksFigure(person, figureDice(roll), { ...usualValues(blocksOptions), ...values } as never),
+    }
+    for (const tp of WEAR_TEST_PEOPLE) {
+      const res = await runProgram(blocksProg, { ...tp.person, wear: [{ kind: 'coat', length: 1, open: false }] })
+      expect(res.problems).toEqual([])
+      for (const pose of ['stand', 'stride', 'sit', 'squat'] as const) {
+        expect(lowestY(res.figure!, 'coat', pose), `blocks ${tp.who} ${pose}`).toBeGreaterThanOrEqual(0)
+      }
+    }
+  },
+  SLOW,
+)
+
+test('R5: closed puppet coats clear full-length flared puppet dresses cleanly', () => {
+  const fig = buildFigure({
+    look: 'puppet',
+    wear: [
+      { kind: 'dress', length: 1, flare: 1 },
+      { kind: 'coat', length: 1, open: false },
+    ],
+  })
+  const dress = fig.parts.find((p) => p.name === 'dress')!
+  const coat = fig.parts.find((p) => p.name === 'coat')!
+  const maxZ = (part: typeof dress, y0: number, y1: number) => {
+    let most = -Infinity
+    for (let i = 0; i < part.positions.length; i += 3) {
+      if (part.positions[i + 1]! >= y0 && part.positions[i + 1]! <= y1) most = Math.max(most, part.positions[i + 2]!)
+    }
+    return most
+  }
+  for (const y of [0.2, 0.3, 0.5]) {
+    expect(maxZ(coat, y - 0.03, y + 0.03)).toBeGreaterThan(maxZ(dress, y - 0.03, y + 0.03) + 0.005)
+  }
+})
+
+test(
+  'R6: trousers listed after a flared pleated dress layer underneath it without distortion or floor penetration',
+  () => {
+    const order = layersOf([{ kind: 'dress', length: 1, flare: 1, pleats: 1 }, { kind: 'trousers' }])
+    expect(order.map(({ garment }) => garment.kind)).toEqual(['trousers', 'dress'])
+    const fig = buildFigure({ wear: [{ kind: 'dress', length: 1, flare: 1, pleats: 1 }, { kind: 'trousers' }] }, model)
+    const trousers = fig.parts.find((p) => p.name === 'trousers')!
+    let maxX = 0
+    for (let i = 0; i < trousers.positions.length; i += 3) maxX = Math.max(maxX, Math.abs(trousers.positions[i]!))
+    expect(maxX).toBeLessThan(0.3)
+    expect(lowestY(fig, 'trousers', 'stride')).toBeGreaterThanOrEqual(0)
+  },
+  SLOW,
+)
+
+test('R7: hang rings above the cut hem level or on a cut without a level bound are rejected by checkPieces', () => {
+  const upward = checkPieces([
+    {
+      type: 'cut',
+      color: '#334455',
+      from: [{ limb: 'torso', level: [0.5, 0.75] }],
+      out: 0.005,
+      hang: [
+        { level: 0.2, out: 0.02 },
+        { level: 0.4, out: 0.03 },
+      ],
+    },
+  ])
+  expect(upward[0]!.message).toMatch(/strictly greater than the cut hem level/)
+
+  const noLevel = checkPieces([
+    {
+      type: 'cut',
+      color: '#334455',
+      from: [{ limb: 'torso' }],
+      out: 0.005,
+      hang: [{ level: 1.0, out: 0.02 }],
+    },
+  ])
+  expect(noLevel[0]!.message).toMatch(/lower level bound/)
+})
+
+test(
+  'R9: tryWearProgram default run leaves body.given empty (matching runWearProgram)',
+  async () => {
+    let defaultGiven: string[] | undefined
+    const prog: WearProgram = {
+      name: 'probe',
+      make: (body) => {
+        if (defaultGiven === undefined) defaultGiven = [...body.given]
+        return [{ type: 'cut', color: '#334455', from: [{ limb: 'torso', level: [0.1, 0.5] }], out: 0.005 }]
+      },
+    }
+    const trial = await tryWearProgram(prog, model, {
+      options: { size: { type: 'number', minimum: 0, maximum: 1, default: 0.5, description: 'Size.' } },
+      people: [WEAR_TEST_PEOPLE[5]!],
+      ends: false,
+    })
+    expect(trial.fine).toBe(true)
+    expect(defaultGiven).toEqual([])
+  },
+  SLOW,
+)
+
+test('R10: native Promise with throwing configurable constructor getter never leaves an unhandled rejection', async () => {
+  const unhandled: unknown[] = []
+  const onReject = (reason: unknown) => unhandled.push(reason)
+  process.on('unhandledRejection', onReject)
+  try {
+    const p1 = Promise.reject(new Error('ctor boom 1'))
+    Object.defineProperty(p1, 'constructor', {
+      configurable: true,
+      get() {
+        throw new Error('hostile constructor')
+      },
+    })
+    expect(() =>
+      buildFigure({ wear: [{ kind: 'custom', from: 'ctor.wear.ts' }] }, model, {
+        wear: { 'ctor.wear.ts': { name: 'ctor', make: () => p1 } },
+      }),
+    ).toThrow(/returned a Promise/)
+
+    const p2 = Promise.reject(new Error('ctor boom 2'))
+    Object.defineProperty(p2, 'constructor', {
+      configurable: true,
+      get() {
+        throw new Error('hostile constructor 2')
+      },
+    })
+    const res = await runWearProgram({ name: 'ctor2', make: () => p2 }, {}, model)
+    expect(res.figure).toBeUndefined()
+    expect(res.problems.length).toBeGreaterThan(0)
+
+    await new Promise((r) => setTimeout(r, 20))
+    expect(unhandled).toEqual([])
+  } finally {
+    process.off('unhandledRejection', onReject)
+  }
+})
+
+test('R11 + R12 + R14 + R15: internal Body helpers not exported, NECK_SPECS immutable, schema restricts pleats & values count, no circular import', async () => {
+  // R11: internal Body-taking helpers are not on the public root barrel.
+  const pub = await import('../src/index.js')
+  expect('skirtRings' in pub).toBe(false)
+  expect('dressPieces' in pub).toBe(false)
+  expect('NECK_SPECS' in pub).toBe(false)
+
+  // R12: mutating returned piecesOf({ kind: 'dress' })[0].neck does not pollute subsequent calls.
+  const { facts } = growBody({}, model)
+  const first = piecesOf({ kind: 'dress', neck: 'square' }, facts)[0] as {
+    neck?: { wide?: number; square?: { wide: number } }
+  }
+  const origWide = first.neck!.wide
+  const origSqWide = first.neck!.square!.wide
+  first.neck!.wide = 999
+  first.neck!.square!.wide = 888
+  const second = piecesOf({ kind: 'dress', neck: 'square' }, facts)[0] as {
+    neck?: { wide?: number; square?: { wide: number } }
+  }
+  expect(second.neck!.wide).toBe(origWide)
+  expect(second.neck!.square!.wide).toBe(origSqWide)
+
+  // R14: PERSON_SCHEMA separates trousers (no pleats) from skirt (with pleats) and caps custom values at 40 properties.
+  const anyOf = (PERSON_SCHEMA.properties as Record<string, { items: { anyOf: Record<string, unknown>[] } }>).wear!
+    .items.anyOf
+  const kindEnum = (s: Record<string, unknown>) =>
+    (s.properties as Record<string, { enum?: string[] }>).kind?.enum ?? []
+  const trouserSchema = anyOf.find((s) => kindEnum(s).includes('trousers'))!
+  const skirtSchema = anyOf.find((s) => kindEnum(s).includes('skirt'))!
+  const customSchema = anyOf.find((s) => kindEnum(s).includes('custom'))!
+  expect('pleats' in (trouserSchema.properties as Record<string, unknown>)).toBe(false)
+  expect('pleats' in (skirtSchema.properties as Record<string, unknown>)).toBe(true)
+  expect((customSchema.properties as Record<string, { maxProperties?: number }>).values!.maxProperties).toBe(40)
+
+  // R15: direct import of src/wear/wear.ts succeeds cleanly in a fresh process (no circular import TDZ).
+  const imp = Bun.spawnSync(['bun', '-e', 'await import("./src/wear/wear.ts")'], {
+    cwd: resolve(import.meta.dir, '..'),
+    stderr: 'pipe',
+  })
+  expect(imp.exitCode).toBe(0)
+})
+
+test('R13: scripts/try-wear.ts rejects out-of-range --set overrides with exit code 2', () => {
+  const res = Bun.spawnSync(
+    ['bun', 'scripts/try-wear.ts', 'examples/wear/cape.wear.ts', '--set', 'length: 99', '--quick'],
+    { cwd: resolve(import.meta.dir, '..'), stderr: 'pipe', stdout: 'pipe' },
+  )
+  expect(res.exitCode).toBe(2)
+  expect(res.stderr.toString()).toContain('from 0.25 to 0.88')
+})

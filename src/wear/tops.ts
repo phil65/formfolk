@@ -10,7 +10,7 @@ import {
   HIPS,
   HIPS_OPEN,
   lapelPiece,
-  NECK_SPECS,
+  neckSpecOf,
   sleeveAlong,
   tailRings,
   WAIST,
@@ -40,7 +40,7 @@ export function topPieces(top: Top, body: Body, how: { tucked?: boolean } = {}):
   const coat = top.kind === 'coat'
   const outer = top.kind === 'jacket' || coat
   const open = outer && (top.open ?? (coat ? USUAL.coat.open : USUAL.jacket.open))
-  const neck = NECK_SPECS[top.neck ?? usual.neck]
+  const neck = neckSpecOf(top.neck ?? usual.neck)
   // A jacket or coat's front is cut deeper, down to where it closes (unless given another neck like roll).
   const hasLapels = outer && (top.neck ?? usual.neck) === 'collar'
   const line: Neckline = hasLapels

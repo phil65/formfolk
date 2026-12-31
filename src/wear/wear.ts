@@ -7,15 +7,14 @@ import type { Bottom, CustomGarment, Dress, Garment, Shoes, Top } from '../perso
 import { wearOf } from '../person/usual.js'
 import { type Body, bodyOf } from './body.js'
 import { bottomPieces } from './bottoms.js'
-import { MAX_WEAR_VERTICES, readPieces } from './check.js'
+import { checkBuiltPart, disarmPromiseLike, MAX_WEAR_VERTICES, readPieces } from './check.js'
 import { cutSheet } from './cut.js'
 import { dressPieces } from './dress.js'
 import { fallingBody, mixOf } from './fall.js'
-import type { HungHulls } from './hang.js'
+import type { HungHulls, VertexBudget } from './hang.js'
 import { heardBodyOf, type WearProgram, wearRollOf } from './hear.js'
 import { partOf } from './part.js'
 import type { Falls, Piece } from './piece.js'
-import { checkBuiltPart } from './program.js'
 import type { Sheet } from './sheet.js'
 import { shoePieces } from './shoes.js'
 import { solidSheet } from './solid.js'
@@ -55,14 +54,24 @@ export interface Worn {
 export function layersOf(wear: readonly Garment[]): Worn[] {
   const sort = (garment: Garment) => sortOf(garment.kind)
   const rest = wear.filter((garment) => sort(garment) !== 'shoes')
-  const last = rest.findLastIndex((garment) => sort(garment) === 'bottom' || sort(garment) === 'dress')
+  // Trousers always sit underneath dresses and skirts even when listed after them.
+  const firstSkirt = rest.findIndex((garment) => garment.kind === 'dress' || garment.kind === 'skirt')
+  const withTrousersUnder =
+    firstSkirt >= 0 && rest.slice(firstSkirt + 1).some((garment) => garment.kind === 'trousers')
+      ? [
+          ...rest.slice(0, firstSkirt),
+          ...rest.slice(firstSkirt + 1).filter((garment) => garment.kind === 'trousers'),
+          ...rest.slice(firstSkirt).filter((garment) => garment.kind !== 'trousers'),
+        ]
+      : rest
+  const last = withTrousersUnder.findLastIndex((garment) => sort(garment) === 'bottom' || sort(garment) === 'dress')
   const over = (garment: Garment, at: number) =>
     at < last && (garment.kind === 'sweater' || garment.kind === 'jacket' || garment.kind === 'coat')
   const ordered = [
     ...wear.filter((garment) => sort(garment) === 'shoes'),
-    ...rest.slice(0, last + 1).filter((garment, at) => !over(garment, at)),
-    ...rest.filter(over),
-    ...rest.slice(last + 1),
+    ...withTrousersUnder.slice(0, last + 1).filter((garment, at) => !over(garment, at)),
+    ...withTrousersUnder.filter(over),
+    ...withTrousersUnder.slice(last + 1),
   ]
   return ordered.map((garment, at) => ({
     garment,
@@ -195,30 +204,10 @@ function resolveCustom(
     raw = program.make(heardBodyOf(facts, person, garment), wearRollOf(person, program.name), {
       ...(garment.values ?? {}),
     })
-    if (raw instanceof Promise) {
-      // Attach directly on Promise.prototype so a shadowed/throwing own `then` getter cannot leave an unhandled rejection.
-      Promise.prototype.then.call(raw, undefined, () => {})
+    if (disarmPromiseLike(raw)) {
       throw new Error(
         `Custom garment program "${garment.from}" returned a Promise inside synchronous buildFigure: await runWearProgram(program, person, model) first and pass its pieces to buildFigure(person, model, { wear }).`,
       )
-    }
-    if (typeof raw === 'object' && raw !== null) {
-      let thenFn: unknown
-      try {
-        thenFn = (raw as PromiseLike<unknown>).then
-      } catch {
-        thenFn = undefined
-      }
-      if (typeof thenFn === 'function') {
-        try {
-          thenFn.call(raw, undefined, () => {})
-        } catch {
-          // Ignore throwing custom thenables when rejecting synchronous Promise returns.
-        }
-        throw new Error(
-          `Custom garment program "${garment.from}" returned a Promise inside synchronous buildFigure: await runWearProgram(program, person, model) first and pass its pieces to buildFigure(person, model, { wear }).`,
-        )
-      }
     }
   }
   // Snapshot validated Piece[] once so mutable getters cannot bypass checks during mesh building (TOCTOU).
@@ -263,6 +252,10 @@ function build(
   const sheets: Sheet[] = []
   /** 1 for each skin vertex that lies deep under a piece, or in a closed sole. */
   const gone = new Uint8Array(body.count)
+  const budget: VertexBudget | undefined =
+    garment.kind === 'custom'
+      ? { remaining: MAX_WEAR_VERTICES, limit: MAX_WEAR_VERTICES, from: garment.from }
+      : undefined
   let totalVertices = 0
   for (const piece of pieces) {
     if (!sameFalls(piece.falls, activeFalls)) {
@@ -291,17 +284,20 @@ function build(
         under,
         garment.kind === 'trousers' && (garment.length ?? USUAL.trousers.length) > 0.98 ? 0.014 : 0,
         so.hulls,
+        budget,
       )
       sheet = builtCut.sheet
       sheets.push(sheet)
       for (let v = 0; v < builtCut.reach.length; v++) if (builtCut.reach[v]! > under[v]!) under[v] = builtCut.reach[v]!
       if (builtCut.deep) for (let v = 0; v < body.count; v++) if (builtCut.deep[v]) gone[v] = 1
     }
-    if (garment.kind === 'custom') {
-      totalVertices += sheet.positions.length / 3
+    if (budget) {
+      const added = sheet.positions.length / 3
+      totalVertices += added
+      budget.remaining -= added
       if (totalVertices > MAX_WEAR_VERTICES) {
         throw new Error(
-          `Custom garment "${garment.from}" produced ${totalVertices.toLocaleString('en-US')} vertices (limit ${MAX_WEAR_VERTICES.toLocaleString('en-US')}): use fewer rings or pieces`,
+          `Custom garment "${budget.from}" produced ${totalVertices.toLocaleString('en-US')} vertices (limit ${MAX_WEAR_VERTICES.toLocaleString('en-US')}): use fewer rings or pieces`,
         )
       }
     }

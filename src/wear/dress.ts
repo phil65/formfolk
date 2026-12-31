@@ -6,7 +6,7 @@ import { shade } from './colors.js'
 import {
   collarPiece,
   HIPS,
-  NECK_SPECS,
+  neckSpecOf,
   skirtHemLevel,
   skirtRings,
   sleeveAlong,
@@ -21,7 +21,7 @@ export function dressPieces(dress: Dress, body: Body): Piece[] {
   const fit = dress.fit ?? USUAL.fit
   const color = dress.color ?? usual.color
   const sleeves = dress.sleeves ?? usual.sleeves
-  const neck = NECK_SPECS[dress.neck ?? usual.neck]
+  const neck = neckSpecOf(dress.neck ?? usual.neck)
   const hem = skirtHemLevel(body, dress.length ?? usual.length)
   const flare = dress.flare ?? usual.flare
   const pleats = dress.pleats ?? usual.pleats

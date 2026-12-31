@@ -18,9 +18,19 @@ function objectOf(shape: Shape, needed: readonly string[] = []): JsonSchema {
 
 function personSchema(): JsonSchema {
   const { properties, ...rest } = objectOf(PERSON)
-  const garments = Object.entries(WEAR).map(([sort, shape]) =>
-    objectOf(shape, sort === 'custom' ? ['kind', 'from'] : ['kind']),
-  )
+  const garments = Object.entries(WEAR).flatMap(([sort, shape]) => {
+    if (sort === 'bottom') {
+      const { pleats: _pleats, ...trouserFields } = shape as typeof WEAR.bottom
+      const skirtShape = objectOf(shape, ['kind'])
+      const trouserShape = objectOf(trouserFields, ['kind'])
+      const setKind = (obj: JsonSchema, kind: string): JsonSchema => {
+        const props = obj.properties as Record<string, JsonSchema>
+        return { ...obj, properties: { ...props, kind: { ...props.kind, enum: [kind] } } }
+      }
+      return [setKind(trouserShape, 'trousers'), setKind(skirtShape, 'skirt')]
+    }
+    return [objectOf(shape, sort === 'custom' ? ['kind', 'from'] : ['kind'])]
+  })
   const wear = { ...(properties as Record<string, JsonSchema>).wear, items: { anyOf: garments } }
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema',

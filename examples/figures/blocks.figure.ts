@@ -418,9 +418,33 @@ export default function figure(person: HeardPerson, dice: FigureDice, set: Optio
     // What is tucked into a skirt ends at its belt: it would come through where the skirt lies on the lap.
     const tucked = kind === 'shirt' && skirt !== undefined
     if (hem < belt && !tucked) slab(Math.max(hem, crotch - 0.004 * H), belt, hips, hips, 'hips')
-    // What hangs lower is a tail: its back stays behind when they sit.
-    if (hem < crotch - 0.01 * H && !tucked)
-      slab(hem, crotch + 0.01 * H, more(hips, 0.024 * H), more(hips, 0.004 * H), 'tail')
+    // What hangs lower: jackets hang as a short tail, while long coats bend cleanly at the knee over the legs.
+    if (hem < crotch - 0.01 * H && !tucked) {
+      if (kind === 'coat') {
+        const coatAt = (y: number): Size => {
+          const grow = 1 + (0.25 * Math.max(0, hip - y)) / H
+          return [hips[0] * grow, hips[1] * grow]
+        }
+        const over = Math.max(1, Math.round((crotch - Math.max(hem, knee)) / (0.09 * H)))
+        const under = hem < knee - 0.02 * H ? Math.max(1, Math.round((knee - hem) / (0.09 * H))) : 0
+        const edges = [
+          crotch + 0.01 * H,
+          ...Array.from({ length: over }, (_, i) => mix(crotch, under ? knee : hem, (i + 1) / over)),
+          ...Array.from({ length: under }, (_, i) => mix(knee, hem, (i + 1) / under)),
+        ]
+        for (let i = 1; i < edges.length; i++) {
+          slab(
+            edges[i]!,
+            edges[i - 1]!,
+            more(coatAt(edges[i]!), 0.008 * H),
+            more(coatAt(edges[i - 1]!), 0.004 * H),
+            'cloth',
+          )
+        }
+      } else {
+        slab(hem, crotch + 0.01 * H, more(hips, 0.024 * H), more(hips, 0.004 * H), 'tail')
+      }
+    }
     const arm = off.arm + step * 0.8
     const long = Math.min(one.sleeves, 0.98)
     if (long > 0.05) forms.push(...sleeve(long, arm, color))

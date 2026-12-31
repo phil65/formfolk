@@ -9,25 +9,6 @@ export {
   MAX_WEAR_VERTICES,
   readPieces,
 } from './check.js'
-export {
-  buttonPieces,
-  coatHemLevel,
-  collarPiece,
-  FRONT_GAP,
-  HIPS,
-  HIPS_OPEN,
-  lapelPiece,
-  NECK_SPECS,
-  type NeckSpec,
-  ROUND_NECK,
-  skirtHemLevel,
-  skirtRings,
-  sleeveAlong,
-  tailRings,
-  WAIST,
-  waistbandPieces,
-} from './components.js'
-export { dressPieces } from './dress.js'
 export { WEAR_GUIDE_PARTS, wearGuide, type WearGuidePart } from './guide.js'
 export { heardBodyOf, wearDice, type WearProgram, wearRollOf } from './hear.js'
 export type { Cut, Falls, Neckline, Piece, Pleats, Region, Ring, Side, Solid, Sole } from './piece.js'

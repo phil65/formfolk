@@ -22,8 +22,21 @@ export interface HungHull {
   hull: Flat[]
 }
 
+/** One previously hung garment chain with its outer ring hulls and whether it used tail drape. */
+export interface HungChain {
+  tail: boolean
+  rings: HungHull[]
+}
+
 /** Recorded hanging envelopes of prior garments, one top-to-bottom ring list per chain. */
-export type HungHulls = HungHull[][]
+export type HungHulls = HungChain[]
+
+/** Remaining vertex budget for custom garments, checked before allocating ring meshes. */
+export interface VertexBudget {
+  remaining: number
+  limit: number
+  from: string
+}
 
 const HULL_DIRS: readonly Flat[] = Array.from({ length: 48 }, (_, k) => {
   const a = (k / 48) * 2 * Math.PI
@@ -165,6 +178,7 @@ export function hangFrom(
   color: Color,
   tail = false,
   hulls?: HungHulls,
+  budget?: VertexBudget,
 ): void {
   const centre: Flat = [0, jointAt(body.facts, 'hips')[2]]
   const { positions } = body.facts
@@ -180,7 +194,7 @@ export function hangFrom(
         const worn = under[v]!
         return [positions[v * 3]! + worn * normals[v * 3]!, positions[v * 3 + 2]! + worn * normals[v * 3 + 2]!]
       })
-      for (const prior of priorHulls) points.push(...hullAtHeight(prior, height, centre))
+      for (const prior of priorHulls) points.push(...hullAtHeight(prior.rings, height, centre))
       const outline = hullOf(points)
       return { height, around, outline, out: ring.out, spread: ring.spread ?? 0, pleats: ring.pleats }
     })
@@ -188,7 +202,25 @@ export function hangFrom(
     (most, { pleats }) => (pleats && pleats.depth > 0 ? Math.max(most, pleats.count) : most),
     0,
   )
-  // Track the widest actual hanging cloth reach over each body vertex across all chains and rings.
+  // Enforce custom garment vertex budget BEFORE allocating any subdivided ring vertices or triangles.
+  if (budget) {
+    let planned = sheet.positions.length / 3
+    for (const chain of chains) {
+      const rawLen = chain.vertices.length
+      const sub = maxPleats > 0 && rawLen >= 2 ? Math.max(1, Math.min(4, Math.ceil((maxPleats * 8) / rawLen))) : 1
+      const ringLen = chain.closed ? rawLen * sub : (rawLen - 1) * sub + 1
+      planned += ringLen * down.length
+    }
+    if (planned > budget.remaining) {
+      const projected = budget.limit - budget.remaining + planned
+      throw new Error(
+        `Custom garment "${budget.from}" would produce ${projected.toLocaleString('en-US')} vertices (limit ${budget.limit.toLocaleString('en-US')}): use fewer rings, pleats or pieces`,
+      )
+    }
+  }
+  // Only switch a closed outer coat/jacket from tail drape to skirt drape when an actual skirt/dress (non-tail) is underneath.
+  const overSkirt = priorHulls.some((c) => !c.tail)
+  // Track cloth thickness over body vertices below the hang seam (hulls handle hanging-over-hanging clearance).
   const envelope = new Map<number, number>()
   for (const chain of chains) {
     let above = chain.vertices
@@ -217,8 +249,7 @@ export function hangFrom(
         ),
       })
     }
-    // A closed outer coat/jacket worn over a hanging skirt or dress follows the same skirt drape so it never slices through in stride.
-    const chainTail = tail && !(chain.closed && priorHulls.length > 0)
+    const chainTail = tail && !(chain.closed && overSkirt)
     down.forEach(({ height, around, outline, out, spread, pleats }, ringIndex) => {
       for (let i = 0; i < start.length; i++) {
         far[i] = Math.max(far[i]!, start[i]!.far + spread, farIn(outline, centre, start[i]!.direction) + out)
@@ -242,19 +273,10 @@ export function hangFrom(
       )
       if (ringHull.length >= 3) recorded.push({ height, hull: ringHull })
       for (const v of around) {
-        // Above the hang seam, the garment's cut already recorded exact skin reach; never inflate the hip cut seam.
+        // Above the hang seam, the garment's cut already recorded exact skin reach; below, record cloth thickness only
+        // (never balloon leg-vertex normals to a flared hoop; `hulls` carries exact radial clearance for outer hanging layers).
         if (positions[v * 3 + 1]! > startHeight - 0.015) continue
-        const vx = positions[v * 3]! - centre[0]
-        const vz = positions[v * 3 + 2]! - centre[1]
-        const vr = Math.hypot(vx, vz)
-        if (vr <= 1e-6) continue
-        // Only outward-facing body vertices form the hull; inner-thigh normals face the other leg.
-        const radial = (vx * normals[v * 3]! + vz * normals[v * 3 + 2]!) / vr
-        if (radial <= 0.35) continue
-        const ringR = farIn(ringHull, centre, [vx / vr, vz / vr])
-        const beforeR = Math.hypot(vx + under[v]! * normals[v * 3]!, vz + under[v]! * normals[v * 3 + 2]!)
-        const needed = Math.max(under[v]! + out + pleatOut, under[v]! + Math.max(0, ringR - beforeR))
-        envelope.set(v, Math.max(envelope.get(v) ?? 0, needed))
+        envelope.set(v, Math.max(envelope.get(v) ?? 0, under[v]! + out))
       }
       const now = start.map(({ direction, held, top }, i) => {
         let radius = far[i]!
@@ -303,7 +325,7 @@ export function hangFrom(
       }
       above = now
     })
-    if (hulls && recorded.length) hulls.push(recorded)
+    if (hulls && recorded.length) hulls.push({ tail: chainTail, rings: recorded })
   }
   // What hangs later lies over these rings: record the widest outer envelope over each vertex.
   for (const [v, reach] of envelope) under[v] = Math.max(under[v]!, reach)

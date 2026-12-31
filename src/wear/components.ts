@@ -47,6 +47,21 @@ export const NECK_SPECS: Record<Neck, NeckSpec> = {
   },
 }
 
+const cloneNeck = (line: Neckline): Neckline => ({
+  ...line,
+  ...(line.square && { square: { ...line.square } }),
+})
+
+/** Returns a fresh deep copy of `NECK_SPECS[neck]` so callers mutating `piecesOf(...)` cannot pollute shared specs. */
+export function neckSpecOf(neck: Neck): NeckSpec {
+  const spec = NECK_SPECS[neck]
+  return {
+    line: cloneNeck(spec.line),
+    ...(spec.collar && { collar: cloneNeck(spec.collar) }),
+    ...(spec.more !== undefined && { more: spec.more }),
+  }
+}
+
 /** Sleeve length on the arm's `along` scale from a 0..1 share. */
 export const sleeveAlong = (sleeves: number): number => 0.05 + 0.88 * sleeves
 

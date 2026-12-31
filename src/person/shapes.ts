@@ -552,6 +552,7 @@ const fit: Field = {
 const wearFileSchema = { type: 'string', pattern: WEAR_WRITTEN, maxLength: LONGEST_FILE }
 const valuesSchema = {
   type: 'object',
+  maxProperties: 40,
   propertyNames: { not: { enum: RESERVED } },
   additionalProperties: { type: ['string', 'number', 'boolean'] },
   description: 'Options of the program by their names.',
