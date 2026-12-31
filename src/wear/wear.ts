@@ -7,7 +7,7 @@ import type { Bottom, CustomGarment, Dress, Garment, Shoes, Top } from '../perso
 import { wearOf } from '../person/usual.js'
 import { type Body, bodyOf } from './body.js'
 import { bottomPieces } from './bottoms.js'
-import { checkPieces } from './check.js'
+import { MAX_WEAR_VERTICES, readPieces } from './check.js'
 import { cutSheet } from './cut.js'
 import { dressPieces } from './dress.js'
 import { fallingBody, mixOf } from './fall.js'
@@ -69,6 +69,7 @@ export function layersOf(wear: readonly Garment[]): Worn[] {
 }
 
 interface Built {
+  garmentIndex: number
   name: string
   garment: Garment
   pieces: readonly Piece[]
@@ -194,24 +195,28 @@ function resolveCustom(
       raw instanceof Promise ||
       (typeof raw === 'object' && raw !== null && typeof (raw as PromiseLike<unknown>).then === 'function')
     ) {
+      // Attach a no-op rejection handler so rejecting async programs never cause an unhandled promise rejection.
+      ;(raw as PromiseLike<unknown>).then(undefined, () => {})
       throw new Error(
         `Custom garment program "${garment.from}" returned a Promise inside synchronous buildFigure: await runWearProgram(program, person, model) first and pass its pieces to buildFigure(person, model, { wear }).`,
       )
     }
   }
-  const problems = checkPieces(raw)
-  if (problems.length) {
+  // Snapshot validated Piece[] once so mutable getters cannot bypass checks during mesh building (TOCTOU).
+  const { pieces, problems } = readPieces(raw)
+  if (problems.length || !pieces) {
     throw new Error(
       `Custom garment "${garment.from}" has invalid pieces:\n${problems.map(({ message }) => `- ${message}`).join('\n')}`,
     )
   }
-  return raw as readonly Piece[]
+  return pieces
 }
 
 /** One garment as sheets. `so` learns of it. */
 function build(
   bare: Body,
   { garment, tucked }: Worn,
+  garmentIndex: number,
   so: Under,
   person: Parameters<Maker>[1],
   custom?: CustomWearMap,
@@ -231,23 +236,38 @@ function build(
   const { limb, positions } = body.facts
   /** 1 for each skin vertex that lies deep under a piece, or in a closed sole. */
   const gone = new Uint8Array(body.count)
+  let totalVertices = 0
   for (const piece of pieces) {
+    let sheet: Sheet
     if (piece.type === 'sole') {
-      sheets.push(soleSheet(body, piece))
-      if (!piece.closed) continue
-      const foot = LIMBS.indexOf(`foot_${piece.side}`)
-      for (let v = 0; v < body.count; v++) if (limb[v] === foot && positions[v * 3 + 1]! < piece.welt) gone[v] = 1
-    } else if (piece.type === 'solid') sheets.push(solidSheet(body, piece, under))
-    else {
-      const { sheet, reach, deep } = cutSheet(
+      sheet = soleSheet(body, piece)
+      sheets.push(sheet)
+      if (piece.closed) {
+        const foot = LIMBS.indexOf(`foot_${piece.side}`)
+        for (let v = 0; v < body.count; v++) if (limb[v] === foot && positions[v * 3 + 1]! < piece.welt) gone[v] = 1
+      }
+    } else if (piece.type === 'solid') {
+      sheet = solidSheet(body, piece, under)
+      sheets.push(sheet)
+    } else {
+      const builtCut = cutSheet(
         body,
         piece,
         under,
         garment.kind === 'trousers' && (garment.length ?? USUAL.trousers.length) > 0.98 ? 0.014 : 0,
       )
+      sheet = builtCut.sheet
       sheets.push(sheet)
-      for (let v = 0; v < reach.length; v++) if (reach[v]! > under[v]!) under[v] = reach[v]!
-      if (deep) for (let v = 0; v < body.count; v++) if (deep[v]) gone[v] = 1
+      for (let v = 0; v < builtCut.reach.length; v++) if (builtCut.reach[v]! > under[v]!) under[v] = builtCut.reach[v]!
+      if (builtCut.deep) for (let v = 0; v < body.count; v++) if (builtCut.deep[v]) gone[v] = 1
+    }
+    if (garment.kind === 'custom') {
+      totalVertices += sheet.positions.length / 3
+      if (totalVertices > MAX_WEAR_VERTICES) {
+        throw new Error(
+          `Custom garment "${garment.from}" produced ${totalVertices.toLocaleString('en-US')} vertices (limit ${MAX_WEAR_VERTICES.toLocaleString('en-US')}): use fewer rings or pieces`,
+        )
+      }
     }
   }
   for (let v = 0; v < body.count; v++) {
@@ -259,7 +279,7 @@ function build(
   for (let t = 0; t < covered.length; t++) {
     if (gone[index[t * 3]!] && gone[index[t * 3 + 1]!] && gone[index[t * 3 + 2]!]) covered[t] = 1
   }
-  return { name, garment, pieces, sheets, covered }
+  return { garmentIndex, name, garment, pieces, sheets, covered }
 }
 
 /** A sheet without the triangles that lie over hidden skin. */
@@ -274,16 +294,30 @@ function uncovered(sheet: Sheet, hidden: Uint8Array): Sheet {
 }
 
 /** The maker of clothes, with optional resolved custom `.wear.ts` garment pieces or sync programs. */
-export function wearWith(facts: BodyFacts, person: Parameters<Maker>[1], custom?: CustomWearMap): Made {
+export function wearWith(
+  facts: BodyFacts,
+  person: Parameters<Maker>[1],
+  custom?: CustomWearMap,
+  tracked?: Map<number, Part>,
+): Made {
   const body = bodyOf(facts)
   const under: Under = { lies: facts.positions.slice(), from: Array(body.count), falls: [], bodies: new Map() }
-  const built = layersOf(wearOf(person)).map((worn) => build(body, worn, under, person, custom))
+  const list = wearOf(person)
+  const indexOfGarment = new Map<Garment, number>()
+  list.forEach((garment, i) => indexOfGarment.set(garment, i))
+  const built = layersOf(list).map((worn) =>
+    build(body, worn, indexOfGarment.get(worn.garment) ?? -1, under, person, custom),
+  )
   const hidden = new Uint8Array(facts.index.length / 3)
   const parts: Part[] = []
   // From the outside in: each garment loses what the ones over it hide, then hides what is under itself.
-  for (const { name, sheets, covered } of built.toReversed()) {
+  for (const { garmentIndex, name, sheets, covered } of built.toReversed()) {
     const seen = sheets.map((sheet) => uncovered(sheet, hidden)).filter((sheet) => sheet.index.length > 0)
-    if (seen.length) parts.unshift(partOf(facts, name, seen))
+    if (seen.length) {
+      const part = partOf(facts, name, seen)
+      parts.unshift(part)
+      if (tracked && garmentIndex >= 0) tracked.set(garmentIndex, part)
+    }
     covered.forEach((is, t) => {
       if (is) hidden[t] = 1
     })

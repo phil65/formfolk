@@ -134,7 +134,7 @@ if (values.pictures !== undefined && trial.fine) {
       posesOut,
     ],
   ] as const) {
-    const run = Bun.spawn(['bun', shot, ...args, '--shading', values.shading, '--out', out], {
+    const run = Bun.spawn(['bun', shot, ...args, '--wear', full, '--shading', values.shading, '--out', out], {
       stdout: 'ignore',
       stderr: 'pipe',
     })

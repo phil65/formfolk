@@ -40,21 +40,21 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { parse } from 'yaml'
 import { type MoodName, MOODS } from '../src/figure/moods.js'
 import { HAND_SHAPE_NAMES, type HandShape } from '../src/act/index.js'
 import { checkDraft } from '../src/draft/index.js'
-import { growBody } from '../src/figure/build.js'
+import { growBody, needsModel } from '../src/figure/build.js'
 import { readModel } from '../src/model/index.js'
 import { checkPerson, LOOKS, wearProgramsOf } from '../src/person/index.js'
 import { usualValues } from '../src/program/index.js'
 import {
-  checkPieces,
   heardBodyOf,
   type Piece,
+  readPieces,
   wearDice,
   type WearFunction,
   type WearOptions,
@@ -76,6 +76,7 @@ const { values, positionals } = parseArgs({
     shading: { type: 'string', multiple: true, default: ['smooth'] },
     body: { type: 'string', default: 'fine' },
     look: { type: 'string' },
+    wear: { type: 'string', multiple: true, default: [] },
     order: { type: 'string', multiple: true, default: [] },
     at: { type: 'string', default: '0' },
     seat: { type: 'string' },
@@ -187,26 +188,51 @@ if (!body) {
   console.error(`--body is fine or coarse, not "${values.body}"`)
   process.exit(2)
 }
-// If any person names a `.wear.ts` garment program, run it here (host side) and hand its validated Piece[] to the page.
+// Resolve `.wear.ts` garment programs safely: skip puppets/figure programs, and only import paths explicitly
+// allowlisted via `--wear <file>` or safe relative paths strictly inside `examples/wear/`.
+const examplesWearDir = `${resolve(root, 'examples', 'wear')}${sep}`
+const allowedWear = new Map<string, string>()
+for (const given of values.wear) {
+  const full = resolve(given)
+  allowedWear.set(given, full)
+  allowedWear.set(full, full)
+  allowedWear.set(basename(full), full)
+}
+function resolveWearPath(from: string): string {
+  const explicit = allowedWear.get(from) ?? allowedWear.get(basename(from))
+  if (explicit) return explicit
+  if (!isAbsolute(from) && !from.split('/').includes('..')) {
+    const candidate = resolve(root, from)
+    if (candidate.startsWith(examplesWearDir)) return candidate
+    const inExamples = resolve(root, 'examples', 'wear', from)
+    if (inExamples.startsWith(examplesWearDir) && existsSync(inExamples)) return inExamples
+  }
+  console.error(
+    `Refusing to import custom garment program "${from}" from a person file: only safe relative paths inside examples/wear/ run automatically. Pass --wear <path> to allow it explicitly.`,
+  )
+  process.exit(2)
+}
+
 const customWears: (Record<string, Piece[]> | undefined)[] = people.map(() => undefined)
-if (people.some((person, i) => !drafts[i] && wearProgramsOf(person).length > 0)) {
+if (people.some((person, i) => !drafts[i] && needsModel(person) && wearProgramsOf(person).length > 0)) {
   const hostModel = await readModel(new Uint8Array(await Bun.file(join(root, body)).arrayBuffer()))
   for (let i = 0; i < people.length; i++) {
     const person = people[i]!
-    const refs = drafts[i] ? [] : wearProgramsOf(person)
+    const refs = drafts[i] || !needsModel(person) ? [] : wearProgramsOf(person)
     if (!refs.length) continue
     const { facts } = growBody(person, hostModel)
     const resolved: Record<string, Piece[]> = {}
     for (const ref of refs) {
-      const mod = (await import(resolve(ref.from))) as { default: WearFunction; options?: WearOptions }
+      const target = resolveWearPath(ref.from)
+      const mod = (await import(target)) as { default: WearFunction; options?: WearOptions }
       const entry = person.wear?.[ref.index]
       const heard = heardBodyOf(facts, person, entry?.kind === 'custom' ? entry : undefined)
-      const pieces = mod.default(heard, wearDice(wearRollOf(person, ref.name)), {
+      const raw = mod.default(heard, wearDice(wearRollOf(person, ref.name)), {
         ...usualValues(mod.options),
         ...ref.values,
       } as never)
-      const bad = checkPieces(pieces)
-      if (bad.length) {
+      const { pieces, problems: bad } = readPieces(raw)
+      if (bad.length || !pieces) {
         console.error(`${ref.from}:\n${bad.map(({ message }) => `- ${message}`).join('\n')}`)
         process.exit(2)
       }

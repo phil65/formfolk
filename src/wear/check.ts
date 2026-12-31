@@ -1,8 +1,10 @@
-/** Checks `Piece[]` returned by a `.wear.ts` program, with agent-friendly messages and strict size bounds. */
+/** Checks and snapshots `Piece[]` returned by a `.wear.ts` program, with agent-friendly messages and strict bounds. */
 import { MATERIAL_KINDS } from '../figure/pack.js'
+import type { MaterialKind } from '../figure/types.js'
 import { nearest } from '../person/find.js'
 import { nameOf, type Problem, reasonOf } from '../person/problem.js'
 import { color as colorTest, got, isRecord } from '../person/shapes.js'
+import type { Cut, Falls, Neckline, Piece, Pleats, Region, Ring, Side, Solid, Sole } from './piece.js'
 
 /** Hard bounds so a garment program stays fast and within mesh budgets. */
 export const MAX_PIECES = 64
@@ -10,6 +12,7 @@ export const MAX_REGIONS = 16
 export const MAX_EASE = 16
 export const MAX_RINGS = 48
 export const MAX_PLEATS = 48
+export const MAX_SMOOTH = 60
 export const MAX_WEAR_VERTICES = 40_000
 
 const MOST_PROBLEMS = 20
@@ -53,6 +56,13 @@ const err = (message: string, path: Path, field?: string): Problem => ({
 const finite = (v: unknown, low: number, high: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= low && v <= high
 
+/** Reads every own enumerable property of a record once into a fresh plain map (no double getter reads). */
+function snapRecord(value: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = Object.create(null)
+  for (const key of Object.keys(value)) out[key] = value[key]
+  return out
+}
+
 function checkKeys(obj: Record<string, unknown>, allowed: readonly string[], path: Path, out: Problem[]): void {
   const here = nameOf(path)
   const prefix = here ? `${here}: ` : ''
@@ -64,7 +74,7 @@ function checkKeys(obj: Record<string, unknown>, allowed: readonly string[], pat
   }
 }
 
-function checkNumber(
+function readNumber(
   value: unknown,
   low: number,
   high: number,
@@ -72,21 +82,22 @@ function checkNumber(
   out: Problem[],
   what = `a number from ${low} to ${high}`,
   integer = false,
-): void {
+): number | undefined {
   const ok = finite(value, low, high) && (!integer || Number.isInteger(value))
-  if (ok) return
+  if (ok) return value
   out.push(err(`${nameOf(path)} must be ${what}, got ${got(value)}`, path, `${path.at(-1)}`))
+  return undefined
 }
 
-function checkRange(
+function readRange(
   value: unknown,
   low: number,
   high: number,
   mode: 'asc' | 'wrap' | 'distinct',
   path: Path,
   out: Problem[],
-): void {
-  if (!Array.isArray(value) || value.length !== 2 || !finite(value[0], low, high) || !finite(value[1], low, high)) {
+): [number, number] | undefined {
+  if (!Array.isArray(value) || value.length !== 2) {
     out.push(
       err(
         `${nameOf(path)} must be [from, to] with two numbers from ${low} to ${high}, got ${got(value)}`,
@@ -94,296 +105,538 @@ function checkRange(
         `${path.at(-1)}`,
       ),
     )
-    return
+    return undefined
   }
-  if (mode === 'asc' && value[0] >= value[1]) {
-    out.push(err(`${nameOf(path)} must have from < to, got ${got(value)}`, path, `${path.at(-1)}`))
-  } else if (mode === 'distinct' && value[0] === value[1]) {
-    out.push(err(`${nameOf(path)} must have from !== to, got ${got(value)}`, path, `${path.at(-1)}`))
+  // Indexed reads so sparse array holes evaluate to undefined instead of being skipped.
+  const a = value[0]
+  const b = value[1]
+  if (!finite(a, low, high) || !finite(b, low, high)) {
+    out.push(
+      err(
+        `${nameOf(path)} must be [from, to] with two numbers from ${low} to ${high}, got ${got([a, b])}`,
+        path,
+        `${path.at(-1)}`,
+      ),
+    )
+    return undefined
   }
+  if (mode === 'asc' && a >= b) {
+    out.push(err(`${nameOf(path)} must have from < to, got ${got([a, b])}`, path, `${path.at(-1)}`))
+    return undefined
+  }
+  if (mode === 'distinct' && a === b) {
+    out.push(err(`${nameOf(path)} must have from !== to, got ${got([a, b])}`, path, `${path.at(-1)}`))
+    return undefined
+  }
+  return [a, b]
 }
 
-function checkRegion(value: unknown, path: Path, out: Problem[], allowReversed = false): void {
+function readRegion(value: unknown, path: Path, out: Problem[], allowReversed = false): Region | undefined {
   if (!isRecord(value)) {
     out.push(err(`${nameOf(path)} must be a region like { limb: "torso", level: [0, 0.8] }, got ${got(value)}`, path))
-    return
+    return undefined
   }
-  checkKeys(value, REGION_KEYS, path, out)
-  if (!LIMB_WORDS.includes(value.limb as never)) {
-    const near = typeof value.limb === 'string' ? nearest(value.limb, LIMB_WORDS) : undefined
+  const rec = snapRecord(value)
+  checkKeys(rec, REGION_KEYS, path, out)
+  const limb = rec.limb
+  if (!LIMB_WORDS.includes(limb as never)) {
+    const near = typeof limb === 'string' ? nearest(limb, LIMB_WORDS) : undefined
     const hint = near ? `; did you mean "${near}"?` : ''
     out.push(
       err(
-        `${nameOf([...path, 'limb'])} must be one of ${LIMB_WORDS.map((w) => `"${w}"`).join(', ')}${hint}, got ${got(value.limb)}`,
+        `${nameOf([...path, 'limb'])} must be one of ${LIMB_WORDS.map((w) => `"${w}"`).join(', ')}${hint}, got ${got(limb)}`,
         [...path, 'limb'],
         'limb',
       ),
     )
   }
-  if (value.side !== undefined && !SIDE_WORDS.includes(value.side as never)) {
-    out.push(
-      err(`${nameOf([...path, 'side'])} must be "left" or "right", got ${got(value.side)}`, [...path, 'side'], 'side'),
-    )
+  const side = rec.side
+  if (side !== undefined && !SIDE_WORDS.includes(side as never)) {
+    out.push(err(`${nameOf([...path, 'side'])} must be "left" or "right", got ${got(side)}`, [...path, 'side'], 'side'))
   }
   const order = allowReversed ? 'distinct' : 'asc'
-  if (value.along !== undefined) checkRange(value.along, 0, 1, order, [...path, 'along'], out)
-  if (value.level !== undefined) checkRange(value.level, 0, 9, order, [...path, 'level'], out)
-  if (value.around !== undefined) checkRange(value.around, 0, 1, 'wrap', [...path, 'around'], out)
-  if (value.height !== undefined) checkRange(value.height, 0, 9, order, [...path, 'height'], out)
+  const along = rec.along !== undefined ? readRange(rec.along, 0, 1, order, [...path, 'along'], out) : undefined
+  const level = rec.level !== undefined ? readRange(rec.level, 0, 9, order, [...path, 'level'], out) : undefined
+  const around = rec.around !== undefined ? readRange(rec.around, 0, 1, 'wrap', [...path, 'around'], out) : undefined
+  const height = rec.height !== undefined ? readRange(rec.height, 0, 9, order, [...path, 'height'], out) : undefined
+  if (!LIMB_WORDS.includes(limb as never)) return undefined
+  return {
+    limb: limb as Region['limb'],
+    ...(SIDE_WORDS.includes(side as never) && { side: side as Side }),
+    ...(along && { along }),
+    ...(level && { level }),
+    ...(around && { around }),
+    ...(height && { height }),
+  }
 }
 
-function checkNeckline(value: unknown, path: Path, out: Problem[]): void {
+function readNeckline(value: unknown, path: Path, out: Problem[]): Neckline | undefined {
   if (!isRecord(value)) {
     out.push(err(`${nameOf(path)} must be a neckline like { wide: 1.45, forward: 0.45 }, got ${got(value)}`, path))
-    return
+    return undefined
   }
-  checkKeys(value, NECK_KEYS, path, out)
-  if (value.wide !== undefined) checkNumber(value.wide, 0.1, 4, [...path, 'wide'], out)
-  if (value.forward !== undefined) checkNumber(value.forward, -2, 3, [...path, 'forward'], out)
-  if (value.aspect !== undefined) checkNumber(value.aspect, 0.3, 3, [...path, 'aspect'], out)
-  if (value.drop !== undefined) checkNumber(value.drop, 0, 3, [...path, 'drop'], out)
-  if (value.back !== undefined) checkNumber(value.back, -2, 2, [...path, 'back'], out)
-  if (value.front !== undefined) checkNumber(value.front, -2, 2, [...path, 'front'], out)
-  if (value.v !== undefined) checkNumber(value.v, 0, 4, [...path, 'v'], out)
-  if (value.band !== undefined) checkNumber(value.band, 0.05, 2, [...path, 'band'], out)
-  if (value.square !== undefined) {
-    const sq = value.square
+  const rec = snapRecord(value)
+  checkKeys(rec, NECK_KEYS, path, out)
+  const wide = rec.wide !== undefined ? readNumber(rec.wide, 0.1, 4, [...path, 'wide'], out) : undefined
+  const forward = rec.forward !== undefined ? readNumber(rec.forward, -2, 3, [...path, 'forward'], out) : undefined
+  const aspect = rec.aspect !== undefined ? readNumber(rec.aspect, 0.3, 3, [...path, 'aspect'], out) : undefined
+  const drop = rec.drop !== undefined ? readNumber(rec.drop, 0, 3, [...path, 'drop'], out) : undefined
+  const back = rec.back !== undefined ? readNumber(rec.back, -2, 2, [...path, 'back'], out) : undefined
+  const front = rec.front !== undefined ? readNumber(rec.front, -2, 2, [...path, 'front'], out) : undefined
+  const v = rec.v !== undefined ? readNumber(rec.v, 0, 4, [...path, 'v'], out) : undefined
+  const band = rec.band !== undefined ? readNumber(rec.band, 0.05, 2, [...path, 'band'], out) : undefined
+  let square: Neckline['square']
+  if (rec.square !== undefined) {
     const sqPath = [...path, 'square']
-    if (!isRecord(sq)) {
+    if (!isRecord(rec.square)) {
       out.push(
-        err(`${nameOf(sqPath)} must be { wide, deep } like { wide: 1.5, deep: 0.8 }, got ${got(sq)}`, sqPath, 'square'),
+        err(
+          `${nameOf(sqPath)} must be { wide, deep } like { wide: 1.5, deep: 0.8 }, got ${got(rec.square)}`,
+          sqPath,
+          'square',
+        ),
       )
     } else {
+      const sq = snapRecord(rec.square)
       checkKeys(sq, ['wide', 'deep'], sqPath, out)
-      checkNumber(sq.wide, 0.3, 3.5, [...sqPath, 'wide'], out)
-      checkNumber(sq.deep, 0.1, 3, [...sqPath, 'deep'], out)
+      const sqWide = readNumber(sq.wide, 0.3, 3.5, [...sqPath, 'wide'], out)
+      const sqDeep = readNumber(sq.deep, 0.1, 3, [...sqPath, 'deep'], out)
+      if (sqWide !== undefined && sqDeep !== undefined) square = { wide: sqWide, deep: sqDeep }
     }
+  }
+  return {
+    ...(wide !== undefined && { wide }),
+    ...(forward !== undefined && { forward }),
+    ...(aspect !== undefined && { aspect }),
+    ...(drop !== undefined && { drop }),
+    ...(back !== undefined && { back }),
+    ...(front !== undefined && { front }),
+    ...(v !== undefined && { v }),
+    ...(square && { square }),
+    ...(band !== undefined && { band }),
   }
 }
 
-function checkRing(value: unknown, path: Path, out: Problem[]): void {
+function readRing(value: unknown, path: Path, out: Problem[]): Ring | undefined {
   if (!isRecord(value)) {
     out.push(err(`${nameOf(path)} must be a ring like { level: 1.2, out: 0.04 }, got ${got(value)}`, path))
-    return
+    return undefined
   }
-  checkKeys(value, RING_KEYS, path, out)
-  checkNumber(value.level, 0, 4, [...path, 'level'], out)
-  checkNumber(value.out, 0, 0.5, [...path, 'out'], out, 'a number from 0 to 0.5 (metres)')
-  if (value.spread !== undefined)
-    checkNumber(value.spread, 0, 0.5, [...path, 'spread'], out, 'a number from 0 to 0.5 (metres)')
-  if (value.pleats !== undefined) {
-    const p = value.pleats
+  const rec = snapRecord(value)
+  checkKeys(rec, RING_KEYS, path, out)
+  const level = readNumber(rec.level, 0, 4, [...path, 'level'], out)
+  const ringOut = readNumber(rec.out, 0, 0.5, [...path, 'out'], out, 'a number from 0 to 0.5 (metres)')
+  const spread =
+    rec.spread !== undefined
+      ? readNumber(rec.spread, 0, 0.5, [...path, 'spread'], out, 'a number from 0 to 0.5 (metres)')
+      : undefined
+  let pleats: Pleats | undefined
+  if (rec.pleats !== undefined) {
     const pPath = [...path, 'pleats']
-    if (!isRecord(p)) {
+    if (!isRecord(rec.pleats)) {
       out.push(
         err(
-          `${nameOf(pPath)} must be { count, depth, sharp? } like { count: 16, depth: 0.015 }, got ${got(p)}`,
+          `${nameOf(pPath)} must be { count, depth, sharp? } like { count: 16, depth: 0.015 }, got ${got(rec.pleats)}`,
           pPath,
           'pleats',
         ),
       )
     } else {
+      const p = snapRecord(rec.pleats)
       checkKeys(p, PLEAT_KEYS, pPath, out)
-      checkNumber(p.count, 1, MAX_PLEATS, [...pPath, 'count'], out, `an integer from 1 to ${MAX_PLEATS}`, true)
-      checkNumber(p.depth, 0, 0.08, [...pPath, 'depth'], out, 'a number from 0 to 0.08 (metres)')
-      if (p.sharp !== undefined) checkNumber(p.sharp, 0, 1, [...pPath, 'sharp'], out)
+      const count = readNumber(
+        p.count,
+        1,
+        MAX_PLEATS,
+        [...pPath, 'count'],
+        out,
+        `an integer from 1 to ${MAX_PLEATS}`,
+        true,
+      )
+      const depth = readNumber(p.depth, 0, 0.08, [...pPath, 'depth'], out, 'a number from 0 to 0.08 (metres)')
+      const sharp = p.sharp !== undefined ? readNumber(p.sharp, 0, 1, [...pPath, 'sharp'], out) : undefined
+      if (count !== undefined && depth !== undefined) {
+        pleats = { count, depth, ...(sharp !== undefined && { sharp }) }
+      }
     }
+  }
+  if (level === undefined || ringOut === undefined) return undefined
+  return {
+    level,
+    out: ringOut,
+    ...(spread !== undefined && { spread }),
+    ...(pleats && { pleats }),
   }
 }
 
-function checkStuff(piece: Record<string, unknown>, path: Path, out: Problem[]): void {
-  const colErr = colorTest(piece.color)
+function readStuff(
+  rec: Record<string, unknown>,
+  path: Path,
+  out: Problem[],
+): { color: string; material?: MaterialKind; falls?: Falls } {
+  const colErr = colorTest(rec.color)
   if (colErr) {
     const colPath = [...path, 'color']
     out.push(
       err(
-        colorTest.mistake?.(nameOf(colPath), piece.color) ??
-          `${nameOf(colPath)} must be ${colErr}, got ${got(piece.color)}`,
+        colorTest.mistake?.(nameOf(colPath), rec.color) ??
+          `${nameOf(colPath)} must be ${colErr}, got ${got(rec.color)}`,
         colPath,
         'color',
       ),
     )
   }
-  if (piece.material !== undefined && !MATERIAL_KINDS.includes(piece.material as never)) {
-    const matPath = [...path, 'material']
-    out.push(
-      err(
-        `${nameOf(matPath)} must be one of ${MATERIAL_KINDS.map((m) => `"${m}"`).join(', ')}, got ${got(piece.material)}`,
-        matPath,
-        'material',
-      ),
-    )
+  let material: MaterialKind | undefined
+  if (rec.material !== undefined) {
+    if (!MATERIAL_KINDS.includes(rec.material as never)) {
+      const matPath = [...path, 'material']
+      out.push(
+        err(
+          `${nameOf(matPath)} must be one of ${MATERIAL_KINDS.map((m) => `"${m}"`).join(', ')}, got ${got(rec.material)}`,
+          matPath,
+          'material',
+        ),
+      )
+    } else {
+      material = rec.material as MaterialKind
+    }
   }
-  if (piece.falls !== undefined) {
-    const f = piece.falls
+  let falls: Falls | undefined
+  if (rec.falls !== undefined) {
     const fPath = [...path, 'falls']
-    if (!isRecord(f)) {
-      out.push(err(`${nameOf(fPath)} must be { share, until? } like { share: 1 }, got ${got(f)}`, fPath, 'falls'))
+    if (!isRecord(rec.falls)) {
+      out.push(
+        err(`${nameOf(fPath)} must be { share, until? } like { share: 1 }, got ${got(rec.falls)}`, fPath, 'falls'),
+      )
     } else {
+      const f = snapRecord(rec.falls)
       checkKeys(f, FALLS_KEYS, fPath, out)
-      checkNumber(f.share, 0, 1, [...fPath, 'share'], out)
-      if (f.until !== undefined) checkNumber(f.until, 0, 2, [...fPath, 'until'], out)
+      const share = readNumber(f.share, 0, 1, [...fPath, 'share'], out)
+      const until = f.until !== undefined ? readNumber(f.until, 0, 2, [...fPath, 'until'], out) : undefined
+      if (share !== undefined) falls = { share, ...(until !== undefined && { until }) }
     }
+  }
+  return {
+    color: typeof rec.color === 'string' ? rec.color : '#000000',
+    ...(material && { material }),
+    ...(falls && { falls }),
   }
 }
 
-function checkCut(piece: Record<string, unknown>, path: Path, out: Problem[]): void {
-  checkKeys(piece, CUT_KEYS, path, out)
-  checkStuff(piece, path, out)
+function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut {
+  checkKeys(rec, CUT_KEYS, path, out)
+  const stuff = readStuff(rec, path, out)
   const fromPath = [...path, 'from']
-  if (!Array.isArray(piece.from) || piece.from.length === 0 || piece.from.length > MAX_REGIONS) {
+  const from: Region[] = []
+  if (!Array.isArray(rec.from) || rec.from.length === 0 || rec.from.length > MAX_REGIONS) {
     out.push(
-      err(
-        `${nameOf(fromPath)} must be a list of 1 to ${MAX_REGIONS} regions, got ${got(piece.from)}`,
-        fromPath,
-        'from',
-      ),
+      err(`${nameOf(fromPath)} must be a list of 1 to ${MAX_REGIONS} regions, got ${got(rec.from)}`, fromPath, 'from'),
     )
   } else {
-    piece.from.forEach((region, r) => checkRegion(region, [...fromPath, r], out))
+    for (let r = 0; r < rec.from.length; r++) {
+      const region = readRegion(rec.from[r], [...fromPath, r], out)
+      if (region) from.push(region)
+    }
   }
-  checkNumber(piece.out, 0, 0.15, [...path, 'out'], out, 'a number from 0 to 0.15 (metres)')
-  if (piece.neck !== undefined) checkNeckline(piece.neck, [...path, 'neck'], out)
-  if (piece.ease !== undefined) {
+  const cutOut = readNumber(rec.out, 0, 0.15, [...path, 'out'], out, 'a number from 0 to 0.15 (metres)') ?? 0
+  const neck = rec.neck !== undefined ? readNeckline(rec.neck, [...path, 'neck'], out) : undefined
+  let ease: Cut['ease']
+  if (rec.ease !== undefined) {
     const ePath = [...path, 'ease']
-    if (!Array.isArray(piece.ease) || piece.ease.length > MAX_EASE) {
+    if (!Array.isArray(rec.ease) || rec.ease.length > MAX_EASE) {
       out.push(
-        err(`${nameOf(ePath)} must be a list of up to ${MAX_EASE} ease entries, got ${got(piece.ease)}`, ePath, 'ease'),
+        err(`${nameOf(ePath)} must be a list of up to ${MAX_EASE} ease entries, got ${got(rec.ease)}`, ePath, 'ease'),
       )
     } else {
-      piece.ease.forEach((entry, i) => {
+      ease = []
+      for (let i = 0; i < rec.ease.length; i++) {
         const entryPath = [...ePath, i]
-        if (!isRecord(entry)) {
-          out.push(err(`${nameOf(entryPath)} must be { in: Region, out: number }, got ${got(entry)}`, entryPath))
-          return
+        const rawEntry = rec.ease[i]
+        if (!isRecord(rawEntry)) {
+          out.push(err(`${nameOf(entryPath)} must be { in: Region, out: number }, got ${got(rawEntry)}`, entryPath))
+          continue
         }
+        const entry = snapRecord(rawEntry)
         checkKeys(entry, ['in', 'out'], entryPath, out)
-        checkRegion(entry.in, [...entryPath, 'in'], out, true)
-        checkNumber(entry.out, 0, 0.3, [...entryPath, 'out'], out, 'a number from 0 to 0.3 (metres)')
-      })
+        const region = readRegion(entry.in, [...entryPath, 'in'], out, true)
+        const amount = readNumber(entry.out, 0, 0.3, [...entryPath, 'out'], out, 'a number from 0 to 0.3 (metres)')
+        if (region && amount !== undefined) ease.push({ in: region, out: amount })
+      }
     }
   }
-  if (piece.smooth !== undefined)
-    checkNumber(piece.smooth, 0, 60, [...path, 'smooth'], out, 'an integer from 0 to 60', true)
-  if (piece.rim !== undefined)
-    checkNumber(piece.rim, 0, 0.04, [...path, 'rim'], out, 'a number from 0 to 0.04 (metres)')
-  if (piece.covers !== undefined && piece.covers !== 'all') {
-    const cPath = [...path, 'covers']
-    if (!Array.isArray(piece.covers) || piece.covers.length > MAX_REGIONS) {
-      out.push(
-        err(
-          `${nameOf(cPath)} must be "all" or a list of up to ${MAX_REGIONS} regions, got ${got(piece.covers)}`,
-          cPath,
-          'covers',
-        ),
-      )
+  const smooth =
+    rec.smooth !== undefined
+      ? readNumber(rec.smooth, 0, MAX_SMOOTH, [...path, 'smooth'], out, `an integer from 0 to ${MAX_SMOOTH}`, true)
+      : undefined
+  const rim =
+    rec.rim !== undefined
+      ? readNumber(rec.rim, 0, 0.04, [...path, 'rim'], out, 'a number from 0 to 0.04 (metres)')
+      : undefined
+  let covers: Cut['covers']
+  if (rec.covers !== undefined) {
+    if (rec.covers === 'all') {
+      covers = 'all'
     } else {
-      piece.covers.forEach((region, r) => checkRegion(region, [...cPath, r], out))
+      const cPath = [...path, 'covers']
+      if (!Array.isArray(rec.covers) || rec.covers.length > MAX_REGIONS) {
+        out.push(
+          err(
+            `${nameOf(cPath)} must be "all" or a list of up to ${MAX_REGIONS} regions, got ${got(rec.covers)}`,
+            cPath,
+            'covers',
+          ),
+        )
+      } else {
+        covers = []
+        for (let r = 0; r < rec.covers.length; r++) {
+          const region = readRegion(rec.covers[r], [...cPath, r], out)
+          if (region) covers.push(region)
+        }
+      }
     }
   }
-  if (piece.hang !== undefined) {
+  let hang: Ring[] | undefined
+  if (rec.hang !== undefined) {
     const hPath = [...path, 'hang']
-    if (!Array.isArray(piece.hang) || piece.hang.length > MAX_RINGS) {
-      out.push(
-        err(`${nameOf(hPath)} must be a list of up to ${MAX_RINGS} rings, got ${got(piece.hang)}`, hPath, 'hang'),
-      )
+    if (!Array.isArray(rec.hang) || rec.hang.length > MAX_RINGS) {
+      out.push(err(`${nameOf(hPath)} must be a list of up to ${MAX_RINGS} rings, got ${got(rec.hang)}`, hPath, 'hang'))
     } else {
-      piece.hang.forEach((ring, r) => checkRing(ring, [...hPath, r], out))
+      hang = []
+      for (let r = 0; r < rec.hang.length; r++) {
+        const ring = readRing(rec.hang[r], [...hPath, r], out)
+        if (!ring) continue
+        if (hang.length > 0 && ring.level <= hang.at(-1)!.level + 1e-4) {
+          out.push(
+            err(
+              `${nameOf([...hPath, r, 'level'])} (${ring.level}) must be strictly greater than ${nameOf([...hPath, r - 1, 'level'])} (${hang.at(-1)!.level}): rings go from top to bottom without duplicates`,
+              [...hPath, r, 'level'],
+              'level',
+            ),
+          )
+        }
+        hang.push(ring)
+      }
     }
   }
-  if (piece.tail !== undefined && typeof piece.tail !== 'boolean') {
-    out.push(
-      err(`${nameOf([...path, 'tail'])} must be true or false, got ${got(piece.tail)}`, [...path, 'tail'], 'tail'),
-    )
+  let tail: boolean | undefined
+  if (rec.tail !== undefined) {
+    if (typeof rec.tail !== 'boolean') {
+      out.push(
+        err(`${nameOf([...path, 'tail'])} must be true or false, got ${got(rec.tail)}`, [...path, 'tail'], 'tail'),
+      )
+    } else {
+      tail = rec.tail
+    }
+  }
+  return {
+    type: 'cut',
+    ...stuff,
+    from,
+    out: cutOut,
+    ...(neck && { neck }),
+    ...(ease && { ease }),
+    ...(smooth !== undefined && { smooth }),
+    ...(rim !== undefined && { rim }),
+    ...(covers !== undefined && { covers }),
+    ...(hang && { hang }),
+    ...(tail !== undefined && { tail }),
   }
 }
 
-function checkSole(piece: Record<string, unknown>, path: Path, out: Problem[]): void {
-  checkKeys(piece, SOLE_KEYS, path, out)
-  checkStuff(piece, path, out)
-  if (!SIDE_WORDS.includes(piece.side as never)) {
-    out.push(
-      err(`${nameOf([...path, 'side'])} must be "left" or "right", got ${got(piece.side)}`, [...path, 'side'], 'side'),
-    )
+function readSole(rec: Record<string, unknown>, path: Path, out: Problem[]): Sole {
+  checkKeys(rec, SOLE_KEYS, path, out)
+  const stuff = readStuff(rec, path, out)
+  const side = rec.side
+  if (!SIDE_WORDS.includes(side as never)) {
+    out.push(err(`${nameOf([...path, 'side'])} must be "left" or "right", got ${got(side)}`, [...path, 'side'], 'side'))
   }
-  checkNumber(piece.height, 0, 0.15, [...path, 'height'], out, 'a number from 0 to 0.15 (metres)')
-  checkNumber(piece.welt, 0, 0.15, [...path, 'welt'], out, 'a number from 0 to 0.15 (metres)')
-  checkNumber(piece.out, 0, 0.05, [...path, 'out'], out, 'a number from 0 to 0.05 (metres)')
-  checkNumber(piece.edge, 0, 0.05, [...path, 'edge'], out, 'a number from 0 to 0.05 (metres)')
-  if (piece.closed !== undefined && typeof piece.closed !== 'boolean') {
-    out.push(
-      err(
-        `${nameOf([...path, 'closed'])} must be true or false, got ${got(piece.closed)}`,
-        [...path, 'closed'],
-        'closed',
-      ),
-    )
+  const height = readNumber(rec.height, 0, 0.15, [...path, 'height'], out, 'a number from 0 to 0.15 (metres)') ?? 0
+  const welt = readNumber(rec.welt, 0, 0.15, [...path, 'welt'], out, 'a number from 0 to 0.15 (metres)') ?? 0
+  const soleOut = readNumber(rec.out, 0, 0.05, [...path, 'out'], out, 'a number from 0 to 0.05 (metres)') ?? 0
+  const edge = readNumber(rec.edge, 0, 0.05, [...path, 'edge'], out, 'a number from 0 to 0.05 (metres)') ?? 0
+  let closed: boolean | undefined
+  if (rec.closed !== undefined) {
+    if (typeof rec.closed !== 'boolean') {
+      out.push(
+        err(
+          `${nameOf([...path, 'closed'])} must be true or false, got ${got(rec.closed)}`,
+          [...path, 'closed'],
+          'closed',
+        ),
+      )
+    } else {
+      closed = rec.closed
+    }
+  }
+  return {
+    type: 'sole',
+    ...stuff,
+    side: (SIDE_WORDS.includes(side as never) ? side : 'left') as Side,
+    height,
+    welt,
+    out: soleOut,
+    edge,
+    ...(closed !== undefined && { closed }),
   }
 }
 
-function checkSolid(piece: Record<string, unknown>, path: Path, out: Problem[]): void {
-  checkKeys(piece, SOLID_KEYS, path, out)
-  checkStuff(piece, path, out)
+function readSolid(rec: Record<string, unknown>, path: Path, out: Problem[]): Solid {
+  checkKeys(rec, SOLID_KEYS, path, out)
+  const stuff = readStuff(rec, path, out)
   const shapePath = [...path, 'shape']
-  if (!isRecord(piece.shape)) {
+  let shape: Solid['shape'] = { disc: 0.01 }
+  if (!isRecord(rec.shape)) {
     out.push(
       err(
-        `${nameOf(shapePath)} must be { disc: number } or { box: [w, h, d] }, got ${got(piece.shape)}`,
+        `${nameOf(shapePath)} must be { disc: number } or { box: [w, h, d] }, got ${got(rec.shape)}`,
         shapePath,
         'shape',
       ),
     )
-  } else if ('disc' in piece.shape && !('box' in piece.shape)) {
-    checkKeys(piece.shape, ['disc'], shapePath, out)
-    checkNumber(piece.shape.disc, 0.001, 0.15, [...shapePath, 'disc'], out, 'a number from 0.001 to 0.15 (metres)')
-  } else if ('box' in piece.shape && !('disc' in piece.shape)) {
-    checkKeys(piece.shape, ['box'], shapePath, out)
-    const box = piece.shape.box
-    if (!Array.isArray(box) || box.length !== 3 || !box.every((n) => finite(n, 0.001, 0.25))) {
+  } else {
+    const sh = snapRecord(rec.shape)
+    if ('disc' in sh && !('box' in sh)) {
+      checkKeys(sh, ['disc'], shapePath, out)
+      const disc = readNumber(sh.disc, 0.001, 0.15, [...shapePath, 'disc'], out, 'a number from 0.001 to 0.15 (metres)')
+      if (disc !== undefined) shape = { disc }
+    } else if ('box' in sh && !('disc' in sh)) {
+      checkKeys(sh, ['box'], shapePath, out)
+      const box = sh.box
+      if (!Array.isArray(box) || box.length !== 3) {
+        out.push(
+          err(
+            `${nameOf([...shapePath, 'box'])} must be [width, height, depth], each 0.001 to 0.25 m, got ${got(box)}`,
+            [...shapePath, 'box'],
+            'box',
+          ),
+        )
+      } else {
+        // Explicit indexed reads catch sparse array holes (`new Array(3)`).
+        const dims: number[] = []
+        let ok = true
+        for (let k = 0; k < 3; k++) {
+          const d = box[k]
+          if (!finite(d, 0.001, 0.25)) ok = false
+          else dims.push(d)
+        }
+        if (!ok) {
+          out.push(
+            err(
+              `${nameOf([...shapePath, 'box'])} must be [width, height, depth], each 0.001 to 0.25 m, got ${got([box[0], box[1], box[2]])}`,
+              [...shapePath, 'box'],
+              'box',
+            ),
+          )
+        } else {
+          shape = { box: [dims[0]!, dims[1]!, dims[2]!] }
+        }
+      }
+    } else {
       out.push(
         err(
-          `${nameOf([...shapePath, 'box'])} must be [width, height, depth], each 0.001 to 0.25 m, got ${got(box)}`,
-          [...shapePath, 'box'],
-          'box',
+          `${nameOf(shapePath)} must have either disc or box (not both or neither), got ${got(rec.shape)}`,
+          shapePath,
+          'shape',
         ),
       )
     }
-  } else {
-    out.push(
-      err(
-        `${nameOf(shapePath)} must have either disc or box (not both or neither), got ${got(piece.shape)}`,
-        shapePath,
-        'shape',
-      ),
-    )
   }
   const atPath = [...path, 'at']
-  if (!isRecord(piece.at)) {
-    out.push(err(`${nameOf(atPath)} must be { limb, along, around, side? }, got ${got(piece.at)}`, atPath, 'at'))
+  let at: Solid['at'] = { limb: 'torso', along: 0, around: 0 }
+  if (!isRecord(rec.at)) {
+    out.push(err(`${nameOf(atPath)} must be { limb, along, around, side? }, got ${got(rec.at)}`, atPath, 'at'))
   } else {
-    checkKeys(piece.at, AT_KEYS, atPath, out)
-    if (!LIMB_WORDS.includes(piece.at.limb as never)) {
+    const a = snapRecord(rec.at)
+    checkKeys(a, AT_KEYS, atPath, out)
+    if (!LIMB_WORDS.includes(a.limb as never)) {
       out.push(
         err(
-          `${nameOf([...atPath, 'limb'])} must be one of ${LIMB_WORDS.map((w) => `"${w}"`).join(', ')}, got ${got(piece.at.limb)}`,
+          `${nameOf([...atPath, 'limb'])} must be one of ${LIMB_WORDS.map((w) => `"${w}"`).join(', ')}, got ${got(a.limb)}`,
           [...atPath, 'limb'],
           'limb',
         ),
       )
     }
-    if (piece.at.side !== undefined && !SIDE_WORDS.includes(piece.at.side as never)) {
+    if (a.side !== undefined && !SIDE_WORDS.includes(a.side as never)) {
       out.push(
         err(
-          `${nameOf([...atPath, 'side'])} must be "left" or "right", got ${got(piece.at.side)}`,
+          `${nameOf([...atPath, 'side'])} must be "left" or "right", got ${got(a.side)}`,
           [...atPath, 'side'],
           'side',
         ),
       )
     }
-    checkNumber(piece.at.along, 0, 1, [...atPath, 'along'], out)
-    checkNumber(piece.at.around, 0, 1, [...atPath, 'around'], out)
+    const along = readNumber(a.along, 0, 1, [...atPath, 'along'], out) ?? 0
+    const around = readNumber(a.around, 0, 1, [...atPath, 'around'], out) ?? 0
+    at = {
+      limb: (LIMB_WORDS.includes(a.limb as never) ? a.limb : 'torso') as Region['limb'],
+      ...(SIDE_WORDS.includes(a.side as never) && { side: a.side as Side }),
+      along,
+      around,
+    }
   }
-  checkNumber(piece.out, 0, 0.08, [...path, 'out'], out, 'a number from 0 to 0.08 (metres)')
+  const solidOut = readNumber(rec.out, 0, 0.08, [...path, 'out'], out, 'a number from 0 to 0.08 (metres)') ?? 0
+  return {
+    type: 'solid',
+    ...stuff,
+    shape,
+    at,
+    out: solidOut,
+  }
+}
+
+/**
+ * Validates and snapshots `Piece[]` returned by a `.wear.ts` program into fresh plain objects and dense arrays
+ * (preventing TOCTOU mutable getters and sparse array holes). Never throws.
+ */
+export function readPieces(value: unknown): { pieces?: Piece[]; problems: Problem[] } {
+  try {
+    if (!Array.isArray(value)) {
+      return {
+        problems: [
+          err(
+            `a garment program must return a list of pieces (Piece[]), like [{ type: "cut", color: "#3b4a5e", from: [{ limb: "torso", level: [0, 0.7] }], out: 0.005 }], got ${got(value)}`,
+            [],
+          ),
+        ],
+      }
+    }
+    if (value.length === 0) {
+      return { problems: [err('pieces list is empty: return at least one cut, sole or solid piece', [])] }
+    }
+    if (value.length > MAX_PIECES) {
+      return {
+        problems: [err(`too many pieces (${value.length}): return at most ${MAX_PIECES} pieces for one garment`, [])],
+      }
+    }
+    const problems: Problem[] = []
+    const pieces: Piece[] = []
+    for (let i = 0; i < value.length && problems.length < MOST_PROBLEMS; i++) {
+      const rawPiece = value[i]
+      const path: Path = [i]
+      if (!isRecord(rawPiece)) {
+        problems.push(
+          err(`pieces[${i}] must be a piece object with type "cut", "sole" or "solid", got ${got(rawPiece)}`, path),
+        )
+        continue
+      }
+      const rec = snapRecord(rawPiece)
+      if (rec.type === 'cut') pieces.push(readCut(rec, path, problems))
+      else if (rec.type === 'sole') pieces.push(readSole(rec, path, problems))
+      else if (rec.type === 'solid') pieces.push(readSolid(rec, path, problems))
+      else {
+        const near = typeof rec.type === 'string' ? nearest(rec.type, PIECE_TYPES) : undefined
+        const hint = near ? `; did you mean "${near}"?` : ''
+        problems.push(
+          err(`pieces[${i}].type must be "cut", "sole" or "solid"${hint}, got ${got(rec.type)}`, [i, 'type'], 'type'),
+        )
+      }
+    }
+    if (problems.length) return { problems: problems.slice(0, MOST_PROBLEMS) }
+    return { pieces, problems: [] }
+  } catch (error) {
+    return { problems: [err(`the pieces can not be read: ${reasonOf(error)}`, [])] }
+  }
 }
 
 /**
@@ -391,44 +644,5 @@ function checkSolid(piece: Record<string, unknown>, path: Path, out: Problem[]):
  * revoked proxies: every problem says what is wrong and what to write instead.
  */
 export function checkPieces(value: unknown): Problem[] {
-  try {
-    if (!Array.isArray(value)) {
-      return [
-        err(
-          `a garment program must return a list of pieces (Piece[]), like [{ type: "cut", color: "#3b4a5e", from: [{ limb: "torso", level: [0, 0.7] }], out: 0.005 }], got ${got(value)}`,
-          [],
-        ),
-      ]
-    }
-    if (value.length === 0) {
-      return [err('pieces list is empty: return at least one cut, sole or solid piece', [])]
-    }
-    if (value.length > MAX_PIECES) {
-      return [err(`too many pieces (${value.length}): return at most ${MAX_PIECES} pieces for one garment`, [])]
-    }
-    const problems: Problem[] = []
-    for (let i = 0; i < value.length && problems.length < MOST_PROBLEMS; i++) {
-      const piece = value[i]
-      const path: Path = [i]
-      if (!isRecord(piece)) {
-        problems.push(
-          err(`pieces[${i}] must be a piece object with type "cut", "sole" or "solid", got ${got(piece)}`, path),
-        )
-        continue
-      }
-      if (piece.type === 'cut') checkCut(piece, path, problems)
-      else if (piece.type === 'sole') checkSole(piece, path, problems)
-      else if (piece.type === 'solid') checkSolid(piece, path, problems)
-      else {
-        const near = typeof piece.type === 'string' ? nearest(piece.type, PIECE_TYPES) : undefined
-        const hint = near ? `; did you mean "${near}"?` : ''
-        problems.push(
-          err(`pieces[${i}].type must be "cut", "sole" or "solid"${hint}, got ${got(piece.type)}`, [i, 'type'], 'type'),
-        )
-      }
-    }
-    return problems.slice(0, MOST_PROBLEMS)
-  } catch (error) {
-    return [err(`the pieces can not be read: ${reasonOf(error)}`, [])]
-  }
+  return readPieces(value).problems
 }

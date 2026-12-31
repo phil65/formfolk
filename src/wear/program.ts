@@ -1,12 +1,12 @@
 /** From a `.wear.ts` garment program and a person to a checked, built figure. */
-import { buildFigure, growBody } from '../figure/build.js'
+import { buildFigureTracked, growBody } from '../figure/build.js'
 import type { Figure, Part } from '../figure/types.js'
 import type { Model } from '../model/read.js'
 import { nameOfWearProgram } from '../person/look.js'
 import { type Problem, reasonOf } from '../person/problem.js'
 import type { Color, CustomGarment, LookValues, Person, WearFile } from '../person/types.js'
 import { wearOf } from '../person/usual.js'
-import { checkPieces, MAX_WEAR_VERTICES } from './check.js'
+import { MAX_WEAR_VERTICES, readPieces } from './check.js'
 import { heardBodyOf, type WearProgram, wearRollOf } from './hear.js'
 import type { Piece } from './piece.js'
 
@@ -77,12 +77,35 @@ function checkBuiltPart(part: Part, program: string, skinningCount: number): Wea
   if (part.index.some((i) => i >= count)) {
     return [problem(`the garment program ${program} has an out-of-range triangle index`)]
   }
+  let degenerate = 0
+  for (let t = 0; t < part.index.length; t += 3) {
+    const a = part.index[t]! * 3
+    const b = part.index[t + 1]! * 3
+    const c = part.index[t + 2]! * 3
+    const abx = part.positions[b]! - part.positions[a]!
+    const aby = part.positions[b + 1]! - part.positions[a + 1]!
+    const abz = part.positions[b + 2]! - part.positions[a + 2]!
+    const acx = part.positions[c]! - part.positions[a]!
+    const acy = part.positions[c + 1]! - part.positions[a + 1]!
+    const acz = part.positions[c + 2]! - part.positions[a + 2]!
+    const cx = aby * acz - abz * acy
+    const cy = abz * acx - abx * acz
+    const cz = abx * acy - aby * acx
+    if (cx * cx + cy * cy + cz * cz <= 1e-18) degenerate++
+  }
+  if (degenerate > 0) {
+    return [
+      problem(
+        `the garment program ${program} produced ${degenerate} collapsed zero-area triangle${degenerate === 1 ? '' : 's'}: ensure cut bounds and hang ring levels are strictly distinct`,
+      ),
+    ]
+  }
   return []
 }
 
 /**
- * Runs a `.wear.ts` garment program on a person, validates the returned `Piece[]`, builds the garment onto the figure,
- * and checks the resulting mesh for degenerate/non-finite geometry and limits. Never throws for what a program does.
+ * Runs a `.wear.ts` garment program on a person, validates and snapshots the returned `Piece[]`, builds the garment
+ * onto the figure, and checks the resulting mesh for degenerate/non-finite geometry and limits. Never throws.
  */
 export async function runWearProgram(
   program: WearProgram,
@@ -90,13 +113,22 @@ export async function runWearProgram(
   model: Model,
   options: RunWearOptions = {},
 ): Promise<Dressed> {
+  // Never let a throwing `program.name` getter escape the never-throw contract.
+  let name = 'wear'
+  try {
+    const givenName = program.name
+    if (typeof givenName === 'string' && givenName.trim()) name = givenName
+  } catch (error) {
+    return { problems: [failed(error, name)] }
+  }
+
   const existingWear = wearOf(person)
   const matchIdx = existingWear.findIndex(
     (g): g is CustomGarment =>
-      g.kind === 'custom' && (g.from === `${program.name}.wear.ts` || nameOfWearProgram(g.from) === program.name),
+      g.kind === 'custom' && (g.from === `${name}.wear.ts` || nameOfWearProgram(g.from) === name),
   )
   const matched = matchIdx >= 0 ? (existingWear[matchIdx] as CustomGarment) : undefined
-  const from: WearFile = matched?.from ?? (`${program.name}.wear.ts` as WearFile)
+  const from: WearFile = matched?.from ?? (`${name}.wear.ts` as WearFile)
   const entry: CustomGarment = {
     kind: 'custom',
     from,
@@ -119,44 +151,48 @@ export async function runWearProgram(
   }
 
   const heard = heardBodyOf(facts, person, entry)
-  const roll = wearRollOf(person, program.name)
+  const roll = wearRollOf(person, name)
   let raw: unknown
   try {
     raw = await program.make(heard, roll, { ...(entry.values ?? {}) })
   } catch (error) {
-    return { problems: [failed(error, program.name)] }
+    return { problems: [failed(error, name)] }
   }
   if (raw === undefined || raw === null) {
     return {
-      problems: [problem(`the garment program ${program.name} gave nothing: its function has to return Piece[]`)],
+      problems: [problem(`the garment program ${name} gave nothing: its function has to return Piece[]`)],
     }
   }
-  const pieceProblems = checkPieces(raw)
-  if (pieceProblems.length) return { pieces: raw, problems: pieceProblems }
+  // Snapshot validated Piece[] once so mutable getters cannot change values during build.
+  const { pieces, problems: pieceProblems } = readPieces(raw)
+  if (pieceProblems.length || !pieces) return { pieces: raw, problems: pieceProblems }
 
-  const pieces = raw as Piece[]
+  const targetIndex = matchIdx >= 0 ? matchIdx : existingWear.length
   const nextWear = matchIdx >= 0 ? existingWear.map((g, i) => (i === matchIdx ? entry : g)) : [...existingWear, entry]
   const dressedPerson: Person = { ...person, wear: nextWear }
 
   let figure: Figure
+  let wearParts: Map<number, Part>
   try {
-    figure = buildFigure(dressedPerson, model, { wear: { ...(options.other ?? {}), [from]: pieces } })
+    ;({ figure, wearParts } = buildFigureTracked(dressedPerson, model, {
+      wear: { ...(options.other ?? {}), [from]: pieces },
+    }))
   } catch (error) {
     return { pieces, problems: [problem(reasonOf(error))] }
   }
-  const partName = nameOfWearProgram(from)
-  const part = figure.parts.find((one) => one.name === partName)
+  // Identify the part produced specifically for this custom garment entry (never matching built-in parts like `skin`).
+  const part = wearParts.get(targetIndex)
   if (!part) {
     return {
       pieces,
       problems: [
         problem(
-          `the garment program ${program.name} produced no visible triangles on this body (check region bounds or layering)`,
+          `the garment program ${name} produced no visible triangles on this body (check region bounds or layering)`,
         ),
       ],
     }
   }
-  const builtProblems = checkBuiltPart(part, program.name, figure.skeleton.skinning.length)
+  const builtProblems = checkBuiltPart(part, name, figure.skeleton.skinning.length)
   if (builtProblems.length) return { pieces, problems: builtProblems }
   return { figure, pieces, part, problems: [] }
 }

@@ -358,6 +358,40 @@ export interface BuildOptions {
   wear?: CustomWearMap
 }
 
+/** Internal helper for `runWearProgram`: builds a figure and reports the exact `Part` built for each `wear` index. */
+export function buildFigureTracked(
+  person: Person,
+  model: Model,
+  options?: BuildOptions,
+): { figure: Figure; wearParts: Map<number, Part> } {
+  const wearParts = new Map<number, Part>()
+  const { parts, facts } = growBody(person, model)
+  const figure: Figure = {
+    ...(person.name !== undefined && { name: person.name }),
+    model: model.id,
+    measures: facts.measures,
+    manner: person.manner ?? USUAL.manner,
+    skeleton: facts.skeleton,
+    parts: [...parts],
+  }
+  const hidden = new Uint8Array(facts.index.length / 3)
+  let lift = 0
+  for (const make of MAKERS) {
+    const made =
+      make === wear
+        ? wearWith(facts, person, options?.wear, wearParts)
+        : make(facts, person, figure.parts.slice(parts.length))
+    figure.parts.push(...made.parts)
+    made.hidden?.forEach((covered, t) => {
+      if (covered) hidden[t] = 1
+    })
+    lift += made.lift ?? 0
+  }
+  if (hidden.some(Boolean)) figure.parts[0] = uncovered(figure.parts[0]!, hidden)
+  if (lift) lifted(figure, lift)
+  return { figure, wearParts }
+}
+
 /**
  * A person as a figure, by their `look`: the same text and model always give the same one. A puppet needs no model, and
  * one that is handed in changes nothing; for everybody else it throws without one. `needsModel(person)` tells before.
@@ -376,29 +410,5 @@ export function buildFigure(person: Person, model?: Model, options?: BuildOption
       `${person.name ?? 'This person'} grows from the body file: hand in a model, buildFigure(person, await ` +
         `readModel(bytes of formfolk/body.bin)), or write look: puppet, which needs none. needsModel(person) tells before.`,
     )
-  const { parts, facts } = growBody(person, model)
-  const figure: Figure = {
-    ...(person.name !== undefined && { name: person.name }),
-    model: model.id,
-    measures: facts.measures,
-    manner: person.manner ?? USUAL.manner,
-    skeleton: facts.skeleton,
-    parts: [...parts],
-  }
-  const hidden = new Uint8Array(facts.index.length / 3)
-  let lift = 0
-  for (const make of MAKERS) {
-    const made =
-      make === wear && options?.wear
-        ? wearWith(facts, person, options.wear)
-        : make(facts, person, figure.parts.slice(parts.length))
-    figure.parts.push(...made.parts)
-    made.hidden?.forEach((covered, t) => {
-      if (covered) hidden[t] = 1
-    })
-    lift += made.lift ?? 0
-  }
-  if (hidden.some(Boolean)) figure.parts[0] = uncovered(figure.parts[0]!, hidden)
-  if (lift) lifted(figure, lift)
-  return figure
+  return buildFigureTracked(person, model, options).figure
 }

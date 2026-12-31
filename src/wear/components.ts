@@ -36,8 +36,8 @@ export const NECK_SPECS: Record<Neck, NeckSpec> = {
   boat: { line: { wide: 1.32, forward: 0.3, aspect: 1.72, back: 0.58, front: 0.58 } },
   // A collar stands on the neck up to its line and lies on the shoulders around it.
   collar: {
-    line: { ...ROUND_NECK, wide: 1.25, v: 0.32 },
-    collar: { wide: 0.68, forward: 0.14, back: 0.78, front: 0.48, band: 0.68 },
+    line: { ...ROUND_NECK, wide: 1.18, v: 0.14 },
+    collar: { wide: 0.68, forward: 0.14, back: 0.78, front: 0.48, band: 0.72 },
     more: 0.003,
   },
   roll: {
@@ -90,7 +90,7 @@ export function skirtRings(
   const metres = body.top - body.crotch
   const hasPleats = pleats > 0.01
   const count = 16
-  const maxDepth = hasPleats ? 0.006 + 0.016 * pleats : 0
+  const maxDepth = hasPleats ? 0.004 + 0.014 * pleats : 0
   const sharp = 0.25 + 0.75 * pleats
   for (let ring = 1; ring <= many; ring++) {
     const share = ring / many
@@ -131,8 +131,8 @@ export function collarPiece(color: Color, neck: Neckline, out: number, smooth = 
     type: 'cut',
     color,
     from: [
-      { limb: 'torso', around: [0.02, 0.98] },
-      { limb: 'neck', around: [0.02, 0.98] },
+      { limb: 'torso', around: [0.015, 0.985] },
+      { limb: 'neck', around: [0.015, 0.985] },
     ],
     neck,
     out,

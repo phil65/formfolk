@@ -66,12 +66,13 @@ export function farIn(outline: Flat[], centre: Flat, direction: Flat): number {
   return far
 }
 
-/** Radial pleat wave in [0, 1] at direction `(dx, dz)`: 0 at a trough, 1 at a crest, symmetric left to right. */
+/** Radial pleat wave in [0, 1] at direction `(dx, dz)`: 1 at a crest (`u = 0`), 0 at a trough (`u = 0.5`), symmetric. */
 function pleatWave(dx: number, dz: number, pleats: Pleats): number {
   const theta = Math.atan2(dx, dz)
   const u = ((((pleats.count * theta) / (2 * Math.PI)) % 1) + 1) % 1
   const soft = 0.5 * (1 + Math.cos(2 * Math.PI * u))
-  const crisp = 1 - Math.abs(2 * u - 1)
+  // Phase-aligned triangle wave: peaks at 1 when u = 0 or 1, troughs at 0 when u = 0.5.
+  const crisp = Math.abs(2 * u - 1)
   const sharp = clamp(pleats.sharp ?? 0.5)
   return soft * (1 - sharp) + crisp * sharp
 }
@@ -146,6 +147,8 @@ export function hangFrom(
     (most, { pleats }) => (pleats && pleats.depth > 0 ? Math.max(most, pleats.count) : most),
     0,
   )
+  // Track the widest actual hanging cloth reach over each body vertex across all chains and rings.
+  const envelope = new Map<number, number>()
   for (const chain of chains) {
     let above = chain.vertices
     const rawStart = above.map((v): StartPoint => {
@@ -163,7 +166,7 @@ export function hangFrom(
       maxPleats > 0 && rawStart.length >= 2 ? Math.max(1, Math.min(4, Math.ceil((maxPleats * 8) / rawStart.length))) : 1
     const start = subdivideStart(rawStart, chain.closed, sub)
     const far = start.map((vertex) => vertex.far)
-    down.forEach(({ height, outline, out, spread, pleats }, ringIndex) => {
+    down.forEach(({ height, around, outline, out, spread, pleats }, ringIndex) => {
       for (let i = 0; i < start.length; i++) {
         far[i] = Math.max(far[i]!, start[i]!.far + spread, farIn(outline, centre, start[i]!.direction) + out)
       }
@@ -177,6 +180,26 @@ export function hangFrom(
         }
       }
       const hasPleats = pleats !== undefined && pleats.count > 0 && pleats.depth > 0
+      const pleatOut = hasPleats ? pleats.depth : 0
+      const ringHull = hullOf(
+        start.map(({ direction }, i): Flat => [
+          centre[0] + direction[0] * (far[i]! + pleatOut),
+          centre[1] + direction[1] * (far[i]! + pleatOut),
+        ]),
+      )
+      for (const v of around) {
+        const vx = positions[v * 3]! - centre[0]
+        const vz = positions[v * 3 + 2]! - centre[1]
+        const vr = Math.hypot(vx, vz)
+        if (vr <= 1e-6) continue
+        // Only outward-facing body vertices form the hull; inner-thigh normals face the other leg.
+        const radial = (vx * normals[v * 3]! + vz * normals[v * 3 + 2]!) / vr
+        if (radial <= 0.35) continue
+        const ringR = farIn(ringHull, centre, [vx / vr, vz / vr])
+        const beforeR = Math.hypot(vx + under[v]! * normals[v * 3]!, vz + under[v]! * normals[v * 3 + 2]!)
+        const needed = Math.max(under[v]! + out + pleatOut, under[v]! + Math.max(0, ringR - beforeR))
+        envelope.set(v, Math.max(envelope.get(v) ?? 0, needed))
+      }
       const now = start.map(({ direction, held, top }, i) => {
         let radius = far[i]!
         let tint = color
@@ -225,11 +248,6 @@ export function hangFrom(
       above = now
     })
   }
-  // What hangs later lies over these rings: over each vertex by the widest ring near it.
-  const more = new Map<number, number>()
-  for (const { around, out, pleats } of down) {
-    const reach = out + (pleats && pleats.depth > 0 ? pleats.depth : 0)
-    for (const v of around) more.set(v, Math.max(more.get(v) ?? 0, reach))
-  }
-  for (const [v, out] of more) under[v]! += out
+  // What hangs later lies over these rings: record the widest outer envelope over each vertex.
+  for (const [v, reach] of envelope) under[v] = Math.max(under[v]!, reach)
 }

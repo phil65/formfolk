@@ -62,7 +62,8 @@ function reachOf(body: Body, piece: Cut, involved: Uint8Array, under: Float32Arr
   let reach = Float32Array.from(least)
   let next = Float32Array.from(least)
   const lies = new Float32Array(count * 3)
-  for (let pass = 0; pass < (piece.smooth ?? 0); pass++) {
+  const passes = Number.isFinite(piece.smooth) ? Math.min(60, Math.max(0, Math.floor(piece.smooth!))) : 0
+  for (let pass = 0; pass < passes; pass++) {
     for (const v of mine) {
       for (let a = 0; a < 3; a++) lies[v * 3 + a] = positions[v * 3 + a]! + reach[v]! * normals[v * 3 + a]!
     }

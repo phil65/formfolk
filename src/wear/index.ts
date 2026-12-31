@@ -1,4 +1,14 @@
-export { checkPieces, MAX_EASE, MAX_PIECES, MAX_PLEATS, MAX_REGIONS, MAX_RINGS, MAX_WEAR_VERTICES } from './check.js'
+export {
+  checkPieces,
+  MAX_EASE,
+  MAX_PIECES,
+  MAX_PLEATS,
+  MAX_REGIONS,
+  MAX_RINGS,
+  MAX_SMOOTH,
+  MAX_WEAR_VERTICES,
+  readPieces,
+} from './check.js'
 export {
   buttonPieces,
   coatHemLevel,

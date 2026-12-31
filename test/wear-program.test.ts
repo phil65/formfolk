@@ -20,9 +20,11 @@ import {
   packFigure,
   type Person,
   PERSON_SCHEMA,
+  type Piece,
   piecesOf,
   posed,
   POSES,
+  readPieces,
   runWearProgram,
   tryWearProgram,
   unpackFigure,
@@ -525,4 +527,278 @@ test('docs/wear.md and src/wear/shown.ts are up to date', async () => {
   expect(guide).toContain('cape.wear.ts')
   expect(guide).toContain('HeardBody')
   expect(guide).not.toMatch(/undefined|\[object/)
+})
+
+// ── Cross-review regression tests (all 11 findings) ─────────────────────────
+
+test('scripts/shot.ts refuses arbitrary .wear.ts paths outside examples/wear/ unless passed via --wear', async () => {
+  const shot = resolve(root, 'scripts/shot.ts')
+  for (const from of ['../evil.wear.ts', '/tmp/evil.wear.ts']) {
+    const proc = Bun.spawn(
+      ['bun', shot, JSON.stringify({ wear: [{ kind: 'custom', from }] }), '--out', '/tmp/should-not-write.png'],
+      { stdout: 'pipe', stderr: 'pipe' },
+    )
+    const code = await proc.exited
+    const errText = await new Response(proc.stderr).text()
+    expect(code).toBe(2)
+    expect(errText).toContain('Refusing to import custom garment program')
+  }
+})
+
+test(
+  'TOCTOU mutable getters are snapshotted once and cannot bypass checkPieces or smooth bounds',
+  async () => {
+    let reads = 0
+    const mutable: Record<string, unknown> = {
+      type: 'cut',
+      color: '#3b4a5e',
+      from: [{ limb: 'torso', level: [0.1, 0.5] }],
+      out: 0.005,
+      get smooth() {
+        reads++
+        return reads === 1 ? 0 : Number.POSITIVE_INFINITY
+      },
+    }
+    const { pieces, problems } = readPieces([mutable])
+    expect(problems).toEqual([])
+    expect(reads).toBe(1)
+    expect((pieces![0] as { smooth?: number }).smooth).toBe(0)
+
+    // Direct buildFigure with a mutable getter piece reads it only once and never hangs.
+    let buildReads = 0
+    const mutable2: Record<string, unknown> = {
+      type: 'cut',
+      color: '#3b4a5e',
+      from: [{ limb: 'torso', level: [0.1, 0.5] }],
+      out: 0.005,
+      get smooth() {
+        buildReads++
+        return buildReads === 1 ? 2 : 999_999
+      },
+    }
+    const fig = buildFigure({ wear: [{ kind: 'custom', from: 'snap.wear.ts' }] }, model, {
+      wear: { 'snap.wear.ts': [mutable2 as unknown as Piece] },
+    })
+    expect(buildReads).toBe(1)
+    expect(fig.parts.some((p) => p.name === 'snap')).toBe(true)
+
+    // Same through runWearProgram.
+    let progReads = 0
+    const res = await runWearProgram(
+      {
+        name: 'snap',
+        make: () => [
+          {
+            type: 'cut',
+            color: '#3b4a5e',
+            from: [{ limb: 'torso', level: [0.1, 0.5] }],
+            out: 0.005,
+            get smooth() {
+              progReads++
+              return progReads === 1 ? 2 : Number.POSITIVE_INFINITY
+            },
+          },
+        ],
+      },
+      { wear: [] },
+      model,
+    )
+    expect(res.problems).toEqual([])
+    expect(progReads).toBe(1)
+  },
+  SLOW,
+)
+
+test(
+  'a program named "skin" producing 0 triangles fails instead of matching the body skin part',
+  async () => {
+    const res = await runWearProgram(
+      {
+        name: 'skin',
+        make: () => [{ type: 'cut', color: '#3b4a5e', from: [{ limb: 'torso', level: [8.5, 8.9] }], out: 0.005 }],
+      },
+      { wear: [] },
+      model,
+    )
+    expect(res.figure).toBeUndefined()
+    expect(res.problems[0]!.message).toMatch(/produced no visible triangles/)
+  },
+  SLOW,
+)
+
+test(
+  'direct buildFigure enforces the 40,000-vertex custom garment limit',
+  () => {
+    const many: Piece[] = Array.from({ length: 25 }, () => ({
+      type: 'cut',
+      color: '#3b4a5e',
+      from: [
+        { limb: 'torso', level: [0, 0.9] },
+        { limb: 'arm', along: [0, 0.9] },
+      ],
+      out: 0.005,
+    }))
+    expect(() =>
+      buildFigure({ wear: [{ kind: 'custom', from: 'huge.wear.ts' }] }, model, { wear: { 'huge.wear.ts': many } }),
+    ).toThrow(/limit 40,000/)
+  },
+  SLOW,
+)
+
+test('sparse arrays are rejected by checkPieces (never skipped by .every/.forEach)', () => {
+  const sparseBox = new Array(3)
+  expect(
+    checkPieces([
+      {
+        type: 'solid',
+        color: '#112233',
+        shape: { box: sparseBox },
+        at: { limb: 'torso', along: 0.2, around: 0 },
+        out: 0.005,
+      },
+    ])[0]!.message,
+  ).toMatch(/must be \[width, height, depth\]/)
+
+  const sparseFrom = new Array(1)
+  expect(checkPieces([{ type: 'cut', color: '#112233', from: sparseFrom, out: 0.005 }])[0]!.message).toMatch(
+    /must be a region/,
+  )
+
+  const sparseLevel = new Array(2)
+  expect(
+    checkPieces([{ type: 'cut', color: '#112233', from: [{ limb: 'torso', level: sparseLevel }], out: 0.005 }])[0]!
+      .message,
+  ).toMatch(/must be \[from, to\]/)
+})
+
+test('a rejecting async wear program inside sync buildFigure causes no unhandled rejection', async () => {
+  const unhandled: unknown[] = []
+  const onReject = (reason: unknown) => unhandled.push(reason)
+  process.on('unhandledRejection', onReject)
+  try {
+    const badAsync: WearProgram = {
+      name: 'rej',
+      make: () => Promise.reject(new Error('async boom')),
+    }
+    expect(() =>
+      buildFigure({ wear: [{ kind: 'custom', from: 'rej.wear.ts' }] }, model, { wear: { 'rej.wear.ts': badAsync } }),
+    ).toThrow(/returned a Promise/)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(unhandled).toEqual([])
+  } finally {
+    process.off('unhandledRejection', onReject)
+  }
+})
+
+test(
+  'a long jacket clears a full-length, fully flared skirt (hang records spread envelope)',
+  () => {
+    const fig = buildFigure(
+      {
+        wear: [
+          { kind: 'skirt', length: 1, flare: 1 },
+          { kind: 'jacket', length: 1 },
+        ],
+      },
+      model,
+    )
+    const skirt = fig.parts.find((p) => p.name === 'skirt')!
+    const jacket = fig.parts.find((p) => p.name === 'jacket')!
+    const maxR = (part: typeof skirt, y0: number, y1: number) => {
+      let most = 0
+      for (let i = 0; i < part.positions.length; i += 3) {
+        const y = part.positions[i + 1]!
+        if (y >= y0 && y <= y1) most = Math.max(most, Math.hypot(part.positions[i]!, part.positions[i + 2]!))
+      }
+      return most
+    }
+    expect(maxR(jacket, 0.68, 0.72)).toBeGreaterThan(maxR(skirt, 0.68, 0.72) + 0.01)
+  },
+  SLOW,
+)
+
+test(
+  'a full-length dress (length: 1, even barefoot with max flare and pleats) clears the floor in squat',
+  () => {
+    for (const wear of [[{ kind: 'dress', length: 1 }], [{ kind: 'dress', length: 1, flare: 1, pleats: 1 }]] as const) {
+      const fig = buildFigure({ wear: [...wear] }, model)
+      for (const pose of ['stand', 'stride', 'sit', 'squat'] as const) {
+        expect(lowestY(fig, 'dress', pose), `${JSON.stringify(wear)} ${pose}`).toBeGreaterThanOrEqual(0)
+      }
+    }
+  },
+  SLOW,
+)
+
+test(
+  'pleat sinusoidal and triangular waves are phase-aligned so sharp: 0.5 preserves full peak-to-trough depth',
+  () => {
+    const amplitudeAt = (sharp: number) => {
+      const piece: Piece = {
+        type: 'cut',
+        color: '#2f5d62',
+        from: [
+          { limb: 'torso', level: [0.6, 0.86] },
+          { limb: 'leg', level: [0, 0.86] },
+        ],
+        out: 0.005,
+        hang: [
+          { level: 1.0, out: 0.02, pleats: { count: 12, depth: 0.01, sharp } },
+          { level: 1.25, out: 0.02, pleats: { count: 12, depth: 0.02, sharp } },
+        ],
+      }
+      const fig = buildFigure({ wear: [{ kind: 'custom', from: 'pleat.wear.ts' }] }, model, {
+        wear: { 'pleat.wear.ts': [piece] },
+      })
+      const part = fig.parts.find((p) => p.name === 'pleat')!
+      let minY = Infinity
+      for (let i = 1; i < part.positions.length; i += 3) minY = Math.min(minY, part.positions[i]!)
+      // Measure local crest-minus-trough radial swing along the bottom ring.
+      const ring: { theta: number; r: number }[] = []
+      const hipZ = fig.skeleton.joints.find((j) => j.name === 'hips')!.rest[2]
+      for (let i = 0; i < part.positions.length; i += 3) {
+        if (Math.abs(part.positions[i + 1]! - minY) < 0.005) {
+          const x = part.positions[i]!
+          const z = part.positions[i + 2]! - hipZ
+          ring.push({ theta: Math.atan2(x, z), r: Math.hypot(x, z) })
+        }
+      }
+      ring.sort((a, b) => a.theta - b.theta)
+      // Compare front sector (±30°) max vs min radius so body ellipse ellipticity doesn't skew measurement.
+      const front = ring.filter((p) => Math.abs(p.theta) < Math.PI / 6)
+      const maxR = Math.max(...front.map((p) => p.r))
+      const minR = Math.min(...front.map((p) => p.r))
+      return maxR - minR
+    }
+    for (const sharp of [0, 0.5, 1]) {
+      expect(amplitudeAt(sharp), `sharp=${sharp}`).toBeGreaterThan(0.017)
+    }
+  },
+  SLOW,
+)
+
+test('duplicate hang ring levels are rejected by checkPieces and throwing program.name never rejects runWearProgram', async () => {
+  const dup = checkPieces([
+    {
+      type: 'cut',
+      color: '#3b4a5e',
+      from: [{ limb: 'torso', level: [0.6, 0.86] }],
+      out: 0.005,
+      hang: [
+        { level: 1, out: 0.03 },
+        { level: 1, out: 0.03 },
+      ],
+    },
+  ])
+  expect(dup[0]!.message).toMatch(/strictly greater than/)
+
+  const badNameProgram = {
+    get name(): string {
+      throw new Error('hostile name')
+    },
+    make: () => [],
+  } as unknown as WearProgram
+  const res = await runWearProgram(badNameProgram, {}, model)
+  expect(res.figure).toBeUndefined()
+  expect(res.problems[0]!.message).toContain('hostile name')
 })

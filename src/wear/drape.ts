@@ -84,6 +84,9 @@ function drapesOf(body: Body): Drapes {
           toward: [x / far, 0, z / far],
           lines,
           on: at === hip ? -1 : first + k,
+          // Below the knee, front cloth never tucks backward under a squatting shin and back cloth never tilts forward into the floor.
+          ...(at === knee && back && { never: [0, 0, 1] }),
+          ...(at === knee && z > 0 && { never: [0, 0, -1] }),
         },
       })
     })
