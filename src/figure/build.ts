@@ -358,13 +358,13 @@ export interface BuildOptions {
   wear?: CustomWearMap
 }
 
-/** Internal helper for `runWearProgram`: builds a figure and reports the exact `Part` built for each `wear` index. */
+/** Internal helper for `runWearProgram`: builds a figure and reports the exact `Part[]` built for each `wear` index. */
 export function buildFigureTracked(
   person: Person,
   model: Model,
   options?: BuildOptions,
-): { figure: Figure; wearParts: Map<number, Part> } {
-  const wearParts = new Map<number, Part>()
+): { figure: Figure; wearParts: Map<number, Part[]> } {
+  const wearParts = new Map<number, Part[]>()
   const { parts, facts } = growBody(person, model)
   const figure: Figure = {
     ...(person.name !== undefined && { name: person.name }),

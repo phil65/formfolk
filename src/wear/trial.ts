@@ -2,6 +2,7 @@
 import { posed, POSES, type PoseName } from '../figure/pose.js'
 import type { Figure, Part } from '../figure/types.js'
 import type { Model } from '../model/read.js'
+import { reasonOf } from '../person/problem.js'
 import { isOptionValue, isRecord } from '../person/shapes.js'
 import type { LookValues } from '../person/types.js'
 import type { TestPerson } from '../program/people.js'
@@ -110,16 +111,18 @@ function endsOf(option: WearOption): LookValues[string][] {
   return ('enum' in option ? wordsOf(option) : Array.isArray(either) ? wordsOf(either[0]) : []).filter(isOptionValue)
 }
 
-function checkPoses(figure: Figure, part: Part, program: string): WearProblem[] {
+function checkPoses(figure: Figure, parts: readonly Part[], program: string): WearProblem[] {
   for (const poseName of CHECK_POSES) {
     const pose = POSES[poseName](figure)
-    const verts = posed(figure, part, pose)
     let lowest = Infinity
-    for (let i = 0; i < verts.length; i += 3) {
-      if (!Number.isFinite(verts[i]) || !Number.isFinite(verts[i + 1]) || !Number.isFinite(verts[i + 2])) {
-        return [{ message: `in pose "${poseName}", ${program} has a non-finite vertex`, severity: 'error', path: [] }]
+    for (const part of parts) {
+      const verts = posed(figure, part, pose)
+      for (let i = 0; i < verts.length; i += 3) {
+        if (!Number.isFinite(verts[i]) || !Number.isFinite(verts[i + 1]) || !Number.isFinite(verts[i + 2])) {
+          return [{ message: `in pose "${poseName}", ${program} has a non-finite vertex`, severity: 'error', path: [] }]
+        }
+        if (verts[i + 1]! < lowest) lowest = verts[i + 1]!
       }
-      if (verts[i + 1]! < lowest) lowest = verts[i + 1]!
     }
     if (lowest < FLOOR_TOLERANCE) {
       return [
@@ -164,52 +167,80 @@ function textOf(program: string, runs: readonly WearTrialRun[], people: number):
 export async function tryWearProgram(
   program: WearProgram,
   model: Model,
-  { options = {}, people = WEAR_TEST_PEOPLE, ends = true }: WearTrialOptions = {},
+  trialOptions: WearTrialOptions = {},
 ): Promise<WearTrial> {
-  const usual = usualValues(options)
-  const sets: WearTrialRun['set'][] = [
-    undefined,
-    ...Object.keys(ends ? usual : {}).flatMap((name) =>
-      endsOf(options[name]!)
-        .filter((value) => value !== usual[name])
-        .map((value) => ({ name, value })),
-    ),
-  ]
-  const runs: WearTrialRun[] = []
-  for (const set of sets) {
-    for (const { who, person } of people) {
-      let time = 0
-      const timed: WearProgram = {
-        name: program.name,
-        make: async (...given) => {
-          const start = performance.now()
-          try {
-            return await program.make(...given)
-          } finally {
-            time = performance.now() - start
-          }
-        },
+  let progName = 'wear'
+  try {
+    const givenName = program.name
+    if (typeof givenName === 'string' && givenName.trim()) progName = givenName
+    const { options = {}, people = WEAR_TEST_PEOPLE, ends = true } = trialOptions
+    const usual = usualValues(options)
+    const sets: WearTrialRun['set'][] = [
+      undefined,
+      ...Object.keys(ends ? usual : {}).flatMap((name) =>
+        endsOf(options[name]!)
+          .filter((value) => value !== usual[name])
+          .map((value) => ({ name, value })),
+      ),
+    ]
+    const runs: WearTrialRun[] = []
+    for (const set of sets) {
+      for (const { who, person } of people) {
+        let time = 0
+        const timed: WearProgram = {
+          name: progName,
+          make: async (...given) => {
+            const start = performance.now()
+            try {
+              return await program.make(...given)
+            } finally {
+              time = performance.now() - start
+            }
+          },
+        }
+        const result = await runWearProgram(timed, person, model, {
+          values: { ...usual, ...(set && { [set.name]: set.value }) },
+        })
+        const wrong =
+          result.figure && result.parts?.length ? checkPoses(result.figure, result.parts, progName) : result.problems
+        const vertices = result.parts ? result.parts.reduce((sum, p) => sum + p.positions.length / 3, 0) : 0
+        runs.push({
+          who,
+          ...(set && { set }),
+          problems: wrong,
+          time,
+          vertices,
+          ...(result.figure && !wrong.length && { pieces: result.pieces }),
+          ...(result.figure && !wrong.length && !set && { figure: result.figure }),
+        })
       }
-      const result = await runWearProgram(timed, person, model, {
-        values: { ...usual, ...(set && { [set.name]: set.value }) },
-      })
-      const wrong =
-        result.figure && result.part ? checkPoses(result.figure, result.part, program.name) : result.problems
-      runs.push({
-        who,
-        ...(set && { set }),
-        problems: wrong,
-        time,
-        vertices: result.part ? result.part.positions.length / 3 : 0,
-        ...(result.figure && !wrong.length && { pieces: result.pieces }),
-        ...(result.figure && !wrong.length && !set && { figure: result.figure }),
-      })
     }
-  }
-  return {
-    program: program.name,
-    runs,
-    fine: runs.every(({ problems }) => !problems.length),
-    text: textOf(program.name, runs, people.length),
+    return {
+      program: progName,
+      runs,
+      fine: runs.every(({ problems }) => !problems.length),
+      text: textOf(progName, runs, people.length),
+    }
+  } catch (error) {
+    const runs: WearTrialRun[] = [
+      {
+        who: 'setup',
+        problems: [
+          {
+            message: `the garment program ${progName} failed: ${reasonOf(error)}`,
+            severity: 'error',
+            path: [],
+          },
+        ],
+        time: 0,
+        vertices: 0,
+      },
+    ]
+    return {
+      program: progName,
+      runs,
+      fine: false,
+      text: textOf(progName, runs, 0),
+    }
   }
 }

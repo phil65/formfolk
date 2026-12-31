@@ -11,9 +11,11 @@ import { MAX_WEAR_VERTICES, readPieces } from './check.js'
 import { cutSheet } from './cut.js'
 import { dressPieces } from './dress.js'
 import { fallingBody, mixOf } from './fall.js'
+import type { HungHulls } from './hang.js'
 import { heardBodyOf, type WearProgram, wearRollOf } from './hear.js'
 import { partOf } from './part.js'
 import type { Falls, Piece } from './piece.js'
+import { checkBuiltPart } from './program.js'
 import type { Sheet } from './sheet.js'
 import { shoePieces } from './shoes.js'
 import { solidSheet } from './solid.js'
@@ -88,6 +90,8 @@ interface Under {
   falls: Falls[]
   /** The bodies they were cut from, by their mix. */
   bodies: Map<string, Body>
+  /** Exact horizontal hulls of previously hung rings, so outer hanging garments clear flared/pleated skirts in every direction. */
+  hulls: HungHulls
 }
 
 /** How many rings of neighbours are looked at for what lies in front of a vertex. */
@@ -191,15 +195,30 @@ function resolveCustom(
     raw = program.make(heardBodyOf(facts, person, garment), wearRollOf(person, program.name), {
       ...(garment.values ?? {}),
     })
-    if (
-      raw instanceof Promise ||
-      (typeof raw === 'object' && raw !== null && typeof (raw as PromiseLike<unknown>).then === 'function')
-    ) {
-      // Attach a no-op rejection handler so rejecting async programs never cause an unhandled promise rejection.
-      ;(raw as PromiseLike<unknown>).then(undefined, () => {})
+    if (raw instanceof Promise) {
+      // Attach directly on Promise.prototype so a shadowed/throwing own `then` getter cannot leave an unhandled rejection.
+      Promise.prototype.then.call(raw, undefined, () => {})
       throw new Error(
         `Custom garment program "${garment.from}" returned a Promise inside synchronous buildFigure: await runWearProgram(program, person, model) first and pass its pieces to buildFigure(person, model, { wear }).`,
       )
+    }
+    if (typeof raw === 'object' && raw !== null) {
+      let thenFn: unknown
+      try {
+        thenFn = (raw as PromiseLike<unknown>).then
+      } catch {
+        thenFn = undefined
+      }
+      if (typeof thenFn === 'function') {
+        try {
+          thenFn.call(raw, undefined, () => {})
+        } catch {
+          // Ignore throwing custom thenables when rejecting synchronous Promise returns.
+        }
+        throw new Error(
+          `Custom garment program "${garment.from}" returned a Promise inside synchronous buildFigure: await runWearProgram(program, person, model) first and pass its pieces to buildFigure(person, model, { wear }).`,
+        )
+      }
     }
   }
   // Snapshot validated Piece[] once so mutable getters cannot bypass checks during mesh building (TOCTOU).
@@ -226,18 +245,34 @@ function build(
       ? resolveCustom(garment, bare.facts, person, custom)
       : piecesOf(garment, bare.facts, { tucked })
   const name = garment.kind === 'custom' ? nameOfWearProgram(garment.from) : garment.kind
-  // The pieces of a garment fall as one.
-  const body = bodyUnder(bare, pieces[0]!.falls, so)
+  const sameFalls = (a?: Falls, b?: Falls) => a?.share === b?.share && a?.until === b?.until
+  let activeFalls = pieces[0]!.falls
+  let body = bodyUnder(bare, activeFalls, so)
   const { lies, from } = so
-  const under = underOf(body, so)
-  const before = under.slice()
+  let under = underOf(body, so)
+  let before = under.slice()
+  const flushUnder = () => {
+    const { positions } = body.facts
+    for (let v = 0; v < body.count; v++) {
+      if (under[v] === before[v]) continue
+      from[v] = body
+      for (let i = v * 3; i < v * 3 + 3; i++) lies[i] = positions[i]! + under[v]! * body.normals[i]!
+    }
+  }
   const { index } = body.facts
   const sheets: Sheet[] = []
-  const { limb, positions } = body.facts
   /** 1 for each skin vertex that lies deep under a piece, or in a closed sole. */
   const gone = new Uint8Array(body.count)
   let totalVertices = 0
   for (const piece of pieces) {
+    if (!sameFalls(piece.falls, activeFalls)) {
+      flushUnder()
+      activeFalls = piece.falls
+      body = bodyUnder(bare, activeFalls, so)
+      under = underOf(body, so)
+      before = under.slice()
+    }
+    const { limb, positions } = body.facts
     let sheet: Sheet
     if (piece.type === 'sole') {
       sheet = soleSheet(body, piece)
@@ -255,6 +290,7 @@ function build(
         piece,
         under,
         garment.kind === 'trousers' && (garment.length ?? USUAL.trousers.length) > 0.98 ? 0.014 : 0,
+        so.hulls,
       )
       sheet = builtCut.sheet
       sheets.push(sheet)
@@ -270,11 +306,7 @@ function build(
       }
     }
   }
-  for (let v = 0; v < body.count; v++) {
-    if (under[v] === before[v]) continue
-    from[v] = body
-    for (let i = v * 3; i < v * 3 + 3; i++) lies[i] = positions[i]! + under[v]! * body.normals[i]!
-  }
+  flushUnder()
   const covered = new Uint8Array(index.length / 3)
   for (let t = 0; t < covered.length; t++) {
     if (gone[index[t * 3]!] && gone[index[t * 3 + 1]!] && gone[index[t * 3 + 2]!]) covered[t] = 1
@@ -298,10 +330,16 @@ export function wearWith(
   facts: BodyFacts,
   person: Parameters<Maker>[1],
   custom?: CustomWearMap,
-  tracked?: Map<number, Part>,
+  tracked?: Map<number, Part[]>,
 ): Made {
   const body = bodyOf(facts)
-  const under: Under = { lies: facts.positions.slice(), from: Array(body.count), falls: [], bodies: new Map() }
+  const under: Under = {
+    lies: facts.positions.slice(),
+    from: Array(body.count),
+    falls: [],
+    bodies: new Map(),
+    hulls: [],
+  }
   const list = wearOf(person)
   const indexOfGarment = new Map<Garment, number>()
   list.forEach((garment, i) => indexOfGarment.set(garment, i))
@@ -311,20 +349,45 @@ export function wearWith(
   const hidden = new Uint8Array(facts.index.length / 3)
   const parts: Part[] = []
   // From the outside in: each garment loses what the ones over it hide, then hides what is under itself.
-  for (const { garmentIndex, name, sheets, covered } of built.toReversed()) {
+  for (const { garmentIndex, name, garment, sheets, covered } of built.toReversed()) {
     const seen = sheets.map((sheet) => uncovered(sheet, hidden)).filter((sheet) => sheet.index.length > 0)
     if (seen.length) {
-      const part = partOf(facts, name, seen)
-      parts.unshift(part)
-      if (tracked && garmentIndex >= 0) tracked.set(garmentIndex, part)
+      // Group sheets by material kind so mixed-material garments (e.g. cloth + leather) keep each piece's material.
+      const byMaterial = new Map<string, Sheet[]>()
+      for (const sheet of seen) {
+        const key = sheet.material.kind
+        const group = byMaterial.get(key)
+        if (group) group.push(sheet)
+        else byMaterial.set(key, [sheet])
+      }
+      const garmentParts: Part[] = []
+      let groupIndex = 0
+      for (const [kind, group] of byMaterial) {
+        const partName = groupIndex === 0 ? name : `${name}_${kind}`
+        const part = partOf(facts, partName, group)
+        if (garment.kind === 'custom') {
+          const issues = checkBuiltPart(part, garment.from, facts.skeleton.skinning.length)
+          if (issues.length) {
+            throw new Error(
+              `Custom garment "${garment.from}" built invalid geometry:\n${issues.map(({ message }) => `- ${message}`).join('\n')}`,
+            )
+          }
+        }
+        garmentParts.push(part)
+        groupIndex++
+      }
+      parts.unshift(...garmentParts)
+      if (tracked && garmentIndex >= 0) tracked.set(garmentIndex, garmentParts)
     }
     covered.forEach((is, t) => {
       if (is) hidden[t] = 1
     })
   }
-  const soles = built.flatMap(({ garment, pieces }) =>
+  const soles = built.flatMap(({ garment, pieces, sheets }) =>
     garment.kind === 'custom'
-      ? pieces.flatMap((piece) => (piece.type === 'sole' ? [piece.height] : []))
+      ? pieces.flatMap((piece, i) =>
+          piece.type === 'sole' && (sheets[i]?.index.length ?? 0) > 0 ? [piece.height] : [],
+        )
       : sortOf(garment.kind) === 'shoes'
         ? [(garment as Shoes).soleHeight ?? USUAL[(garment as Shoes).kind].soleHeight]
         : [],

@@ -57,7 +57,7 @@ export function skirtHemLevel(body: Body, length: number): number {
   const high = body.crotch - 0.05
   return levelOf(
     body,
-    length <= 0.5 ? high + (knee - high) * 2 * length : knee + (ankle + 0.03 - knee) * 2 * (length - 0.5),
+    length <= 0.5 ? high + (knee - high) * 2 * length : knee + (ankle + 0.045 - knee) * 2 * (length - 0.5),
   )
 }
 

@@ -27,15 +27,21 @@ function darken(hex: string, amount: number): string {
   return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`
 }
 
+const clamp = (v: unknown, lo: number, hi: number, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback
+
 /** A draped shoulder cape with an open front, collar band, optional clasp, and flowing tail. */
 export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<typeof options>): Piece[] {
+  const length = clamp(set.length, options.length.minimum, options.length.maximum, options.length.default)
+  const flare = clamp(set.flare, options.flare.minimum, options.flare.maximum, options.flare.default)
+  const clasp = typeof set.clasp === 'boolean' ? set.clasp : options.clasp.default
   const color = body.given.includes('color') ? body.garment.color : '#6e2b33'
   const out = 0.011 + 0.004 * body.garment.fit
   const split = 0.72
   const hem =
-    set.length <= 0.5
-      ? body.levels.hips + (body.levels.knee - body.levels.hips) * (set.length * 2)
-      : body.levels.knee + (body.levels.ankle - body.levels.knee) * ((set.length - 0.5) * 2)
+    length <= 0.5
+      ? body.levels.hips + (body.levels.knee - body.levels.hips) * (length * 2)
+      : body.levels.knee + (body.levels.ankle - body.levels.knee) * ((length - 0.5) * 2)
 
   const rings: Ring[] = []
   const count = Math.max(2, Math.ceil((hem - split) / 0.08))
@@ -47,7 +53,7 @@ export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<ty
     rings.push({
       level,
       out: out + 0.014,
-      spread: (0.06 + 0.14 * set.flare) * drop,
+      spread: (0.06 + 0.14 * flare) * drop,
     })
   }
 
@@ -66,7 +72,7 @@ export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<ty
       neck,
       out,
       ease: [
-        { in: { limb: 'torso', level: [0.08, split] }, out: 0.035 + 0.02 * set.flare },
+        { in: { limb: 'torso', level: [0.08, split] }, out: 0.035 + 0.02 * flare },
         { in: { limb: 'arm', along: [0.02, 0.15] }, out: 0.028 },
       ],
       smooth: 18,
@@ -90,7 +96,7 @@ export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<ty
     },
   ]
 
-  if (set.clasp) {
+  if (clasp) {
     pieces.push({
       type: 'solid',
       color: '#c9a13a',

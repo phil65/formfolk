@@ -16,6 +16,45 @@ const smooth = (x: number) => x * x * (3 - 2 * x)
 
 export type Flat = readonly [number, number]
 
+/** One horizontal outer cross-section of a hanging ring, for layering outer garments cleanly over flared/pleated skirts. */
+export interface HungHull {
+  height: number
+  hull: Flat[]
+}
+
+/** Recorded hanging envelopes of prior garments, one top-to-bottom ring list per chain. */
+export type HungHulls = HungHull[][]
+
+const HULL_DIRS: readonly Flat[] = Array.from({ length: 48 }, (_, k) => {
+  const a = (k / 48) * 2 * Math.PI
+  return [Math.sin(a), Math.cos(a)] as const
+})
+
+/** Interpolates a previously hung garment chain's outer hull at `height`, returning points to union into an outer outline. */
+function hullAtHeight(chain: readonly HungHull[], height: number, centre: Flat): Flat[] {
+  if (!chain.length) return []
+  const top = chain[0]!
+  const bottom = chain.at(-1)!
+  if (height > top.height + BAND || height < bottom.height - BAND) return []
+  if (height >= top.height) return top.hull
+  if (height <= bottom.height) return bottom.hull
+  for (let i = 0; i < chain.length - 1; i++) {
+    const hi = chain[i]!
+    const lo = chain[i + 1]!
+    if (height <= hi.height && height >= lo.height) {
+      const span = hi.height - lo.height
+      const t = span > 1e-6 ? (hi.height - height) / span : 0
+      const pts: Flat[] = []
+      for (const dir of HULL_DIRS) {
+        const r = (1 - t) * farIn(hi.hull, centre, dir) + t * farIn(lo.hull, centre, dir)
+        if (r > 1e-6) pts.push([centre[0] + dir[0] * r, centre[1] + dir[1] * r])
+      }
+      return pts
+    }
+  }
+  return []
+}
+
 /** The convex outline of points in a plane, counter-clockwise. */
 export function hullOf(points: Flat[]): Flat[] {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
@@ -125,22 +164,24 @@ export function hangFrom(
   under: Float32Array,
   color: Color,
   tail = false,
+  hulls?: HungHulls,
 ): void {
   const centre: Flat = [0, jointAt(body.facts, 'hips')[2]]
   const { positions } = body.facts
   const { normals } = body
+  const priorHulls = hulls ? hulls.slice() : []
   const down = [...rings]
     .sort((a, b) => a.level - b.level)
     .map((ring) => {
       const height = heightOf(body, ring.level)
       const around = bodyAt(body, height)
-      // The body with what it wears: each vertex as far out as the clothes over it lie.
-      const outline = hullOf(
-        around.map((v): Flat => {
-          const worn = under[v]!
-          return [positions[v * 3]! + worn * normals[v * 3]!, positions[v * 3 + 2]! + worn * normals[v * 3 + 2]!]
-        }),
-      )
+      // The body with what it wears: skin vertices pushed by `under`, plus the exact hulls of earlier hanging garments.
+      const points: Flat[] = around.map((v): Flat => {
+        const worn = under[v]!
+        return [positions[v * 3]! + worn * normals[v * 3]!, positions[v * 3 + 2]! + worn * normals[v * 3 + 2]!]
+      })
+      for (const prior of priorHulls) points.push(...hullAtHeight(prior, height, centre))
+      const outline = hullOf(points)
       return { height, around, outline, out: ring.out, spread: ring.spread ?? 0, pleats: ring.pleats }
     })
   const maxPleats = down.reduce(
@@ -166,6 +207,18 @@ export function hangFrom(
       maxPleats > 0 && rawStart.length >= 2 ? Math.max(1, Math.min(4, Math.ceil((maxPleats * 8) / rawStart.length))) : 1
     const start = subdivideStart(rawStart, chain.closed, sub)
     const far = start.map((vertex) => vertex.far)
+    const recorded: HungHull[] = []
+    const startHeight = start.length ? start.reduce((sum, p) => sum + p.top, 0) / start.length : Infinity
+    if (start.length >= 3) {
+      recorded.push({
+        height: startHeight,
+        hull: hullOf(
+          start.map(({ direction, far: r }): Flat => [centre[0] + direction[0] * r, centre[1] + direction[1] * r]),
+        ),
+      })
+    }
+    // A closed outer coat/jacket worn over a hanging skirt or dress follows the same skirt drape so it never slices through in stride.
+    const chainTail = tail && !(chain.closed && priorHulls.length > 0)
     down.forEach(({ height, around, outline, out, spread, pleats }, ringIndex) => {
       for (let i = 0; i < start.length; i++) {
         far[i] = Math.max(far[i]!, start[i]!.far + spread, farIn(outline, centre, start[i]!.direction) + out)
@@ -187,7 +240,10 @@ export function hangFrom(
           centre[1] + direction[1] * (far[i]! + pleatOut),
         ]),
       )
+      if (ringHull.length >= 3) recorded.push({ height, hull: ringHull })
       for (const v of around) {
+        // Above the hang seam, the garment's cut already recorded exact skin reach; never inflate the hip cut seam.
+        if (positions[v * 3 + 1]! > startHeight - 0.015) continue
         const vx = positions[v * 3]! - centre[0]
         const vz = positions[v * 3 + 2]! - centre[1]
         const vr = Math.hypot(vx, vz)
@@ -214,7 +270,7 @@ export function hangFrom(
         const free = smooth(clamp((top - height) / TAKEOVER))
         const weighted = new Map<number, number>()
         for (const [joint, weight] of held) weighted.set(joint, (1 - free) * weight)
-        for (const [joint, weight] of drapedAt(body, x, height, z, tail)) {
+        for (const [joint, weight] of drapedAt(body, x, height, z, chainTail)) {
           weighted.set(joint, (weighted.get(joint) ?? 0) + free * weight)
         }
         const position = [x, height, z] as const
@@ -247,6 +303,7 @@ export function hangFrom(
       }
       above = now
     })
+    if (hulls && recorded.length) hulls.push(recorded)
   }
   // What hangs later lies over these rings: record the widest outer envelope over each vertex.
   for (const [v, reach] of envelope) under[v] = Math.max(under[v]!, reach)

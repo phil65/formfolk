@@ -84,6 +84,8 @@ function drapesOf(body: Body): Drapes {
           toward: [x / far, 0, z / far],
           lines,
           on: at === hip ? -1 : first + k,
+          // In a sit or deep squat, flared/pleated cloth behind the hips lies closer to the thighs instead of swinging into the floor.
+          ...(at === hip && back && { lies: [1, 0.72, 0] }),
           // Below the knee, front cloth never tucks backward under a squatting shin and back cloth never tilts forward into the floor.
           ...(at === knee && back && { never: [0, 0, 1] }),
           ...(at === knee && z > 0 && { never: [0, 0, -1] }),

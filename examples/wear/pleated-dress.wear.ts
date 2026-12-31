@@ -27,17 +27,28 @@ function neckLine(style: OptionsOf<typeof options>['neck']): Neckline {
   return { wide: 1.45, forward: 0.45, back: 0.7, front: 0.7 }
 }
 
+const clamp = (v: unknown, lo: number, hi: number, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback
+
 /** A GarmentCode-style modular pleated dress: bodice + waist sash + crisp accordion-pleated skirt. */
 export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<typeof options>): Piece[] {
+  const neckStyle = options.neck.enum.includes(set.neck) ? set.neck : options.neck.default
+  const sleeves = clamp(set.sleeves, options.sleeves.minimum, options.sleeves.maximum, options.sleeves.default)
+  const length = clamp(set.length, options.length.minimum, options.length.maximum, options.length.default)
+  const pleats = Math.round(clamp(set.pleats, options.pleats.minimum, options.pleats.maximum, options.pleats.default))
+  const belt =
+    set.belt === 'none' || (typeof set.belt === 'string' && /^#[0-9a-fA-F]{6}$/.test(set.belt))
+      ? set.belt
+      : options.belt.default
   const color = body.given.includes('color') ? body.garment.color : '#2f5d62'
   const fit = body.garment.fit
   const out = 0.004 + 0.003 * fit
   const waist = body.levels.waist
   const hips = body.levels.hips
   const hem =
-    set.length <= 0.5
-      ? body.levels.crotch + (body.levels.knee - body.levels.crotch) * (set.length * 2)
-      : body.levels.knee + (body.levels.ankle - body.levels.knee) * ((set.length - 0.5) * 2)
+    length <= 0.5
+      ? body.levels.crotch + (body.levels.knee - body.levels.crotch) * (length * 2)
+      : body.levels.knee + (body.levels.ankle - body.levels.knee) * ((length - 0.5) * 2)
 
   const rings: Ring[] = []
   const count = Math.max(3, Math.ceil((hem - hips) / 0.065))
@@ -51,14 +62,14 @@ export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<ty
       out: out + 0.008 + 0.015 * fit,
       spread: 0.11 * drop,
       pleats: {
-        count: set.pleats,
+        count: pleats,
         depth: 0.004 + 0.016 * share,
         sharp: 0.85,
       },
     })
   }
 
-  const sleeve = set.sleeves <= 0.02 ? 0.03 : 0.05 + 0.88 * set.sleeves
+  const sleeve = sleeves <= 0.02 ? 0.03 : 0.05 + 0.88 * sleeves
   const falls = { share: Math.min(1, fit / 0.35), until: waist - 0.01 }
 
   const pieces: Piece[] = [
@@ -71,13 +82,13 @@ export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<ty
         { limb: 'neck' },
         { limb: 'arm', along: [0, sleeve] },
       ],
-      neck: neckLine(set.neck),
+      neck: neckLine(neckStyle),
       out,
       ease: [
         { in: { limb: 'torso', level: [waist, 0.12] }, out: 0.025 * fit },
         { in: { limb: 'torso', level: [waist + 0.04, hips] }, out: 0.008 + 0.012 * fit },
         { in: { limb: 'leg', level: [waist + 0.04, hips] }, out: 0.008 + 0.012 * fit },
-        ...(set.sleeves > 0.02
+        ...(sleeves > 0.02
           ? [
               {
                 in: { limb: 'arm' as const, along: [0.05, Math.max(sleeve, 0.3)] as [number, number] },
@@ -94,11 +105,11 @@ export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<ty
     },
   ]
 
-  if (set.belt !== 'none') {
+  if (belt !== 'none') {
     pieces.push(
       {
         type: 'cut',
-        color: set.belt,
+        color: belt,
         from: [{ limb: 'torso', level: [waist - 0.028, waist + 0.028] }],
         out: out + 0.003,
         smooth: 6,

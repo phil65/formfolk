@@ -11,14 +11,21 @@ function darken(hex: string, amount: number): string {
   return `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`
 }
 
+const clamp = (v: unknown, lo: number, hi: number, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback
+
 /** A wrapped kimono with wide sleeves, deep V-collar band, wide obi sash and back knot. */
 export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<typeof options>): Piece[] {
+  const length = clamp(set.length, options.length.minimum, options.length.maximum, options.length.default)
+  const sleeves = clamp(set.sleeves, options.sleeves.minimum, options.sleeves.maximum, options.sleeves.default)
+  const obiColor =
+    typeof set.obiColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(set.obiColor) ? set.obiColor : options.obiColor.default
   const color = body.given.includes('color') ? body.garment.color : '#263859'
   const trim = darken(color, 0.25)
   const out = 0.006 + 0.003 * body.garment.fit
   const waist = body.levels.waist
   const hips = body.levels.hips
-  const hem = body.levels.knee + (body.levels.ankle - body.levels.knee) * ((set.length - 0.5) * 2)
+  const hem = body.levels.knee + (body.levels.ankle - body.levels.knee) * ((length - 0.5) * 2)
 
   const rings: Ring[] = []
   const count = Math.max(3, Math.ceil((hem - hips) / 0.07))
@@ -33,7 +40,7 @@ export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<ty
   }
 
   const neck = { wide: 1.48, forward: 0.75, back: 0.56, front: 0.56, v: 1.45 }
-  const sleeveEnd = 0.05 + 0.88 * set.sleeves
+  const sleeveEnd = 0.05 + 0.88 * sleeves
   const falls = { share: 0.85, until: waist }
 
   return [
@@ -72,7 +79,7 @@ export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<ty
     // Wide obi sash around the waist.
     {
       type: 'cut',
-      color: set.obiColor,
+      color: obiColor,
       from: [{ limb: 'torso', level: [waist - 0.07, waist + 0.08] }],
       out: out + 0.005,
       smooth: 8,
@@ -92,7 +99,7 @@ export default function wear(body: HeardBody, _dice: WearDice, set: OptionsOf<ty
     // Obi knot (taiko) at the back of the waist.
     {
       type: 'solid',
-      color: set.obiColor,
+      color: obiColor,
       shape: { box: [0.14, 0.14, 0.045] },
       at: { limb: 'torso', along: waist + 0.01, around: 0.5 },
       out: 0.006,

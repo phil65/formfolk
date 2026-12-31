@@ -235,7 +235,9 @@ function topOf(s: Sizes, top: Top, layer: number): Form[] {
   const usual = USUAL[top.kind]
   const { color = usual.color, fit = USUAL.fit, neck = usual.neck, sleeves = usual.sleeves } = top
   const coat = top.kind === 'coat'
-  const low = coat ? lerp(s.hip - 0.02 * h, s.ankle, top.length ?? usual.length) : hemOf(s, top.length ?? usual.length)
+  const low = coat
+    ? lerp(s.hip - 0.02 * h, s.ankle + 0.05 * h, top.length ?? usual.length)
+    : hemOf(s, top.length ?? usual.length)
   const base = layerOut(s, layer + 1)
   /** Loose cloth stands off more towards its hem. */
   const out = (more = 0): Curve => ({
@@ -245,8 +247,9 @@ function topOf(s: Sizes, top: Top, layer: number): Form[] {
     ],
   })
   const open = (top.kind === 'jacket' || coat) && top.open === true
+  const on = coat ? 'cloth' : 'tail'
   const forms: Form[] = [
-    { kind: 'cloth', from: s.shoulder, to: low, out: out(), ...(open && { gap: 46.8 }), on: 'tail', color },
+    { kind: 'cloth', from: s.shoulder, to: low, out: out(), ...(open && { gap: 46.8 }), on, color },
     ...neckOf(s, neck, color, out(), open),
   ]
   // The band at the hem and at the cuffs, darker, as if cut from another sheet.
@@ -256,7 +259,7 @@ function topOf(s: Sizes, top: Top, layer: number): Form[] {
       from: low + 0.018 * h,
       to: low,
       out: out(0.003 * h),
-      on: 'tail',
+      on,
       color: darker(color, 0.16),
     })
   }

@@ -65,7 +65,7 @@ export function soleSheet(body: Body, piece: Sole): Sheet {
   // Each piece of the wall and of the ledge has corners of its own: flat faces with hard edges, as a sole has.
   for (const [a, b] of border) {
     band(fresh(a, piece.edge), fresh(b, piece.edge), flat(a, piece.edge), flat(b, piece.edge), false)
-    band(fresh(a, 0), fresh(b, 0), fresh(a, piece.edge), fresh(b, piece.edge), true)
+    if (piece.edge > 1e-6) band(fresh(a, 0), fresh(b, 0), fresh(a, piece.edge), fresh(b, piece.edge), true)
   }
   return sheet
 }

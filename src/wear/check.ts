@@ -63,6 +63,29 @@ function snapRecord(value: Record<string, unknown>): Record<string, unknown> {
   return out
 }
 
+/**
+ * Reads an untrusted array once into a fresh dense array, capturing `length` once, enforcing `<= max`, and rejecting
+ * sparse holes or inherited prototype indices (`Object.hasOwn`).
+ */
+function snapArray(
+  value: unknown,
+  max: number,
+):
+  | { kind: 'ok'; items: unknown[] }
+  | { kind: 'not-array' }
+  | { kind: 'too-long'; length: number }
+  | { kind: 'sparse' } {
+  if (!Array.isArray(value)) return { kind: 'not-array' }
+  const len = value.length
+  if (!Number.isInteger(len) || len < 0 || len > max) return { kind: 'too-long', length: len }
+  const items: unknown[] = new Array(len)
+  for (let i = 0; i < len; i++) {
+    if (!Object.hasOwn(value, i)) return { kind: 'sparse' }
+    items[i] = value[i]
+  }
+  return { kind: 'ok', items }
+}
+
 function checkKeys(obj: Record<string, unknown>, allowed: readonly string[], path: Path, out: Problem[]): void {
   const here = nameOf(path)
   const prefix = here ? `${here}: ` : ''
@@ -97,19 +120,18 @@ function readRange(
   path: Path,
   out: Problem[],
 ): [number, number] | undefined {
-  if (!Array.isArray(value) || value.length !== 2) {
+  const snap = snapArray(value, 2)
+  if (snap.kind !== 'ok' || snap.items.length !== 2) {
     out.push(
       err(
-        `${nameOf(path)} must be [from, to] with two numbers from ${low} to ${high}, got ${got(value)}`,
+        `${nameOf(path)} must be [from, to] with two numbers from ${low} to ${high}, got ${snap.kind === 'sparse' ? 'a sparse array' : got(value)}`,
         path,
         `${path.at(-1)}`,
       ),
     )
     return undefined
   }
-  // Indexed reads so sparse array holes evaluate to undefined instead of being skipped.
-  const a = value[0]
-  const b = value[1]
+  const [a, b] = snap.items
   if (!finite(a, low, high) || !finite(b, low, high)) {
     out.push(
       err(
@@ -328,13 +350,18 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
   const stuff = readStuff(rec, path, out)
   const fromPath = [...path, 'from']
   const from: Region[] = []
-  if (!Array.isArray(rec.from) || rec.from.length === 0 || rec.from.length > MAX_REGIONS) {
+  const fromSnap = snapArray(rec.from, MAX_REGIONS)
+  if (fromSnap.kind !== 'ok' || fromSnap.items.length === 0) {
     out.push(
-      err(`${nameOf(fromPath)} must be a list of 1 to ${MAX_REGIONS} regions, got ${got(rec.from)}`, fromPath, 'from'),
+      err(
+        `${nameOf(fromPath)} must be a list of 1 to ${MAX_REGIONS} regions, got ${fromSnap.kind === 'sparse' ? 'a sparse array' : got(rec.from)}`,
+        fromPath,
+        'from',
+      ),
     )
   } else {
-    for (let r = 0; r < rec.from.length; r++) {
-      const region = readRegion(rec.from[r], [...fromPath, r], out)
+    for (let r = 0; r < fromSnap.items.length; r++) {
+      const region = readRegion(fromSnap.items[r], [...fromPath, r], out)
       if (region) from.push(region)
     }
   }
@@ -343,15 +370,20 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
   let ease: Cut['ease']
   if (rec.ease !== undefined) {
     const ePath = [...path, 'ease']
-    if (!Array.isArray(rec.ease) || rec.ease.length > MAX_EASE) {
+    const easeSnap = snapArray(rec.ease, MAX_EASE)
+    if (easeSnap.kind !== 'ok') {
       out.push(
-        err(`${nameOf(ePath)} must be a list of up to ${MAX_EASE} ease entries, got ${got(rec.ease)}`, ePath, 'ease'),
+        err(
+          `${nameOf(ePath)} must be a list of up to ${MAX_EASE} ease entries, got ${easeSnap.kind === 'sparse' ? 'a sparse array' : got(rec.ease)}`,
+          ePath,
+          'ease',
+        ),
       )
     } else {
       ease = []
-      for (let i = 0; i < rec.ease.length; i++) {
+      for (let i = 0; i < easeSnap.items.length; i++) {
         const entryPath = [...ePath, i]
-        const rawEntry = rec.ease[i]
+        const rawEntry = easeSnap.items[i]
         if (!isRecord(rawEntry)) {
           out.push(err(`${nameOf(entryPath)} must be { in: Region, out: number }, got ${got(rawEntry)}`, entryPath))
           continue
@@ -378,18 +410,19 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
       covers = 'all'
     } else {
       const cPath = [...path, 'covers']
-      if (!Array.isArray(rec.covers) || rec.covers.length > MAX_REGIONS) {
+      const coversSnap = snapArray(rec.covers, MAX_REGIONS)
+      if (coversSnap.kind !== 'ok') {
         out.push(
           err(
-            `${nameOf(cPath)} must be "all" or a list of up to ${MAX_REGIONS} regions, got ${got(rec.covers)}`,
+            `${nameOf(cPath)} must be "all" or a list of up to ${MAX_REGIONS} regions, got ${coversSnap.kind === 'sparse' ? 'a sparse array' : got(rec.covers)}`,
             cPath,
             'covers',
           ),
         )
       } else {
         covers = []
-        for (let r = 0; r < rec.covers.length; r++) {
-          const region = readRegion(rec.covers[r], [...cPath, r], out)
+        for (let r = 0; r < coversSnap.items.length; r++) {
+          const region = readRegion(coversSnap.items[r], [...cPath, r], out)
           if (region) covers.push(region)
         }
       }
@@ -398,12 +431,19 @@ function readCut(rec: Record<string, unknown>, path: Path, out: Problem[]): Cut 
   let hang: Ring[] | undefined
   if (rec.hang !== undefined) {
     const hPath = [...path, 'hang']
-    if (!Array.isArray(rec.hang) || rec.hang.length > MAX_RINGS) {
-      out.push(err(`${nameOf(hPath)} must be a list of up to ${MAX_RINGS} rings, got ${got(rec.hang)}`, hPath, 'hang'))
+    const hangSnap = snapArray(rec.hang, MAX_RINGS)
+    if (hangSnap.kind !== 'ok') {
+      out.push(
+        err(
+          `${nameOf(hPath)} must be a list of up to ${MAX_RINGS} rings, got ${hangSnap.kind === 'sparse' ? 'a sparse array' : got(rec.hang)}`,
+          hPath,
+          'hang',
+        ),
+      )
     } else {
       hang = []
-      for (let r = 0; r < rec.hang.length; r++) {
-        const ring = readRing(rec.hang[r], [...hPath, r], out)
+      for (let r = 0; r < hangSnap.items.length; r++) {
+        const ring = readRing(hangSnap.items[r], [...hPath, r], out)
         if (!ring) continue
         if (hang.length > 0 && ring.level <= hang.at(-1)!.level + 1e-4) {
           out.push(
@@ -451,7 +491,8 @@ function readSole(rec: Record<string, unknown>, path: Path, out: Problem[]): Sol
     out.push(err(`${nameOf([...path, 'side'])} must be "left" or "right", got ${got(side)}`, [...path, 'side'], 'side'))
   }
   const height = readNumber(rec.height, 0, 0.15, [...path, 'height'], out, 'a number from 0 to 0.15 (metres)') ?? 0
-  const welt = readNumber(rec.welt, 0, 0.15, [...path, 'welt'], out, 'a number from 0 to 0.15 (metres)') ?? 0
+  const welt =
+    readNumber(rec.welt, 0.002, 0.15, [...path, 'welt'], out, 'a number from 0.002 to 0.15 (metres)') ?? 0.002
   const soleOut = readNumber(rec.out, 0, 0.05, [...path, 'out'], out, 'a number from 0 to 0.05 (metres)') ?? 0
   const edge = readNumber(rec.edge, 0, 0.05, [...path, 'edge'], out, 'a number from 0 to 0.05 (metres)') ?? 0
   let closed: boolean | undefined
@@ -501,28 +542,27 @@ function readSolid(rec: Record<string, unknown>, path: Path, out: Problem[]): So
       if (disc !== undefined) shape = { disc }
     } else if ('box' in sh && !('disc' in sh)) {
       checkKeys(sh, ['box'], shapePath, out)
-      const box = sh.box
-      if (!Array.isArray(box) || box.length !== 3) {
+      const boxSnap = snapArray(sh.box, 3)
+      if (boxSnap.kind !== 'ok' || boxSnap.items.length !== 3) {
         out.push(
           err(
-            `${nameOf([...shapePath, 'box'])} must be [width, height, depth], each 0.001 to 0.25 m, got ${got(box)}`,
+            `${nameOf([...shapePath, 'box'])} must be [width, height, depth], each 0.001 to 0.25 m, got ${boxSnap.kind === 'sparse' ? 'a sparse array' : got(sh.box)}`,
             [...shapePath, 'box'],
             'box',
           ),
         )
       } else {
-        // Explicit indexed reads catch sparse array holes (`new Array(3)`).
         const dims: number[] = []
         let ok = true
         for (let k = 0; k < 3; k++) {
-          const d = box[k]
+          const d = boxSnap.items[k]
           if (!finite(d, 0.001, 0.25)) ok = false
           else dims.push(d)
         }
         if (!ok) {
           out.push(
             err(
-              `${nameOf([...shapePath, 'box'])} must be [width, height, depth], each 0.001 to 0.25 m, got ${got([box[0], box[1], box[2]])}`,
+              `${nameOf([...shapePath, 'box'])} must be [width, height, depth], each 0.001 to 0.25 m, got ${got(boxSnap.items)}`,
               [...shapePath, 'box'],
               'box',
             ),
@@ -591,7 +631,8 @@ function readSolid(rec: Record<string, unknown>, path: Path, out: Problem[]): So
  */
 export function readPieces(value: unknown): { pieces?: Piece[]; problems: Problem[] } {
   try {
-    if (!Array.isArray(value)) {
+    const snap = snapArray(value, MAX_PIECES)
+    if (snap.kind === 'not-array') {
       return {
         problems: [
           err(
@@ -601,18 +642,23 @@ export function readPieces(value: unknown): { pieces?: Piece[]; problems: Proble
         ],
       }
     }
-    if (value.length === 0) {
-      return { problems: [err('pieces list is empty: return at least one cut, sole or solid piece', [])] }
-    }
-    if (value.length > MAX_PIECES) {
+    if (snap.kind === 'too-long') {
       return {
-        problems: [err(`too many pieces (${value.length}): return at most ${MAX_PIECES} pieces for one garment`, [])],
+        problems: [err(`too many pieces (${snap.length}): return at most ${MAX_PIECES} pieces for one garment`, [])],
       }
+    }
+    if (snap.kind === 'sparse') {
+      return {
+        problems: [err('pieces list must not contain empty/sparse slots: return a dense Piece[] array', [])],
+      }
+    }
+    if (snap.items.length === 0) {
+      return { problems: [err('pieces list is empty: return at least one cut, sole or solid piece', [])] }
     }
     const problems: Problem[] = []
     const pieces: Piece[] = []
-    for (let i = 0; i < value.length && problems.length < MOST_PROBLEMS; i++) {
-      const rawPiece = value[i]
+    for (let i = 0; i < snap.items.length && problems.length < MOST_PROBLEMS; i++) {
+      const rawPiece = snap.items[i]
       const path: Path = [i]
       if (!isRecord(rawPiece)) {
         problems.push(

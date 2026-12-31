@@ -105,8 +105,27 @@ function neckFields(body: Body, neck: Neckline): { value: Value; edge: boolean }
   return out
 }
 
+/** Splits regions into the fewest groups where each limb appears at most once per group (preserving order). */
+export function groupRegions(regions: readonly Region[]): Region[][] {
+  const groups: { limbs: Set<number>; regions: Region[] }[] = []
+  for (const region of regions) {
+    const limbs = limbsOf(region)
+    let placed = false
+    for (const group of groups) {
+      if (limbs.some((l) => group.limbs.has(l))) continue
+      for (const l of limbs) group.limbs.add(l)
+      group.regions.push(region)
+      placed = true
+      break
+    }
+    if (!placed) groups.push({ limbs: new Set(limbs), regions: [region] })
+  }
+  return groups.map((g) => g.regions)
+}
+
 /**
- * The bounds of regions (and of a line around the neck) on every skin vertex. A limb may be in one region only.
+ * The bounds of regions (and of a line around the neck) on every skin vertex. A limb may be in one region per call;
+ * use `groupRegions` when a piece lists multiple regions on the same limb.
  */
 export function fieldsOf(body: Body, regions: readonly Region[], neck?: Neckline): Fields {
   const { count, facts } = body

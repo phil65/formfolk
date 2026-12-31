@@ -38,9 +38,9 @@
  * Figures drawn by a program, `blocks.figure.ts`: scripts/try.ts tries one out and makes its sheets with this script.
  * The browser is Chromium's headless shell, as playwright installs it (`bunx playwright install chromium`).
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, isAbsolute, join, resolve, sep } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import { parse } from 'yaml'
@@ -189,28 +189,100 @@ if (!body) {
   process.exit(2)
 }
 // Resolve `.wear.ts` garment programs safely: skip puppets/figure programs, and only import paths explicitly
-// allowlisted via `--wear <file>` or safe relative paths strictly inside `examples/wear/`.
-const examplesWearDir = `${resolve(root, 'examples', 'wear')}${sep}`
+// allowlisted via `--wear <file>` or canonical real paths strictly inside `examples/wear/` (no symlink escape).
+const examplesWearReal = realpathSync(resolve(root, 'examples', 'wear'))
 const allowedWear = new Map<string, string>()
 for (const given of values.wear) {
   const full = resolve(given)
-  allowedWear.set(given, full)
-  allowedWear.set(full, full)
-  allowedWear.set(basename(full), full)
+  if (!existsSync(full)) {
+    console.error(`--wear file not found: "${given}"`)
+    process.exit(2)
+  }
+  const real = realpathSync(full)
+  allowedWear.set(given, real)
+  allowedWear.set(full, real)
+  allowedWear.set(real, real)
+  allowedWear.set(basename(full), real)
+}
+function canonicalInside(parentReal: string, candidate: string): string | undefined {
+  if (!existsSync(candidate)) return undefined
+  const real = realpathSync(candidate)
+  const rel = relative(parentReal, real)
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) ? real : undefined
 }
 function resolveWearPath(from: string): string {
   const explicit = allowedWear.get(from) ?? allowedWear.get(basename(from))
   if (explicit) return explicit
-  if (!isAbsolute(from) && !from.split('/').includes('..')) {
-    const candidate = resolve(root, from)
-    if (candidate.startsWith(examplesWearDir)) return candidate
-    const inExamples = resolve(root, 'examples', 'wear', from)
-    if (inExamples.startsWith(examplesWearDir) && existsSync(inExamples)) return inExamples
+  if (!isAbsolute(from) && !from.split(/[\\/]/).includes('..')) {
+    const direct = canonicalInside(examplesWearReal, resolve(root, from))
+    if (direct) return direct
+    const nested = canonicalInside(examplesWearReal, resolve(examplesWearReal, from))
+    if (nested) return nested
   }
   console.error(
     `Refusing to import custom garment program "${from}" from a person file: only safe relative paths inside examples/wear/ run automatically. Pass --wear <path> to allow it explicitly.`,
   )
   process.exit(2)
+}
+
+const COLOR_RE = /^#[0-9a-fA-F]{6}$/
+function validateWearValues(
+  from: string,
+  given: Record<string, unknown> | undefined,
+  declared: WearOptions | undefined,
+): void {
+  if (!given || !declared) return
+  for (const [key, val] of Object.entries(given)) {
+    const spec = declared[key]
+    if (!spec) {
+      const allowed = Object.keys(declared)
+      console.error(
+        `${from}: unknown option "${key}"${allowed.length ? ` (allowed: ${allowed.join(', ')})` : ' (program takes no options)'}`,
+      )
+      process.exit(2)
+    }
+    if (spec.type === 'boolean') {
+      if (typeof val !== 'boolean') {
+        console.error(`${from}: option "${key}" must be true or false, got ${JSON.stringify(val)}`)
+        process.exit(2)
+      }
+      continue
+    }
+    if (spec.type === 'number' || spec.type === 'integer') {
+      const isNum =
+        typeof val === 'number' && Number.isFinite(val) && (spec.type !== 'integer' || Number.isInteger(val))
+      if (!isNum || val < spec.minimum || val > spec.maximum) {
+        console.error(
+          `${from}: option "${key}" must be ${spec.type === 'integer' ? 'an integer' : 'a number'} from ${spec.minimum} to ${spec.maximum}, got ${JSON.stringify(val)}`,
+        )
+        process.exit(2)
+      }
+      continue
+    }
+    if (spec.type === 'string') {
+      if (typeof val !== 'string') {
+        console.error(`${from}: option "${key}" must be a string, got ${JSON.stringify(val)}`)
+        process.exit(2)
+      }
+      if ('enum' in spec && !spec.enum.includes(val)) {
+        console.error(`${from}: option "${key}" must be one of ${spec.enum.join(', ')}, got ${JSON.stringify(val)}`)
+        process.exit(2)
+      }
+      if ('format' in spec && spec.format === 'color' && !COLOR_RE.test(val)) {
+        console.error(`${from}: option "${key}" must be a #rrggbb color, got ${JSON.stringify(val)}`)
+        process.exit(2)
+      }
+      if ('anyOf' in spec) {
+        const [words, fmt] = spec.anyOf
+        if (!words.enum.includes(val) && !(fmt.format === 'color' && COLOR_RE.test(val))) {
+          console.error(
+            `${from}: option "${key}" must be ${words.enum.join(', ')} or a #rrggbb color, got ${JSON.stringify(val)}`,
+          )
+          process.exit(2)
+        }
+      }
+    }
+  }
 }
 
 const customWears: (Record<string, Piece[]> | undefined)[] = people.map(() => undefined)
@@ -225,6 +297,7 @@ if (people.some((person, i) => !drafts[i] && needsModel(person) && wearProgramsO
     for (const ref of refs) {
       const target = resolveWearPath(ref.from)
       const mod = (await import(target)) as { default: WearFunction; options?: WearOptions }
+      validateWearValues(ref.from, ref.values, mod.options)
       const entry = person.wear?.[ref.index]
       const heard = heardBodyOf(facts, person, entry?.kind === 'custom' ? entry : undefined)
       const raw = mod.default(heard, wearDice(wearRollOf(person, ref.name)), {
