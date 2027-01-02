@@ -11,7 +11,9 @@ import {
   GAITS,
   type Gait,
 } from '../src/act'
-import { buildFigure, type Figure, jointsOf, type Pose } from '../src/figure'
+import { tellOne } from '../demo/one'
+import { bendOf, paceOver, pathThrough } from '../src/act/way'
+import { about, buildFigure, type Figure, jointsOf, type Pose, type Vec3 } from '../src/figure'
 import { JOINTS, SHAPES } from '../src/model'
 import { model } from './body'
 
@@ -354,4 +356,144 @@ test('what a review found: a cancelled feeling never shows, a run does not jump,
   second.point([2, 1.4, 0], { at: 5, until: 8 })
   second.turn({ at: 1, to: 180 })
   expect([...second.poseAt(6).turns]).toEqual([...first.poseAt(6).turns])
+})
+
+test('math and order edge cases: non-finite inputs, zero axis/path, say speed, go gap, sit ends, empty pose', () => {
+  // Zero-length axis returns unit identity quaternion.
+  expect(about([0, 0, 0], 90)).toEqual([0, 0, 0, 1])
+  // Zero-length path/pace never produce NaN.
+  expect(paceOver(0, 1, 1, 1, 1)).toEqual({ total: 0, speed: 0, up: 0, down: 0, seconds: 0 })
+  expect(bendOf(pathThrough([[0, 0]], 0))).toBe(0)
+
+  // say speed and go gap reject invalid numbers.
+  expect(() => createActor(anna).say('Hello', { at: 0, speed: 0 })).toThrow(/above 0/)
+  expect(() => createActor(anna).say('Hello', { at: 0, speed: -1 })).toThrow(/above 0/)
+  expect(() => createActor(anna).say('Hello', { at: 0, speed: Number.NaN })).toThrow(/above 0/)
+  expect(() => createActor(anna).go({ at: 0, to: [0, 0, 1], gap: -1 })).toThrow(/from 0 up/)
+  expect(() => createActor(anna).go({ at: 0, to: [0, 0, 1], gap: Number.NaN })).toThrow(/from 0 up/)
+
+  // tell() rejects NaN/Infinity in places and numeric fields, and rejects empty { pose: {} }.
+  const badOrders: unknown[] = [
+    { look: [Number.NaN, 1, 2] },
+    { go: { to: [Number.NaN, 0, 1] } },
+    { go: { to: [0, 0, 1], at: Infinity } },
+    { turn: Number.NaN },
+    { sit: { height: Number.NaN } },
+    { feel: { name: 'happy', value: Number.NaN } },
+    { face: { shape: 'jaw_drop', amount: Infinity } },
+    { pose: {} },
+  ]
+  for (const order of badOrders) {
+    expect(() => tell(createActor(anna), order as Order)).toThrow()
+  }
+
+  // tell() sit with until returns the stand-up completion time, not an unrelated later busyUntil.
+  const seated = createActor(anna, { idle: false })
+  seated.say('A long speech much later in the timeline', { at: 20 })
+  const sitAns = tell(seated, { sit: { at: 0, until: 3 } })
+  expect(sitAns.ends).toBeGreaterThan(4)
+  expect(sitAns.ends).toBeLessThan(6)
+
+  // unturned() on a huge time offset completes promptly via binary search.
+  const back = createActor(anna, { idle: false })
+  const ans = tell(back, { go: { to: [0, 0, -0.4], at: 1e6 } })
+  expect(ans.text).toContain('steps back')
+})
+
+test('a place with a hole or a broken number is refused, as data and as a call, and nothing of the order is kept', () => {
+  const holed = <T>(list: T[]): T[] => (delete list[0], list)
+  const hole = holed([0, 1, 2]) as unknown as Vec3
+  for (const order of [
+    { look: hole },
+    { go: { to: hole } },
+    {
+      go: {
+        to: [0, 0, 1],
+        via: holed([
+          [0, 0, 0],
+          [1, 0, 0],
+        ]),
+      },
+    },
+    { take: { thing: 'cup', by: hole } },
+  ]) {
+    expect(() => tell(createActor(anna), order as unknown as Order)).toThrow(/three numbers|list of places|a place \[x/)
+  }
+  const actor = createActor(anna)
+  const now = { at: 0 }
+  const calls: (() => unknown)[] = [
+    () => actor.look([Number.NaN, 1, 2], now),
+    () => actor.look({ facing: Number.NaN }, now),
+    () => actor.look([0, 1, 2], { at: Number.NaN }),
+    () => actor.go({ at: 0, to: hole }),
+    () => actor.go({ at: 0, to: [0, 0, 1], facing: Number.NaN }),
+    () => actor.turn({ at: 0, to: Number.NaN }),
+    () => actor.sit({ at: 0, height: Number.NaN }),
+    () => actor.sit({ at: 0, on: { at: hole, facing: 0 } }),
+    () => actor.feel('happy', Number.NaN, now),
+    () => actor.face('jaw_drop', 1, { at: 0, rise: Number.NaN }),
+    () => actor.point(hole, now),
+    () => actor.reach([0, Infinity, 1], now),
+    () => actor.pose('squat', { at: 0, blend: Number.NaN }),
+    () => actor.gesture({ seconds: 1, keys: [{ at: 0.5, head: hole }] }, now),
+    () => actor.say('Hello', { at: Number.NaN }),
+  ]
+  for (const call of calls) expect(call).toThrow(/number|place/)
+  const untold = createActor(anna)
+  for (const t of [0, 0.5, 2]) expect(actor.poseAt(t)).toEqual(untold.poseAt(t))
+  // An end of Infinity is none, and what follows something asks later where it is.
+  actor.look(() => [0, 1, 2], { at: 0, until: Infinity })
+  expect(sound(actor.poseAt(1))).toBe(true)
+})
+
+test('which way somebody steps is told from this way alone, not from one before over the same ground', () => {
+  for (const figure of [anna, buildFigure({ look: 'puppet' })]) {
+    const actor = createActor(figure)
+    tell(actor, { go: { to: [0, 0, 4], seconds: 12 } })
+    const back = tell(actor, { go: { to: [0, 0, 2] } })
+    expect(back.text).toContain('at a walk')
+    expect(Math.abs(actor.placeAt(back.ends).facing)).toBeCloseTo(180, 3)
+    // Speech that goes on long after is not when they set off.
+    actor.say('So much to tell you about everything that happened today.', { at: back.ends })
+    expect(tell(actor, { go: { to: [0, 0, 2.4], at: back.ends } }).text).toContain('steps back, still facing')
+  }
+})
+
+test('a turn about an axis is as far however short the axis is, and none about no axis', () => {
+  const up = about([1, 0, 0], 90)
+  for (const long of [1e-200, 1e-13, 3, 1e200]) {
+    about([long, 0, 0], 90).forEach((n, i) => expect(n).toBeCloseTo(up[i]!, 12))
+  }
+  expect(about([0, 0, 0], 90)).toEqual([0, 0, 0, 1])
+})
+
+test('the type of an order has all that tell hears', () => {
+  const orders: Order[] = [{ face: { shape: 'jaw_drop', rise: 1, fall: 2 } }, { pose: null }]
+  const actor = createActor(anna, { idle: false })
+  for (const order of orders) tell(actor, order)
+  const open = (t: number) => actor.poseAt(t).shapes[shape('jaw_drop')]!
+  expect(open(0.5)).toBeCloseTo(open(1) / 2, 5)
+})
+
+test('on the test page a refused order ends nothing, and a new pose or feeling ends the one before', () => {
+  const pose = (actor: Actor) => actor.poseAt(2)
+  const before = createActor(anna)
+  tellOne(before, { pose: 'squat' }, 0)
+  tellOne(before, { feel: 'happy' }, 0)
+  const squats = pose(before)
+  for (const wrong of [
+    { pose: { name: 'stride', blend: 'slow' } },
+    { pose: 'strides' },
+    { feel: { name: 'sad', rise: 'slow' } },
+  ]) {
+    expect(() => tellOne(before, wrong as unknown as Order, 1)).toThrow()
+  }
+  expect(pose(before)).toEqual(squats)
+  tellOne(before, { pose: 'stride' }, 1)
+  tellOne(before, { feel: 'sad' }, 1)
+  const strides = createActor(anna)
+  strides.pose('stride', { at: 1 }).feel('sad', 1, { at: 1 })
+  const [one, other] = [before.poseAt(6), strides.poseAt(6)]
+  one.turns.forEach((n, i) => expect(n).toBeCloseTo(other.turns[i]!, 5))
+  one.shapes.forEach((n, i) => expect(n).toBeCloseTo(other.shapes[i]!, 5))
 })

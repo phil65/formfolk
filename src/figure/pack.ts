@@ -140,10 +140,11 @@ function opened<H>(bytes: Uint8Array, magic: 'FFIG' | 'FFSH', instead: string): 
     header,
     take(kind, count, name) {
       const length = count * kind.BYTES_PER_ELEMENT
-      if (!Number.isInteger(count) || count < 0 || at + length > bytes.length)
+      const padded = four(length)
+      if (!Number.isInteger(count) || count < 0 || at + padded > bytes.length)
         throw new Error(`This is ${what} cut off in ${name}: load all of it again.`)
       const copy = bytes.slice(at, at + length)
-      at += four(length)
+      at += padded
       return new kind(copy.buffer, 0, count) as InstanceType<typeof kind>
     },
     done() {
@@ -156,7 +157,11 @@ function opened<H>(bytes: Uint8Array, magic: 'FFIG' | 'FFSH', instead: string): 
 /** Numbers as whole steps from a centre, with the smallest step, a doubling of `finest`, that fits 16 bits. */
 function stepped(values: Float32Array, centre: readonly number[], finest: number): { step: number; ints: Int16Array } {
   let far = 0
-  for (let i = 0; i < values.length; i++) far = Math.max(far, Math.abs(values[i]! - centre[i % centre.length]!))
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i]!
+    if (!Number.isFinite(v)) throw new Error('A figure with NaN or Infinity cannot be packed.')
+    far = Math.max(far, Math.abs(v - centre[i % centre.length]!))
+  }
   let step = finest
   while (Math.round(far / step) > 32767) step *= 2
   const ints = new Int16Array(values.length)
@@ -186,10 +191,14 @@ function packedShapes(part: Part): PackedShapes | undefined {
 }
 
 function shapesOf(packed: PackedShapes, vertices: number, what: string): Part['shapes'] {
+  if (!(Number.isFinite(packed.step) && packed.step > 0))
+    throw new Error(`${what} has no step for its face shapes: it was changed after packing.`)
   let at = 0
   return packed.table.map(([shape, count]) => {
-    if (!(shape >= 0 && shape < SHAPES.length))
+    if (!Number.isInteger(shape) || shape < 0 || shape >= SHAPES.length)
       throw new Error(`${what} has a face shape ${shape}, there are ${SHAPES.length}: it was changed after packing.`)
+    if (!Number.isInteger(count) || count < 0 || at + count > packed.vertices.length)
+      throw new Error(`${what} has invalid face shape counts: it was changed after packing.`)
     const moved = packed.vertices.subarray(at, at + count)
     for (const v of moved)
       if (v >= vertices)
@@ -200,7 +209,16 @@ function shapesOf(packed: PackedShapes, vertices: number, what: string): Part['s
   })
 }
 
-const sum = (table: Table): number => table.reduce((total, [, count]) => total + count, 0)
+function sum(table: Table, what: string): number {
+  if (!Array.isArray(table)) throw new Error(`${what} has an invalid face shape table: it was changed after packing.`)
+  let total = 0
+  for (const entry of table) {
+    if (!Array.isArray(entry) || entry.length !== 2 || !Number.isInteger(entry[1]) || entry[1] < 0)
+      throw new Error(`${what} has an invalid face shape count: it was changed after packing.`)
+    total += entry[1]
+  }
+  return total
+}
 
 /** 16 hex digits that change with any byte: enough to tell one set of shapes from another, not a secret. */
 function hashOf(shapes: PackedShapes): string {
@@ -230,7 +248,10 @@ function readShapes(bytes: Uint8Array): (PackedShapes & { name: string; hash: st
     'hand in what packShapes(figure) gave, the same bytes the figure was packed with.',
   )
   const parts = file.header.parts.map((part) => {
-    const count = sum(part.table)
+    const what = `The face shapes of "${part.name}"`
+    if (!(Number.isFinite(part.step) && part.step > 0))
+      throw new Error(`${what} have no step: they were changed after packing.`)
+    const count = sum(part.table, what)
     return {
       ...part,
       vertices: file.take(Uint16Array, count, `the shapes of "${part.name}"`),
@@ -327,21 +348,33 @@ export function packFigure(figure: Figure, options: PackOptions = {}): Uint8Arra
 function skeletonOf(header: FigureHeader, bones: Float64Array): Skeleton {
   const { names, parents } = header.joints
   const { follows, driver } = header.skinning
+  if (!Array.isArray(names) || !Array.isArray(parents) || names.length !== parents.length)
+    throw new Error('This figure has mismatched joint lists: it was changed after packing.')
+  if (!Array.isArray(follows) || !Array.isArray(driver) || follows.length !== driver.length)
+    throw new Error('This figure has mismatched skinning lists: it was changed after packing.')
   parents.forEach((parent, j) => {
-    if (!(parent >= -1 && parent < j))
+    if (!Number.isInteger(parent) || !(parent >= -1 && parent < j))
       throw new Error(`Joint "${names[j]}" of this figure hangs on a joint after it: it was changed after packing.`)
   })
   follows.forEach((joint, s) => {
-    if (!(joint >= 0 && joint < names.length && driver[s]! >= -1 && driver[s]! < names.length))
+    const drv = driver[s]!
+    if (
+      !Number.isInteger(joint) ||
+      !Number.isInteger(drv) ||
+      !(joint >= 0 && joint < names.length && drv >= -1 && drv < names.length)
+    )
       throw new Error('This figure moves vertices with a joint it has not: it was changed after packing.')
   })
   const drapes = new Map(header.drapes ?? [])
   for (const [s, { on, lines }] of drapes) {
-    const known = (j: number) => j >= 0 && j < names.length
-    if (!(s >= 0 && s < follows.length && on >= -1 && on < follows.length))
+    const known = (j: number) => Number.isInteger(j) && j >= 0 && j < names.length
+    if (!Number.isInteger(s) || !Number.isInteger(on) || !(s >= 0 && s < follows.length && on >= -1 && on < s))
       throw new Error('This figure hangs cloth on a joint it has not: it was changed after packing.')
-    if (!lines.every(({ from, to, by }) => known(from) && known(to) && known(by)))
+    if (!Array.isArray(lines) || !lines.every(({ from, to, by }) => known(from) && known(to) && known(by)))
       throw new Error('This figure lays cloth over a joint it has not: it was changed after packing.')
+    const long = (from: number, to: number) => [0, 1, 2].some((axis) => bones[from * 6 + axis] !== bones[to * 6 + axis])
+    if (!lines.length || !lines.every(({ from, to, less }) => Number.isFinite(less) && long(from, to)))
+      throw new Error('This figure has cloth that no line of some length pushes: it was changed after packing.')
   }
   return {
     joints: names.map((name, j) => ({
@@ -407,7 +440,7 @@ export function unpackFigure(bytes: Uint8Array, shapes?: Uint8Array): Figure {
         )
       own = shapesOf(found, n, what)
     } else if (part.shapes) {
-      const count = sum(part.shapes.table)
+      const count = sum(part.shapes.table, what)
       own = shapesOf(
         {
           ...part.shapes,

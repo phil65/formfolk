@@ -50,7 +50,7 @@ export function solidSheet(body: Body, piece: Solid, under: Float32Array): Sheet
     n[2] * side[0] - n[0] * side[2],
     n[0] * side[1] - n[1] * side[0],
   ] as const
-  const base = under[v]! + 0.0003
+  const base = Math.max('box' in piece.shape ? piece.out : 0, under[v]! + 0.0003)
   const [wide, tall] =
     'disc' in piece.shape ? [piece.shape.disc, piece.shape.disc] : [piece.shape.box[0] / 2, piece.shape.box[1] / 2]
   const thick = 'disc' in piece.shape ? piece.out : piece.shape.box[2]

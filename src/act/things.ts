@@ -4,7 +4,7 @@ import { poseOf } from './body.js'
 import { type Carry, graspOf } from './grasp.js'
 import { comingTo } from './coming.js'
 import { type Coming, gripIn, type Hold, putAt, PUTTING, type Spot, type Swung, TAKING, thingIn } from './holding.js'
-import { forward, headingOf, yaw } from './math.js'
+import { forward, headingOf, isPlace, yaw } from './math.js'
 import type { Side } from './rig.js'
 import { freely, hangsBy, looksAt, swungBy, whileAsked } from './swing.js'
 import type { Told } from './told.js'
@@ -45,7 +45,6 @@ const n = (x: number) => String(Math.round(x * 100) / 100)
 const place = (p: readonly number[]) => `[${p.map(n).join(', ')}]`
 const other = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 const endOf = (hold: Hold) => hold.put?.down ?? Infinity
-const isPlace = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
 
 /** How many poses are being made right now, of anybody: a look may ask for a thing while one is. */
 let making = 0

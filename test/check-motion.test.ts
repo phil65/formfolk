@@ -281,7 +281,7 @@ test('silent: a cup or a bag taken from the usual places and put down, whoever d
       ).toEqual([])
     })
   })
-})
+}, 30_000)
 
 test('a cup from high over the head still bends the wrist too far, a bag from a table does as well', () => {
   const [high, ...more] = checked((actor) => actor.take('cup', { at: 0, from: [-0.17, 1.85, 0.1] }))

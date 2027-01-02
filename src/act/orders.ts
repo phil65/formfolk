@@ -2,14 +2,16 @@ import { type PoseName, POSES } from '../figure/pose.js'
 import type { Vec3 } from '../figure/types.js'
 import { type ShapeName, SHAPES } from '../model/names.js'
 import type { Actor } from './actor.js'
+import { needHeading, needPlace, optNumber } from './asked.js'
 import { type Feeling, FEELING_NAMES } from './feelings.js'
 import { type Gait, GAITS } from './gaits.js'
 import { type Gesture, type GestureName, GESTURE_NAMES } from './gestures.js'
 import type { Carry } from './grasp.js'
 import { HAND_SHAPE_NAMES } from './hands.js'
-import { EASES, headingOf, near } from './math.js'
+import { EASES, finite, headingOf, isPlace, near } from './math.js'
 import type { Side } from './rig.js'
 import { putOrder, takeOrder } from './things-told.js'
+import { toldOf } from './told.js'
 import type { Seat } from './types.js'
 
 interface When {
@@ -41,7 +43,7 @@ export type Order =
   | { sit: null | (When & { height?: number; on?: Seat }) }
   | { stand: null | { at?: number } }
   | { feel: Feeling | 'calm' | (When & { name: Feeling | 'calm'; value?: number; rise?: number; fall?: number }) }
-  | { face: When & { shape: ShapeName; amount?: number } }
+  | { face: When & { shape: ShapeName; amount?: number; rise?: number; fall?: number } }
   | { gesture: GestureName | (When & { name: GestureName; hand?: Side }) | (When & Gesture & { hand?: Side }) }
   | { point: Vec3 | (When & { to: Vec3; hand?: Side }) }
   | { reach: Vec3 | (When & { to: Vec3; hand?: Side }) }
@@ -60,7 +62,7 @@ export type Order =
           }
     }
   | { put: { thing: string; to: Vec3; at?: number } }
-  | { pose: PoseName | 'none' | (When & { name: PoseName | 'none'; blend?: number }) }
+  | { pose: PoseName | 'none' | null | (When & { name: PoseName | 'none'; blend?: number }) }
   | { say: string | { text: string; speed?: number; at?: number } }
 
 export const ORDER_NAMES = [
@@ -77,14 +79,8 @@ const s = (n: number) => `${Math.round(n * 10) / 10} s`
 const m = (n: number) => `${Math.round(n * 100) / 100} m`
 const place = (p: Vec3) => `[${p.map((n) => Math.round(n * 100) / 100).join(', ')}]`
 const degrees = (n: number) => `${Math.round(-near(0, -n))}°`
-const isPlace = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number')
 const fields = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
-
-function needPlace(order: string, field: string, v: unknown): Vec3 {
-  if (isPlace(v)) return v
-  throw new Error(`${order} needs ${field}: a place as three numbers in metres, [x, y, z] with y up, like [0, 0, 2]`)
-}
 
 const GO_FIELDS = ['to', 'via', 'gap', 'gait', 'speed', 'seconds', 'turn', 'facing', 'at']
 
@@ -100,22 +96,34 @@ function checkGo(o: Record<string, unknown>): void {
       'turn in go is false (they step back or aside and go on facing where they face) or true (they turn towards the way first): for what they face when they are there write facing',
     )
   }
+  if (o.via !== undefined && (!Array.isArray(o.via) || ![...o.via].every(isPlace))) {
+    throw new Error('go.via must be a list of places [x, y, z] in metres, like [[0, 0, 1], [1, 0, 2]]')
+  }
+  if (o.facing !== undefined) needHeading('go', 'facing', o.facing)
+  optNumber('go', 'gap', o.gap)
+  optNumber('go', 'speed', o.speed)
+  optNumber('go', 'seconds', o.seconds)
 }
 
-/** How they stepped on a straight way that ends then, in words, and what they faced: nothing when they went ahead. */
-function unturned(actor: Actor, from: Vec3, at: number, ends: number): string | undefined {
+/**
+ * How they stepped on a straight way between two seconds, in words, and what they faced: nothing when they went ahead.
+ * It begins where the way does: a way before it may pass the same places.
+ */
+function unturned(actor: Actor, from: Vec3, begins: number, ends: number): string | undefined {
   const last = actor.placeAt(ends)
   const [x, , z] = last.at
   const [dx, dz] = [x - from[0], z - from[2]]
   const half = Math.hypot(dx, dz) / 2
   if (half < 0.01) return undefined
-  let t = ends
-  const left = () => {
-    const [px, , pz] = actor.placeAt(t).at
-    return Math.hypot(px - x, pz - z)
+  let low = begins
+  let high = ends
+  for (let i = 0; i < 30; i++) {
+    const mid = (low + high) / 2
+    const [px, , pz] = actor.placeAt(mid).at
+    if (Math.hypot(px - x, pz - z) < half) high = mid
+    else low = mid
   }
-  while (t > at && left() < half) t -= 0.02
-  const { facing } = actor.placeAt(t)
+  const { facing } = actor.placeAt((low + high) / 2)
   const off = near(0, headingOf(dx, dz) - facing)
   if (Math.abs(off) <= 60) return undefined
   const aside = off > 0 ? 'to their left' : 'to their right'
@@ -158,8 +166,8 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
   const name = names[0] as (typeof ORDER_NAMES)[number]
   const given = (order as Record<string, unknown>)[name]
   const o = fields(given)
-  const at = typeof o.at === 'number' ? o.at : now
-  const until = typeof o.until === 'number' ? o.until : undefined
+  const at = optNumber(name, 'at', o.at) ?? (finite(now) ? now : optNumber(name, 'at', now)!)
+  const until = optNumber(name, 'until', o.until)
   const who = actor.figure.name ?? 'The person'
   const lasting = until === undefined ? 'from then on' : `until ${s(until)}`
   const hand = o.hand === 'left' || o.hand === 'right' ? o.hand : undefined
@@ -169,6 +177,7 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
       const gait = (o.gait as Gait | undefined) ?? 'walk'
       checkGo(o)
       const { at: from } = actor.placeAt(Math.max(at, actor.busyUntil))
+      const begins = Math.max(at, toldOf(actor)?.legs.free ?? at)
       const ends = actor.go({
         ...(o as { gait?: Gait; speed?: number; seconds?: number; turn?: boolean; gap?: number; via?: Vec3[] }),
         at,
@@ -177,15 +186,15 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
         facing: o.facing as number | Vec3 | undefined,
       })
       const far = Math.hypot(to[0] - from[0], to[2] - from[2])
-      const how = o.via === undefined ? unturned(actor, from, at, ends) : undefined
+      const how = o.via === undefined ? unturned(actor, from, begins, ends) : undefined
       const text = how
         ? `${who} goes to ${place(to)}, about ${m(far)}, and ${how}`
         : `${who} goes to ${place(to)} at a ${gait}, about ${m(far)}`
       return { text: `${text}; there at ${s(ends)}.`, ends }
     }
     case 'turn': {
-      const to = typeof given === 'number' || isPlace(given) ? given : (o.to as number | Vec3)
-      if (typeof to !== 'number' && !isPlace(to))
+      const to = finite(given) || isPlace(given) ? given : (o.to as number | Vec3)
+      if (!finite(to) && !isPlace(to))
         throw new Error('turn needs to: degrees (0 looks along +z, positive turns to +x) or a place [x, y, z]')
       const ends = actor.turn({ at, to, seconds: o.seconds as number | undefined })
       return { text: `${who} turns to ${typeof to === 'number' ? `${to}°` : place(to)}; done at ${s(ends)}.`, ends }
@@ -196,9 +205,11 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
         actor.look(to, { at, until })
         return { text: `${who} looks at ${place(to)} from ${s(at)}, ${lasting}.`, ends: until ?? at }
       }
-      if (typeof o.facing === 'number') {
-        actor.look({ facing: o.facing, up: typeof o.up === 'number' ? o.up : 0 }, { at, until })
-        return { text: `${who} looks towards ${o.facing}° from ${s(at)}, ${lasting}.`, ends: until ?? at }
+      const facing = optNumber('look', 'facing', o.facing)
+      if (facing !== undefined) {
+        const up = optNumber('look', 'up', o.up) ?? 0
+        actor.look({ facing, up }, { at, until })
+        return { text: `${who} looks towards ${facing}° from ${s(at)}, ${lasting}.`, ends: until ?? at }
       }
       if (given === null || to === null) {
         actor.look(null, { at })
@@ -209,18 +220,19 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
       )
     }
     case 'sit': {
-      const height = typeof o.height === 'number' ? o.height : undefined
+      const height = optNumber('sit', 'height', o.height)
       const on = o.on as Seat | undefined
-      if (on && (!isPlace(on.at) || typeof on.facing !== 'number')) {
+      if (on && (!isPlace(on.at) || !finite(on.facing))) {
         throw new Error(
           'sit on a seat needs on: { at: [x, height, z], facing: degrees }: the middle of the seat, and where one looks who sits on it',
         )
       }
-      const seated = actor.sit({ at, until, height, on })
+      const seated = actor.sit({ at, height, on })
+      const ends = until === undefined ? seated : actor.stand({ at: Math.max(until, seated) })
       const up = until === undefined ? 'stays seated until { stand: {} }' : `gets up at ${s(Math.max(until, seated))}`
       return {
         text: `${who} sits down, seated at ${s(seated)}; ${up}.`,
-        ends: until === undefined ? seated : actor.busyUntil,
+        ends,
       }
     }
     case 'stand': {
@@ -233,18 +245,23 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
         actor.calm({ at })
         return { text: `${who} is calm from ${s(at)}: the feelings told before fade.`, ends: at }
       }
-      const value = typeof o.value === 'number' ? o.value : 1
+      const value = optNumber('feel', 'value', o.value) ?? 1
       actor.feel(feeling as Feeling, value, {
         at,
         until,
-        rise: o.rise as number | undefined,
-        fall: o.fall as number | undefined,
+        rise: optNumber('feel', 'rise', o.rise),
+        fall: optNumber('feel', 'fall', o.fall),
       })
       return { text: `${who} feels ${feeling} (${value}) from ${s(at)}, ${lasting}.`, ends: until ?? at }
     }
     case 'face': {
-      const amount = typeof o.amount === 'number' ? o.amount : 1
-      actor.face(o.shape as ShapeName, amount, { at, until })
+      const amount = optNumber('face', 'amount', o.amount) ?? 1
+      actor.face(o.shape as ShapeName, amount, {
+        at,
+        until,
+        rise: optNumber('face', 'rise', o.rise),
+        fall: optNumber('face', 'fall', o.fall),
+      })
       const shape = SHAPES.indexOf(o.shape as ShapeName)
       // Asked for by hand and not there: nothing would show, and nobody would know why.
       if (!actor.figure.parts.some(({ shapes }) => shapes.some((one) => one.shape === shape))) {
@@ -285,12 +302,15 @@ export function tell(actor: Actor, order: Order, now = 0): Answer {
     case 'put':
       return putOrder(actor, o, at)
     case 'pose': {
-      const pose = (typeof given === 'string' ? given : o.name) as PoseName | 'none'
-      if (pose === 'none' || pose === undefined) {
+      if (given === null || given === 'none' || o.name === 'none') {
         actor.pose(null, { at })
         return { text: `${who} lets go of the pose at ${s(at)}.`, ends: at }
       }
-      actor.pose(pose, { at, until, blend: o.blend as number | undefined })
+      const pose = (typeof given === 'string' ? given : o.name) as PoseName | undefined
+      if (typeof pose !== 'string') {
+        throw new Error(`pose needs name: one of ${Object.keys(POSES).join(', ')}, or "none" to let go`)
+      }
+      actor.pose(pose, { at, until, blend: optNumber('pose', 'blend', o.blend) })
       return { text: `${who} takes the pose "${pose}" from ${s(at)}, ${lasting}.`, ends: until ?? at }
     }
     case 'say': {

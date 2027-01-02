@@ -1,12 +1,13 @@
 import { type PoseName, POSES } from '../figure/pose.js'
 import type { Figure, Pose, Vec3 } from '../figure/types.js'
 import { type ShapeName, SHAPES } from '../model/names.js'
+import { needHeading, needNumber, needPlace, needSpan, needWhere, optNumber } from './asked.js'
 import { headBy } from './body.js'
 import { type Feeling, FEELING_NAMES } from './feelings.js'
 import { type Gait, MANNERS } from './gaits.js'
 import { type Gesture, type GestureName, GESTURE_NAMES, GESTURES, type Made, makeGesture } from './gestures.js'
 import { checkSeconds, Legs } from './legs.js'
-import { headingOf, leftward, near } from './math.js'
+import { finite, headingOf, leftward, near } from './math.js'
 import { rigOf, seatHeight, type Side } from './rig.js'
 import { speechOf } from './say.js'
 import { poseBy, putBy, takeBy, type TakeOptions, thingBy, type ThingNow, thingsOf } from './things.js'
@@ -169,6 +170,13 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       return busy
     },
     go({ at, to, via = [], gap = 0, gait = 'walk', speed, seconds, turn, facing }) {
+      needNumber('go', 'at', at)
+      needWhere('go', 'to', to)
+      for (const one of via) needPlace('go', 'via', one)
+      if (facing !== undefined) needHeading('go', 'facing', facing)
+      if (!finite(gap) || gap < 0) {
+        throw new Error(`gap can not be ${gap}: write metres from 0 up (how far before to they stop), or leave gap out`)
+      }
       const here = legs.last
       const from = Math.max(at, legs.free)
       const goal = placed(to, from)
@@ -181,6 +189,8 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       return until(facing === undefined ? there : actor.turn({ at: there, to: facing }))
     },
     turn({ at, to, seconds }) {
+      needNumber('turn', 'at', at)
+      needHeading('turn', 'to', to)
       checkSeconds(seconds)
       const here = legs.last
       const from = Math.max(at, legs.free)
@@ -189,6 +199,11 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       return until(legs.turn(at, near(here.heading, heading), seconds))
     },
     look(where, o) {
+      needSpan('look', o)
+      if (where !== null && typeof where === 'object' && 'facing' in where) {
+        needNumber('look', 'facing', where.facing)
+        optNumber('look', 'up', where.up)
+      } else if (where !== null) needWhere('look', 'a direction or', where)
       told.looks.push({ where, ...span(o) })
       const times = new Set<number>()
       for (const look of told.looks) {
@@ -199,31 +214,48 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       return actor
     },
     sit({ at, until: up, height, on }) {
+      needSpan('sit', { at, until: up })
+      optNumber('sit', 'height', height)
+      if (on) {
+        needPlace('sit', 'on.at', on.at)
+        needNumber('sit', 'on.facing', on.facing)
+      }
       const seat = on && { x: on.at[0], y: on.at[1], z: on.at[2], heading: on.facing }
       const seated = legs.sit(at, height ?? seatHeight(rig), seat)
       if (up !== undefined) return (until(legs.stand(Math.max(up, seated))), seated)
       return until(seated)
     },
     stand({ at }) {
+      needNumber('stand', 'at', at)
       return until(legs.stand(at))
     },
     feel(feeling, value, o) {
       known('feeling', feeling, FEELING_NAMES)
+      needSpan('feel', o)
+      needNumber('feel', 'value', value)
+      optNumber('feel', 'rise', o.rise)
+      optNumber('feel', 'fall', o.fall)
       const rise = o.rise ?? 0.4
       told.feelings.push({ name: feeling, value, rise, fall: o.fall ?? rise * 1.6, ...span(o) })
       return actor
     },
     calm({ at }) {
+      needNumber('calm', 'at', at)
       for (const feeling of told.feelings) feeling.until = Math.max(feeling.at, Math.min(feeling.until, at))
       return actor
     },
     face(shape, amount, o) {
       known('shape of the face', shape, SHAPES)
+      needSpan('face', o)
+      needNumber('face', 'amount', amount)
+      optNumber('face', 'rise', o.rise)
+      optNumber('face', 'fall', o.fall)
       const rise = o.rise ?? 0.2
       told.faces.push({ shape: SHAPES.indexOf(shape), amount, rise, fall: o.fall ?? rise, ...span(o) })
       return actor
     },
     gesture(which, o) {
+      needSpan('gesture', o)
       let gesture: Made
       if (typeof which === 'string') {
         known('gesture', which, GESTURE_NAMES)
@@ -240,12 +272,16 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
     },
     point(where, o) {
       const { hand, at } = o
+      needSpan('point', o)
+      needWhere('point', 'to', where)
       const side = () => hand ?? nearer(where, at)
       told.points.push({ where, side, at, until: until(o.until ?? at + 2) })
       return actor
     },
     reach(where, o) {
       const { hand, at } = o
+      needSpan('reach', o)
+      needWhere('reach', 'to', where)
       told.reaches.push({ where, side: () => hand ?? nearer(where, at), ...span(o) })
       return actor
     },
@@ -256,6 +292,8 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
     },
     put: (thing, o) => until(putBy(told, thing, o)),
     pose(which, o) {
+      needSpan('pose', o)
+      optNumber('pose', 'blend', o.blend)
       if (which === null) {
         for (const pose of told.poses) pose.until = Math.max(pose.at, Math.min(pose.until, o.at))
         return actor
@@ -265,6 +303,7 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       return actor
     },
     say(text, { at, speed }) {
+      needNumber('say', 'at', at)
       const speech = speechOf(text, at, speed)
       told.speeches.push(speech)
       return until(speech.to)

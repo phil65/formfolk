@@ -23,7 +23,6 @@ import {
   GESTURE_NAMES,
   type Order,
   ordersGuide,
-  tell,
   type Where,
 } from '../src/act/index.js'
 import {
@@ -33,6 +32,7 @@ import {
   grownOf,
   jointsOf,
   judge,
+  needsModel,
   type Person,
   type Pose,
   posed,
@@ -43,6 +43,7 @@ import {
   type Vec3,
 } from '../src/index.js'
 import { type FigureObject, figureObject, type FigureObjectOptions, placeThing } from '../src/three/index.js'
+import { tellOne } from './one.js'
 import { dispose, KINDS, PLACES } from './things.js'
 
 export type Shading = NonNullable<FigureObjectOptions['shading']>
@@ -351,7 +352,7 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     const fields = name ? (given as Record<string, unknown>)[name] : undefined
     const inner =
       fields && typeof fields === 'object' && !Array.isArray(fields) ? (fields as Record<string, unknown>) : {}
-    const said = typeof fields === 'string' ? fields : inner.name
+    const said = typeof fields === 'string' ? fields : name === 'pose' && fields === null ? 'none' : inner.name
     if (name === 'look') {
       const to = typeof fields === 'string' ? fields : inner.to
       if (typeof to === 'string') {
@@ -365,15 +366,8 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
         return `They look at the ${to.replace(/^the /, '')} from now on.`
       }
     }
-    // On the page one feeling and one pose at a time: the one before fades when the new one comes. Only for an order
-    // that will be taken: a wrong name must not end what they do now.
-    const from = typeof inner.at === 'number' ? inner.at : at
-    const feels = name === 'feel' && typeof said === 'string' && (FEELING_NAMES as readonly string[]).includes(said)
-    if (feels && said !== 'calm' && inner.until === undefined) actor.calm({ at: from })
-    if (name === 'pose' && typeof said === 'string' && (said === 'stand' || said in POSES)) {
-      actor.pose(null, { at: from })
-    }
-    const answer = tell(actor, (name === 'pose' && said === 'stand' ? { pose: 'none' } : given) as Order, at)
+    const stands = name === 'pose' && said === 'stand'
+    const answer = tellOne(actor, (stands ? { pose: { ...inner, name: 'none' } } : given) as Order, at)
     if (name === 'look') doing.looks = fields === null || inner.to === null ? 'nothing' : 'a place'
     if (name === 'feel' && typeof said === 'string' && inner.until === undefined) doing.feeling = said
     if (name === 'pose' && typeof said === 'string' && inner.until === undefined)
@@ -476,9 +470,11 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     guide: GUIDE,
     judge: judged,
     show(person) {
+      // Kept only once it has grown: another shading grows again who is there.
+      const next = buildFigure(person, shading === 'flat' && coarse ? coarse : model)
+      grew = needsModel(person) ? grownOf(model, person) : undefined
+      figure = next
       shown = person
-      figure = buildFigure(person, shading === 'flat' && coarse ? coarse : model)
-      grew = grownOf(model, person)
       recast()
       regrow()
       if (framed) look(viewName)
@@ -486,9 +482,10 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     },
     grown(path) {
       const [group, name] = path
-      if (!grew || typeof name !== 'string') return undefined
+      if (typeof name !== 'string') return undefined
       // A puppet has its height from the text; the rest of its body is no measure that could be written there.
       if (figure?.model === PUPPET && group === 'body') return name === 'height' ? figure.measures.height : NaN
+      if (!grew) return undefined
       if (group === 'body') return (grew.body as Record<string, number>)[name]
       if (group === 'face') return (grew.face as Record<string, number>)[name]
       return undefined

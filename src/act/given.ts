@@ -1,6 +1,6 @@
 import { JOINTS } from '../model/names.js'
 import { FINGERS, HAND_SHAPE_NAMES } from './hands.js'
-import { EASES } from './math.js'
+import { EASES, finite, isPlace } from './math.js'
 
 const EXAMPLE =
   '{ seconds: 2, keys: [{ at: 0.3, reach: { right: { at: [0.1, 0.25, 0.3], palm: [0, 0, 1] } } }, { at: 0.7, reach: { right: { at: [0.1, 0.25, 0.3], palm: [0, 0, 1] } } }] }'
@@ -11,9 +11,7 @@ const ARM = ['shoulder', 'arm', 'elbow', 'hand']
 
 const fields = (v: unknown): Record<string, unknown> | undefined =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined
-const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
-const three = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every(number)
-const way = (v: unknown): boolean => three(v) && Math.hypot(...v) > 1e-6
+const way = (v: unknown): boolean => isPlace(v) && Math.hypot(...v) > 1e-6
 const unknown = (where: string, given: Record<string, unknown>, names: readonly string[]): string[] => {
   const wrong = Object.keys(given).filter((name) => !names.includes(name))
   return wrong.length ? [`${where} has no ${wrong.join(', ')}. Its fields: ${names.join(', ')}`] : []
@@ -37,7 +35,7 @@ function fingersWrong(where: string, given: unknown): string[] {
   const out = unknown(where, hand, FINGERS)
   for (const [finger, shape] of Object.entries(hand)) {
     const { bend, spread } = fields(shape) ?? {}
-    const sound = number(shape) || (three(bend) && (spread === undefined || number(spread)))
+    const sound = finite(shape) || (isPlace(bend) && (spread === undefined || finite(spread)))
     if (!sound)
       out.push(`${where}.${finger} is a number from 0 (straight) to 1 (closed), or { bend: [a, b, c], spread }`)
   }
@@ -49,7 +47,7 @@ function placeWrong(where: string, side: string, given: unknown): string[] {
   const like = `like { at: [0, 0.1, 0.3], from: "spine_3", fingers: [0, 1, 0], palm: [0, 0, 1] }`
   if (!place) return [`${where} is where the ${side} hand is, ${like}`]
   const out = unknown(where, place, PLACE)
-  if (!three(place.at)) {
+  if (!isPlace(place.at)) {
     out.push(
       `${where} needs at: metres to their left, up and forward from the joint \`from\` (the chest without), ${like}`,
     )
@@ -91,10 +89,10 @@ function keyWrong(where: string, given: unknown, before: number): string[] {
     }
     for (const [named, to] of Object.entries(joints)) {
       out.push(...joint(`${where}.${name}`, named))
-      if (name === 'aims' ? !way(to) : !three(to)) out.push(`${where}.${name}.${named} is ${what}, as three numbers`)
+      if (name === 'aims' ? !way(to) : !isPlace(to)) out.push(`${where}.${name}.${named} is ${what}, as three numbers`)
     }
   }
-  if (key.head !== undefined && !three(key.head)) {
+  if (key.head !== undefined && !isPlace(key.head)) {
     out.push(`${where}.head is three numbers of degrees: down, to their left, tilted to their left`)
   }
   for (const name of ['reach', 'hands']) {
@@ -136,7 +134,8 @@ export function checkGesture(given: unknown): string[] {
   }
   if (!Array.isArray(keys) || !keys.length) return [...out, `A gesture needs keys: at least one, like ${EXAMPLE}`]
   let before = -1
-  keys.forEach((key, at) => {
+  // Spread: `forEach` passes over the holes of a list.
+  ;[...keys].forEach((key, at) => {
     out.push(...keyWrong(`keys[${at}]`, key, before))
     const time = fields(key)?.at
     if (typeof time === 'number') before = time

@@ -47,7 +47,19 @@ function update(): void {
     report = `Not grown, the text has errors:\n${lines.join('\n')}`
     return
   }
-  const grew = view ? view.show(read.value as Person) : 'The text is fine.'
+  let grew = 'The text is fine.'
+  if (view) {
+    try {
+      grew = view.show(read.value as Person)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      source.classList.add('bad')
+      list([], message)
+      sliders.refresh(read.value)
+      report = `Not grown: ${message}`
+      return
+    }
+  }
   // After growing: a slider of a field the text leaves out shows what the body came out with.
   sliders.refresh(read.value)
   describe.textContent = grew

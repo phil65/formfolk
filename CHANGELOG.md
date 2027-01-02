@@ -16,8 +16,21 @@
   `runWearProgram`, `tryWearProgram`, `wearProgramsOf`, `wearGuide()` (`docs/wear.md`), `buildFigure(person, model, { wear })`,
   `scripts/try-wear.ts`, and three standalone examples in `examples/wear/` (`cape.wear.ts`, `pleated-dress.wear.ts`,
   `kimono.wear.ts`).
-- Reusable modular garment component builders exported from `src/wear/` (`NECK_SPECS`, `collarPiece`, `lapelPiece`,
+- Reusable modular garment component builders in `src/wear/components.ts` (`NECK_SPECS`, `collarPiece`, `lapelPiece`,
   `skirtRings`, `tailRings`, `waistbandPieces`, `buttonPieces`).
+- An order with a number that is none (`NaN`, a place with a hole, a `blend` of "slow") is refused with what to write instead,
+  by `tell` and by an actor's own methods, before anything of it is kept. Until now the pose came out as `NaN`. `{ pose: {} }`
+  is refused, too: `{ pose: null }` or `"none"` lets go.
+- The type `Order` has `rise` and `fall` of `face`, which `tell` hears now, and `{ pose: null }`.
+- A speech needs a `speed` above 0, and `gap` of `go` is 0 or more. `sit` with `until` answers when they stand again, also if
+  something else is told for later.
+- A garment's `ease` also takes `height` and `around`, and without any of them widens all of the limb. Two of `along`, `level`
+  and `height` at once are refused: until now one of them was lost. A `disc` needs an `out` of 1 mm, a `box` lies `out` over
+  the skin.
+- `unpackFigure` refuses a figure whose cloth, joints or face shapes were broken on the way, instead of drawing `NaN`.
+- `FigureObject.dispose` frees the shapes it made, and leaves those of meshes that a host hung on the figure.
+- The JSON Schema of a person refuses `open` on a shirt, a `shaft` on low shoes and more than 40 `values`, as the check does.
+- On the test page a person that does not grow or an order that is refused leaves what there is as it is.
 
 ## [0.13.0] - 2026-12-30
 

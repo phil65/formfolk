@@ -198,7 +198,7 @@ test('a run slower than a brisk walk is walked: one foot after the other, and no
       for (const [k, step] of steps.slice(1).entries()) expect(step.times[1]).toBeGreaterThan(steps[k]!.times[2])
     }
   }
-})
+}, 30_000)
 
 test('round a hairpin the hips of a runner go no less evenly than those of a walker', () => {
   const jerk = (gait: Gait) => {

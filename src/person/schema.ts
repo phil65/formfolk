@@ -18,16 +18,28 @@ function objectOf(shape: Shape, needed: readonly string[] = []): JsonSchema {
 
 function personSchema(): JsonSchema {
   const { properties, ...rest } = objectOf(PERSON)
+  const setKinds = (obj: JsonSchema, kinds: readonly string[]): JsonSchema => {
+    const props = obj.properties as Record<string, JsonSchema>
+    return { ...obj, properties: { ...props, kind: { ...props.kind, enum: [...kinds] } } }
+  }
   const garments = Object.entries(WEAR).flatMap(([sort, shape]) => {
+    if (sort === 'top') {
+      const { open: _open, ...closedFields } = shape as typeof WEAR.top
+      return [
+        setKinds(objectOf(closedFields, ['kind']), ['shirt', 'sweater']),
+        setKinds(objectOf(shape, ['kind']), ['jacket', 'coat']),
+      ]
+    }
     if (sort === 'bottom') {
       const { pleats: _pleats, ...trouserFields } = shape as typeof WEAR.bottom
-      const skirtShape = objectOf(shape, ['kind'])
-      const trouserShape = objectOf(trouserFields, ['kind'])
-      const setKind = (obj: JsonSchema, kind: string): JsonSchema => {
-        const props = obj.properties as Record<string, JsonSchema>
-        return { ...obj, properties: { ...props, kind: { ...props.kind, enum: [kind] } } }
-      }
-      return [setKind(trouserShape, 'trousers'), setKind(skirtShape, 'skirt')]
+      return [setKinds(objectOf(trouserFields, ['kind']), ['trousers']), setKinds(objectOf(shape, ['kind']), ['skirt'])]
+    }
+    if (sort === 'shoes') {
+      const { shaft: _shaft, ...lowFields } = shape as typeof WEAR.shoes
+      return [
+        setKinds(objectOf(lowFields, ['kind']), ['shoes', 'sandals']),
+        setKinds(objectOf(shape, ['kind']), ['boots']),
+      ]
     }
     return [objectOf(shape, sort === 'custom' ? ['kind', 'from'] : ['kind'])]
   })
