@@ -20,6 +20,7 @@ import {
   LOOKS,
   MEASURE_NAMES,
   MEASURES,
+  MOST_WEAR,
   ONLY,
   PERSON,
   type Shape,
@@ -346,7 +347,7 @@ function orderErrors(wear: Garment[]): Problem[] {
 }
 
 function wearErrors(wear: unknown): Problem[] {
-  if (!Array.isArray(wear)) return []
+  if (!Array.isArray(wear) || wear.length > MOST_WEAR) return []
   const items = Array.from(wear).flatMap((item, i) => garmentErrors(item, ['wear', i]))
   return items.length ? items : orderErrors(wear as Garment[])
 }

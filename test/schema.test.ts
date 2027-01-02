@@ -33,6 +33,8 @@ function broken(value: unknown, schema: JsonSchema, at = 'person'): string[] {
   }
   if (type !== 'object') return []
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return wrong('object')
+  if (typeof schema.maxProperties === 'number' && Object.keys(value).length > schema.maxProperties)
+    return wrong('maxProperties')
   const fields = (properties ?? {}) as Record<string, JsonSchema>
   return [
     ...((required ?? []) as string[]).flatMap((key) => (key in value ? [] : wrong(`needs ${key}`))),
@@ -104,6 +106,14 @@ test('the schema refuses what the check refuses, as far as a schema can', () => 
     { hair: { style: 'ponytails' } },
     { wear: [{ kind: 'gloves' }] },
     { wear: [{ kind: 'trousers', sleeves: 1 }] },
+    { wear: [{ kind: 'shirt', open: true }] },
+    { wear: [{ kind: 'shoes', shaft: 0.5 }] },
+    {
+      look: {
+        from: 'blocks.figure.ts',
+        values: Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`k${i}`, i])),
+      },
+    },
     { wear: 'shirt' },
     { version: 1 },
     { age: 70 },

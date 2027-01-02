@@ -16,8 +16,10 @@ export const IDENTITY: Quat = [0, 0, 0, 1]
 
 /** A turn by `degrees` about an axis. */
 export function about(axis: Vec3, degrees: number): Quat {
+  const len = length(axis)
+  if (len < 1e-12) return IDENTITY
   const half = (degrees * Math.PI) / 360
-  const [x, y, z] = scaled(unit(axis), Math.sin(half))
+  const [x, y, z] = scaled(axis, Math.sin(half) / len)
   return [x, y, z, Math.cos(half)]
 }
 

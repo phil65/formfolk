@@ -47,6 +47,9 @@ const RESTS: Record<string, number> = { ',': 0.22, ';': 0.3, ':': 0.3, '.': 0.42
 
 /** A text as openings of the mouth, a syllable each: no sounds are made, the lips keep time. */
 export function speechOf(text: string, from: number, speed = 1): Speech {
+  if (!(typeof speed === 'number' && Number.isFinite(speed) && speed > 0)) {
+    throw new Error(`Speech speed can not be ${speed}: write a number above 0 (1 is usual), or leave speed out`)
+  }
   const sounds: Sound[] = []
   let at = from
   for (const word of text.toLowerCase().split(/\s+/).filter(Boolean)) {

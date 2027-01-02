@@ -11,7 +11,8 @@ import {
   GAITS,
   type Gait,
 } from '../src/act'
-import { buildFigure, type Figure, jointsOf, type Pose } from '../src/figure'
+import { bendOf, paceOver, pathThrough } from '../src/act/way'
+import { about, buildFigure, type Figure, jointsOf, type Pose } from '../src/figure'
 import { JOINTS, SHAPES } from '../src/model'
 import { model } from './body'
 
@@ -354,4 +355,46 @@ test('what a review found: a cancelled feeling never shows, a run does not jump,
   second.point([2, 1.4, 0], { at: 5, until: 8 })
   second.turn({ at: 1, to: 180 })
   expect([...second.poseAt(6).turns]).toEqual([...first.poseAt(6).turns])
+})
+
+test('math and order edge cases: non-finite inputs, zero axis/path, say speed, go gap, sit ends, empty pose', () => {
+  // Zero-length axis returns unit identity quaternion.
+  expect(about([0, 0, 0], 90)).toEqual([0, 0, 0, 1])
+  // Zero-length path/pace never produce NaN.
+  expect(paceOver(0, 1, 1, 1, 1)).toEqual({ total: 0, speed: 0, up: 0, down: 0, seconds: 0 })
+  expect(bendOf(pathThrough([[0, 0]], 0))).toBe(0)
+
+  // say speed and go gap reject invalid numbers.
+  expect(() => createActor(anna).say('Hello', { at: 0, speed: 0 })).toThrow(/above 0/)
+  expect(() => createActor(anna).say('Hello', { at: 0, speed: -1 })).toThrow(/above 0/)
+  expect(() => createActor(anna).say('Hello', { at: 0, speed: Number.NaN })).toThrow(/above 0/)
+  expect(() => createActor(anna).go({ at: 0, to: [0, 0, 1], gap: -1 })).toThrow(/from 0 up/)
+  expect(() => createActor(anna).go({ at: 0, to: [0, 0, 1], gap: Number.NaN })).toThrow(/from 0 up/)
+
+  // tell() rejects NaN/Infinity in places and numeric fields, and rejects empty { pose: {} }.
+  const badOrders: unknown[] = [
+    { look: [Number.NaN, 1, 2] },
+    { go: { to: [Number.NaN, 0, 1] } },
+    { go: { to: [0, 0, 1], at: Infinity } },
+    { turn: Number.NaN },
+    { sit: { height: Number.NaN } },
+    { feel: { name: 'happy', value: Number.NaN } },
+    { face: { shape: 'jaw_drop', amount: Infinity } },
+    { pose: {} },
+  ]
+  for (const order of badOrders) {
+    expect(() => tell(createActor(anna), order as Order)).toThrow()
+  }
+
+  // tell() sit with until returns the stand-up completion time, not an unrelated later busyUntil.
+  const seated = createActor(anna, { idle: false })
+  seated.say('A long speech much later in the timeline', { at: 20 })
+  const sitAns = tell(seated, { sit: { at: 0, until: 3 } })
+  expect(sitAns.ends).toBeGreaterThan(4)
+  expect(sitAns.ends).toBeLessThan(6)
+
+  // unturned() on a huge time offset completes promptly via binary search.
+  const back = createActor(anna, { idle: false })
+  const ans = tell(back, { go: { to: [0, 0, -0.4], at: 1e6 } })
+  expect(ans.text).toContain('steps back')
 })

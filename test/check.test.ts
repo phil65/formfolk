@@ -289,3 +289,9 @@ test('a value without an end is said as shortly as any other', () => {
     /got \{"a":\[1,null,"x"\],"b":NaN\}$/,
   )
 })
+
+test('oversized wear array stops at the limit without checking every entry', () => {
+  const problems = checkPerson({ wear: new Array(100_000) })
+  expect(problems).toHaveLength(1)
+  expect(problems[0]!.message).toMatch(/up to 6 garments/)
+})

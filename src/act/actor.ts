@@ -169,6 +169,9 @@ export function createActor(figure: Figure, options: ActorOptions = {}): Actor {
       return busy
     },
     go({ at, to, via = [], gap = 0, gait = 'walk', speed, seconds, turn, facing }) {
+      if (!(typeof gap === 'number' && Number.isFinite(gap) && gap >= 0)) {
+        throw new Error(`gap can not be ${gap}: write metres from 0 up (how far before to they stop), or leave gap out`)
+      }
       const here = legs.last
       const from = Math.max(at, legs.free)
       const goal = placed(to, from)

@@ -248,3 +248,73 @@ test('gzipped for the way: about half, and back', async () => {
   expect(await gunzip(packed)).toBe(packed)
   expect(() => unpackFigure(zipped)).toThrow(/gzipped.*await gunzip\(bytes\)/)
 })
+
+test('tampered headers and non-finite coordinates are refused', () => {
+  const repackHeader = (bytes: Uint8Array, mutate: (header: Record<string, unknown>) => void): Uint8Array => {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    const len = view.getUint32(8, true)
+    const header = JSON.parse(new TextDecoder().decode(bytes.subarray(12, 12 + len))) as Record<string, unknown>
+    mutate(header)
+    const text = new TextEncoder().encode(JSON.stringify(header))
+    const pad = (text.length + 3) & ~3
+    const rest = bytes.subarray(12 + len)
+    const out = new Uint8Array(12 + pad + rest.length)
+    out.set(bytes.subarray(0, 12), 0)
+    out.fill(0x20, 12, 12 + pad)
+    out.set(text, 12)
+    new DataView(out.buffer).setUint32(8, pad, true)
+    out.set(rest, 12 + pad)
+    return out
+  }
+
+  // Self-cyclic / forward drape.on is rejected.
+  expect(() =>
+    unpackFigure(
+      repackHeader(packed, (h) => {
+        const drapes = h.drapes as [number, { on: number }][]
+        drapes[0]![1].on = drapes[0]![0]
+      }),
+    ),
+  ).toThrow(/hangs cloth on a joint it has not/)
+
+  // Mismatched parents length is rejected.
+  expect(() =>
+    unpackFigure(
+      repackHeader(packFigure(tiny), (h) => {
+        ;(h.joints as { parents: number[] }).parents = []
+      }),
+    ),
+  ).toThrow(/mismatched joint lists/)
+
+  // Negative shape count cancelling positive count is rejected.
+  expect(() =>
+    unpackFigure(
+      repackHeader(packFigure(tiny), (h) => {
+        const parts = h.parts as { shapes: { table: [number, number][] } }[]
+        parts[0]!.shapes.table = [
+          [0, 2],
+          [1, -1],
+        ]
+      }),
+    ),
+  ).toThrow(/invalid face shape count/)
+
+  // Non-finite inline shape step is rejected.
+  expect(() =>
+    unpackFigure(
+      repackHeader(packFigure(tiny), (h) => {
+        const parts = h.parts as { shapes: { step: number } }[]
+        parts[0]!.shapes.step = 0
+      }),
+    ),
+  ).toThrow(/no step for its face shapes/)
+
+  // Truncated alignment padding is reported as cut off, not negative extra bytes.
+  const tinyBytes = packFigure(tiny)
+  expect(() => unpackFigure(tinyBytes.subarray(0, tinyBytes.length - 2))).toThrow(/cut off/)
+
+  // Non-finite position fails cleanly at pack time.
+  const bad = structuredClone(tiny)
+  bad.parts[0]!.positions[0] = Infinity
+  expect(() => packFigure(bad)).toThrow(/NaN or Infinity/)
+})

@@ -12,7 +12,7 @@
  * The file is run with a plain `import`, not in a sandbox: only programs you know.
  */
 import { mkdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { parse } from 'yaml'
 import {
@@ -115,7 +115,7 @@ if (values.pictures !== undefined && trial.fine) {
   mkdirSync(values.pictures, { recursive: true })
   const shot = join(import.meta.dir, 'shot.ts')
   const usual = usualValues(options)
-  const custom = { kind: 'custom', from: full, ...(Object.keys(usual).length ? { values: usual } : {}) }
+  const custom = { kind: 'custom', from: basename(full), ...(Object.keys(usual).length ? { values: usual } : {}) }
   const people = [
     JSON.stringify({
       name: 'Woman',

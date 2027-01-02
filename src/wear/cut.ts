@@ -32,12 +32,20 @@ function reachOf(body: Body, piece: Cut, involved: Uint8Array, under: Float32Arr
   for (let v = 0; v < count; v++) if (involved[v]) least[v] = piece.out
   for (const ease of piece.ease ?? []) {
     const limbs = limbsOf(ease.in)
-    const span = ease.in.along ?? ease.in.level
-    if (!span) continue
-    const of = ease.in.along ? facts.along : body.level
+    const span = ease.in.along ?? ease.in.level ?? ease.in.height
+    const around = ease.in.around
+    if (!span && !around) continue
+    const of = ease.in.along ? facts.along : ease.in.level ? body.level : undefined
+    const half = around ? (around[1] - around[0] + (around[1] < around[0] ? 1 : 0)) / 2 : 0
+    const centre = around ? around[0] + half : 0
     for (let v = 0; v < count; v++) {
       if (!involved[v] || !limbs.includes(facts.limb[v]!)) continue
-      least[v]! += ease.out * clamp((of[v]! - span[0]) / (span[1] - span[0]))
+      if (around) {
+        const d = facts.around[v]! - centre
+        if (Math.abs(d - Math.round(d)) > half) continue
+      }
+      const share = span ? clamp(((of ? of[v]! : facts.positions[v * 3 + 1]!) - span[0]) / (span[1] - span[0])) : 1
+      least[v]! += ease.out * share
     }
   }
   const mine: number[] = []

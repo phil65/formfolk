@@ -642,7 +642,17 @@ function readSolid(rawPiece: Record<string, unknown>, path: Path, out: Problem[]
       around,
     }
   }
-  const solidOut = readNumber(rec.out, 0, 0.08, [...path, 'out'], out, 'a number from 0 to 0.08 (metres)') ?? 0
+  const isDisc = 'disc' in shape
+  const minOut = isDisc ? 0.001 : 0
+  const solidOut =
+    readNumber(
+      rec.out,
+      minOut,
+      0.08,
+      [...path, 'out'],
+      out,
+      `a number from ${minOut} to 0.08 (metres)${isDisc ? ' for a disc' : ''}`,
+    ) ?? minOut
   return {
     type: 'solid',
     ...stuff,

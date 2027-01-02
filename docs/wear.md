@@ -309,7 +309,7 @@ export interface Cut extends Stuff {
   neck?: Neckline
   /** Metres over the skin; over a garment under it, it lies a little further out. */
   out: number
-  /** More room: nothing at the start of a region's `along` (or `level`), `out` metres more at its end and beyond. */
+  /** More room: nothing at the start of a region's `along` (or `level` / `height`), `out` metres more at its end and beyond; optional `around` limits which side gets it. */
   ease?: { in: Region; out: number }[]
   /** How often the cloth is smoothed: it then spans hollows instead of clinging. */
   smooth?: number
@@ -345,7 +345,7 @@ export interface Solid extends Stuff {
   shape: { disc: number } | { box: [number, number, number] }
   /** Where: a limb, how far down it and around it. */
   at: { limb: Region['limb']; side?: Side; along: number; around: number }
-  /** Metres over the skin. */
+  /** Metres: thickness of a disc (>= 0.001), or minimum height over the skin for a box. */
   out: number
 }
 

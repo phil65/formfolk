@@ -287,9 +287,9 @@ export function figureObject(figure: Figure, options: FigureObjectOptions = {}):
     },
     dispose() {
       // Paint and ink share a shape: once each.
-      for (const shape of new Set(object.children.map((mesh) => mesh instanceof SkinnedMesh && mesh.geometry))) {
-        if (shape) shape.dispose()
-      }
+      const geometries = new Set<BufferGeometry>()
+      for (const child of object.children) if (child instanceof SkinnedMesh) geometries.add(child.geometry)
+      for (const shape of geometries) shape.dispose()
       for (const material of own) material.dispose()
       skeleton.dispose()
     },

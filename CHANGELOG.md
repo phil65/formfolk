@@ -16,7 +16,7 @@
   `runWearProgram`, `tryWearProgram`, `wearProgramsOf`, `wearGuide()` (`docs/wear.md`), `buildFigure(person, model, { wear })`,
   `scripts/try-wear.ts`, and three standalone examples in `examples/wear/` (`cape.wear.ts`, `pleated-dress.wear.ts`,
   `kimono.wear.ts`).
-- Reusable modular garment component builders exported from `src/wear/` (`NECK_SPECS`, `collarPiece`, `lapelPiece`,
+- Reusable modular garment component builders in `src/wear/components.ts` (`NECK_SPECS`, `collarPiece`, `lapelPiece`,
   `skirtRings`, `tailRings`, `waistbandPieces`, `buttonPieces`).
 
 ## [0.13.0] - 2026-12-30

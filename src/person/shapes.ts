@@ -396,6 +396,13 @@ const lookWords = oneOf(LOOKS, {
   ...{ real: 'natural', realistic: 'natural', human: 'natural', doll: 'puppet', toy: 'puppet' },
 })
 const fileSchema = { type: 'string', pattern: WRITTEN, maxLength: LONGEST_FILE }
+const valuesSchema = {
+  type: 'object',
+  maxProperties: 40,
+  propertyNames: { not: { enum: RESERVED } },
+  additionalProperties: { type: ['string', 'number', 'boolean'] },
+  description: 'Options of the program by their names.',
+}
 /** Its fields, when it has some, are looked at by the check. */
 const look = test(
   `${LOOKS.join(', ')}, a file`,
@@ -407,12 +414,7 @@ const look = test(
         type: 'object',
         properties: {
           from: { ...fileSchema, description: 'The program.' },
-          values: {
-            type: 'object',
-            propertyNames: { not: { enum: RESERVED } },
-            additionalProperties: { type: ['string', 'number', 'boolean'] },
-            description: 'Options of the program by their names.',
-          },
+          values: valuesSchema,
         },
         required: ['from'],
         additionalProperties: false,
@@ -550,13 +552,6 @@ const fit: Field = {
 }
 
 const wearFileSchema = { type: 'string', pattern: WEAR_WRITTEN, maxLength: LONGEST_FILE }
-const valuesSchema = {
-  type: 'object',
-  maxProperties: 40,
-  propertyNames: { not: { enum: RESERVED } },
-  additionalProperties: { type: ['string', 'number', 'boolean'] },
-  description: 'Options of the program by their names.',
-}
 const wearFile = test(
   'a .wear.ts file',
   wearFileSchema,

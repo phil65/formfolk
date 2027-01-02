@@ -91,6 +91,7 @@ export function alongPath(path: Path, metres: number): Place {
 
 /** How much a path bends where it bends most, over a metre of it or what there is: radians a metre. */
 export function bendOf(path: Path): number {
+  if (!(path.total > 1e-9)) return 0
   const parts = Math.ceil(path.total / 0.25)
   const bends = Array.from({ length: parts + 1 }, (_, i) => {
     const metres = (path.total * i) / parts
@@ -126,6 +127,7 @@ const gone = (u: number): number => u * u * u * (1 - u / 2)
 
 /** The pace over `total` metres: a way too short for full speed gets as fast as it can, one of a step still takes `least` seconds. */
 export function paceOver(total: number, speed: number, up: number, down: number, least: number): Pace {
+  if (!(total > 0)) return { total: 0, speed: 0, up: 0, down: 0, seconds: 0 }
   const both = (up + down) / 2
   const share = Math.min(1, Math.sqrt(total / (speed * both)))
   if (share === 1) return { total, speed, up, down, seconds: total / speed + both }

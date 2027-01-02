@@ -33,6 +33,7 @@ import {
   grownOf,
   jointsOf,
   judge,
+  needsModel,
   type Person,
   type Pose,
   posed,
@@ -478,7 +479,7 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     show(person) {
       shown = person
       figure = buildFigure(person, shading === 'flat' && coarse ? coarse : model)
-      grew = grownOf(model, person)
+      grew = needsModel(person) ? grownOf(model, person) : undefined
       recast()
       regrow()
       if (framed) look(viewName)
@@ -486,9 +487,10 @@ export async function createView(canvas: HTMLCanvasElement): Promise<View | unde
     },
     grown(path) {
       const [group, name] = path
-      if (!grew || typeof name !== 'string') return undefined
+      if (typeof name !== 'string') return undefined
       // A puppet has its height from the text; the rest of its body is no measure that could be written there.
       if (figure?.model === PUPPET && group === 'body') return name === 'height' ? figure.measures.height : NaN
+      if (!grew) return undefined
       if (group === 'body') return (grew.body as Record<string, number>)[name]
       if (group === 'face') return (grew.face as Record<string, number>)[name]
       return undefined

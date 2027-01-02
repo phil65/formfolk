@@ -1567,3 +1567,55 @@ test('R13: scripts/try-wear.ts rejects out-of-range --set overrides with exit co
   expect(res.exitCode).toBe(2)
   expect(res.stderr.toString()).toContain('from 0.25 to 0.88')
 })
+
+test('Solid disc requires out >= 0.001, Solid box honors out, and Cut ease honors height and around', async () => {
+  // Disc with out: 0 is rejected up front by checkPieces (no collapsed side triangles later).
+  const discErrs = checkPieces([
+    { type: 'solid', color: '#c9a13a', shape: { disc: 0.015 }, at: { limb: 'torso', along: 0.2, around: 0 }, out: 0 },
+  ])
+  expect(discErrs).toHaveLength(1)
+  expect(discErrs[0]!.message).toMatch(/0\.001 to 0\.08.*disc/)
+
+  // Box honors out when larger than underlying cloth offset.
+  const boxOf = (out: number): Piece[] => [
+    {
+      type: 'solid',
+      color: '#c9a13a',
+      shape: { box: [0.05, 0.05, 0.02] },
+      at: { limb: 'torso', along: 0.2, around: 0 },
+      out,
+    },
+  ]
+  const b0 = await runWearProgram({ name: 'b0', make: () => boxOf(0) }, { wear: [] }, model)
+  const b5 = await runWearProgram({ name: 'b5', make: () => boxOf(0.05) }, { wear: [] }, model)
+  expect(b0.problems).toEqual([])
+  expect(b5.problems).toEqual([])
+  expect(b0.part!.positions.every((v, i) => v === b5.part!.positions[i])).toBe(false)
+
+  // Cut.ease honors height and around bounds.
+  const cutOf = (ease: NonNullable<Extract<Piece, { type: 'cut' }>['ease']>): Piece[] => [
+    { type: 'cut', color: '#3b4a5e', from: [{ limb: 'torso', level: [0.2, 0.8] }], out: 0.005, ease },
+  ]
+  const eNone = await runWearProgram({ name: 'eNone', make: () => cutOf([]) }, { wear: [] }, model)
+  const eHeight = await runWearProgram(
+    { name: 'eHeight', make: () => cutOf([{ in: { limb: 'torso', height: [1.0, 1.4] }, out: 0.05 }]) },
+    { wear: [] },
+    model,
+  )
+  const eAround = await runWearProgram(
+    {
+      name: 'eAround',
+      make: () => cutOf([{ in: { limb: 'torso', level: [0.2, 0.8], around: [0.4, 0.6] }, out: 0.05 }]),
+    },
+    { wear: [] },
+    model,
+  )
+  const eFull = await runWearProgram(
+    { name: 'eFull', make: () => cutOf([{ in: { limb: 'torso', level: [0.2, 0.8] }, out: 0.05 }]) },
+    { wear: [] },
+    model,
+  )
+  expect(eNone.part!.positions.every((v, i) => v === eHeight.part!.positions[i])).toBe(false)
+  expect(eAround.part!.positions.every((v, i) => v === eFull.part!.positions[i])).toBe(false)
+  expect(eAround.part!.positions.every((v, i) => v === eNone.part!.positions[i])).toBe(false)
+})
