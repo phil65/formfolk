@@ -90,6 +90,7 @@ function needPlace(order: string, field: string, v: unknown): Vec3 {
 function optNumber(order: string, field: string, v: unknown): number | undefined {
   if (v === undefined) return undefined
   if (finite(v)) return v
+  if (field === 'at') throw new Error(`${order} needs at as a number, not ${String(v)}`)
   throw new Error(`${order}.${field} must be a finite number, got ${String(v)}`)
 }
 
