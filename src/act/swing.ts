@@ -50,7 +50,9 @@ export function swungBy(
   let [x, z] = [0, 0]
   const first = Math.max(Math.ceil(from * RATE) + 1, Math.ceil((t - PENDULUM.seconds) * RATE))
   const last = lookAt(t)
-  for (let look = first; look <= last; look++) {
+  // Counted from the first: seconds so large that one more look is the same number would never get to the last.
+  for (let i = 0; i <= last - first; i++) {
+    const look = first + i
     const ago = t - look / RATE
     // A push of this very moment has moved nothing yet.
     if (ago < 1e-9) break

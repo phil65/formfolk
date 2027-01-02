@@ -34,7 +34,6 @@ function reachOf(body: Body, piece: Cut, involved: Uint8Array, under: Float32Arr
     const limbs = limbsOf(ease.in)
     const span = ease.in.along ?? ease.in.level ?? ease.in.height
     const around = ease.in.around
-    if (!span && !around) continue
     const of = ease.in.along ? facts.along : ease.in.level ? body.level : undefined
     const half = around ? (around[1] - around[0] + (around[1] < around[0] ? 1 : 0)) / 2 : 0
     const centre = around ? around[0] + half : 0

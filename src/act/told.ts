@@ -42,8 +42,8 @@ export interface Told {
   holds: Hold[]
 }
 
-/** What `checkMotion` reads of it: of the legs only where the feet are planned, and the ground. */
-export type Heard = Omit<Told, 'legs'> & { legs: Pick<Legs, 'foot' | 'ground'> }
+/** What `checkMotion` reads of it: of the legs only where the feet are planned, and the ground. `tell` asks when the legs are free. */
+export type Heard = Omit<Told, 'legs'> & { legs: Pick<Legs, 'foot' | 'ground' | 'free'> }
 
 /** What each actor was told, for `checkMotion`: an `Actor` itself does not show it to who writes a film. */
 const TOLD = new WeakMap<object, Told>()

@@ -90,7 +90,10 @@ export interface Cut extends Stuff {
   neck?: Neckline
   /** Metres over the skin; over a garment under it, it lies a little further out. */
   out: number
-  /** More room: nothing at the start of a region's \`along\` (or \`level\` / \`height\`), \`out\` metres more at its end and beyond; optional \`around\` limits which side gets it. */
+  /**
+   * More room: nothing at the start of a region's \`along\`, \`level\` or \`height\` (one of them), \`out\` metres more at its end
+   * and beyond; without any, all of the limb gets it. \`around\` limits which side does.
+   */
   ease?: { in: Region; out: number }[]
   /** How often the cloth is smoothed: it then spans hollows instead of clinging. */
   smooth?: number

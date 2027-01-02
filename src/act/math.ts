@@ -11,6 +11,11 @@ export const mix = (a: Vec3, b: Vec3, t: number): Vec3 => [
   lerp(a[2], b[2], t),
 ]
 
+export const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+/** Three numbers, none missing: each is looked at, as `every` passes over the holes of a list. */
+export const isPlace = (v: unknown): v is Vec3 =>
+  Array.isArray(v) && v.length === 3 && finite(v[0]) && finite(v[1]) && finite(v[2])
+
 /** How far `t` is from one number to another, 0 to 1. */
 export const span = (t: number, from: number, to: number): number =>
   to <= from ? (t >= to ? 1 : 0) : clamp((t - from) / (to - from))

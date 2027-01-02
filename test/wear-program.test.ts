@@ -28,6 +28,7 @@ import {
   type Person,
   PERSON_SCHEMA,
   type Piece,
+  type Region,
   piecesOf,
   posed,
   POSES,
@@ -1618,4 +1619,22 @@ test('Solid disc requires out >= 0.001, Solid box honors out, and Cut ease honor
   expect(eNone.part!.positions.every((v, i) => v === eHeight.part!.positions[i])).toBe(false)
   expect(eAround.part!.positions.every((v, i) => v === eFull.part!.positions[i])).toBe(false)
   expect(eAround.part!.positions.every((v, i) => v === eNone.part!.positions[i])).toBe(false)
-})
+
+  // Without a stretch all of the limb gets it, as with `around` alone.
+  const eWhole = await runWearProgram(
+    { name: 'eWhole', make: () => cutOf([{ in: { limb: 'torso' }, out: 0.05 }]) },
+    { wear: [] },
+    model,
+  )
+  expect(eWhole.part!.positions.every((v, i) => v === eNone.part!.positions[i])).toBe(false)
+
+  // Room along two stretches at once is no one thing: it is refused instead of one of them being lost.
+  for (const both of [
+    { level: [0.2, 0.8], height: [2, 3] },
+    { along: [0, 1], level: [0.2, 0.8] },
+  ] as const) {
+    const errs = checkPieces(cutOf([{ in: { limb: 'torso', ...both } as unknown as Region, out: 0.05 }]))
+    expect(errs).toHaveLength(1)
+    expect(errs[0]!.message).toMatch(/ease\[0\]\.in has (level and height|along and level).*keep one/)
+  }
+}, 20_000)

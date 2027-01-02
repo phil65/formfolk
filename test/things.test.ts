@@ -644,3 +644,14 @@ test('an empty hand gets to a thing on a shelf and leaves it over the edge of th
     }
   }
 })
+
+test('a bag can be asked for at any second, however far off', () => {
+  const who = createActor(anna)
+  who.take('bag', { at: 0, hand: 'left', carry: 'hanging' })
+  const soon = who.thingAt('bag', 60)!.at
+  for (const t of [1e9, 1e15, 1e300]) {
+    const { at } = who.thingAt('bag', t)!
+    expect(at.every(Number.isFinite)).toBe(true)
+    expect(far(at, soon)).toBeLessThan(0.1)
+  }
+})

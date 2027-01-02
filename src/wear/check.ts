@@ -398,6 +398,15 @@ function readCut(rawPiece: Record<string, unknown>, path: Path, out: Problem[]):
         }
         const entry = snapRecord(rawEntry, ['in', 'out'], entryPath, out)
         const region = readRegion(entry.in, [...entryPath, 'in'], out, true)
+        const ramps = (['along', 'level', 'height'] as const).filter((name) => region?.[name])
+        if (ramps.length > 1) {
+          out.push(
+            err(
+              `${nameOf([...entryPath, 'in'])} has ${ramps.join(' and ')}: the room grows from the start to the end of one of them, so keep one`,
+              [...entryPath, 'in'],
+            ),
+          )
+        }
         const amount = readNumber(entry.out, 0, 0.3, [...entryPath, 'out'], out, 'a number from 0 to 0.3 (metres)')
         if (region && amount !== undefined) ease.push({ in: region, out: amount })
       }

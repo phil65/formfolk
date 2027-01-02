@@ -277,6 +277,21 @@ test('tampered headers and non-finite coordinates are refused', () => {
     ),
   ).toThrow(/hangs cloth on a joint it has not/)
 
+  // Cloth that nothing pushes, or a line without a length, would stand nowhere.
+  type Line = { from: number; to: number; less?: number }
+  const spoiled: ((lines: Line[]) => Line[])[] = [
+    () => [],
+    (lines) => lines.map((line) => ({ ...line, to: line.from })),
+    (lines) => lines.map(({ less: _less, ...line }) => line),
+  ]
+  for (const spoil of spoiled) {
+    const bytes = repackHeader(packed, (h) => {
+      const drape = (h.drapes as [number, { lines: Line[] }][])[0]![1]
+      drape.lines = spoil(drape.lines)
+    })
+    expect(() => unpackFigure(bytes)).toThrow(/no line of some length pushes/)
+  }
+
   // Mismatched parents length is rejected.
   expect(() =>
     unpackFigure(

@@ -199,9 +199,12 @@ export function figureObject(figure: Figure, options: FigureObjectOptions = {}):
   const width = options.shading === 'toon' ? (options.ink ?? 2) : 0
   const ink = width > 0 ? inkOf(width) : undefined
   const own: Material[] = ink ? [ink] : []
+  /** What is freed with it. Paint and ink share a shape: once each. */
+  const drawn = new Set<BufferGeometry>()
   const faces: Face[] = []
   for (const part of figure.parts) {
     const geometry = geometryOf(part)
+    drawn.add(geometry)
     let material = options.material?.(part)
     if (!material) {
       material = materialOf(part, options.shading)
@@ -220,6 +223,7 @@ export function figureObject(figure: Figure, options: FigureObjectOptions = {}):
       const { shapes, again } = inkShapes(geometry, part)
       reink = again
       for (const shape of shapes) {
+        drawn.add(shape)
         const line = new SkinnedMesh(shape, ink)
         line.name = `${part.name} ink`
         line.frustumCulled = false
@@ -286,10 +290,7 @@ export function figureObject(figure: Figure, options: FigureObjectOptions = {}):
       return handle
     },
     dispose() {
-      // Paint and ink share a shape: once each.
-      const geometries = new Set<BufferGeometry>()
-      for (const child of object.children) if (child instanceof SkinnedMesh) geometries.add(child.geometry)
-      for (const shape of geometries) shape.dispose()
+      for (const shape of drawn) shape.dispose()
       for (const material of own) material.dispose()
       skeleton.dispose()
     },

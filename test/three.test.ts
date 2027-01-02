@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
 import {
   BackSide,
+  BufferGeometry,
   type Material,
   MeshStandardMaterial,
   MeshToonMaterial,
-  type SkinnedMesh,
+  SkinnedMesh,
   Vector3,
   type Vector4,
 } from 'three'
@@ -236,6 +237,19 @@ test('toon frees every shape and material it made', () => {
   thing.dispose()
   // Once each, though paint and ink share a shape.
   expect(new Set(freed.values())).toEqual(new Set([1]))
+})
+
+test('it frees what it made and nothing else, whatever a host hangs on it or takes off', () => {
+  const thing = figureObject(figure)
+  const [off] = meshesOf(thing)
+  thing.object.remove(off!)
+  const hat = new SkinnedMesh(new BufferGeometry(), new MeshStandardMaterial())
+  thing.object.add(hat)
+  const freed: string[] = []
+  off!.geometry.addEventListener('dispose', () => freed.push('its own'))
+  hat.geometry.addEventListener('dispose', () => freed.push('the hat'))
+  thing.dispose()
+  expect(freed).toEqual(['its own'])
 })
 
 /** Two squares of 10 cm that meet at a right angle: 0 to 3 lie level, 4 to 7 hang down from the edge 3, 2. */

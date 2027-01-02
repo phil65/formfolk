@@ -372,6 +372,9 @@ function skeletonOf(header: FigureHeader, bones: Float64Array): Skeleton {
       throw new Error('This figure hangs cloth on a joint it has not: it was changed after packing.')
     if (!Array.isArray(lines) || !lines.every(({ from, to, by }) => known(from) && known(to) && known(by)))
       throw new Error('This figure lays cloth over a joint it has not: it was changed after packing.')
+    const long = (from: number, to: number) => [0, 1, 2].some((axis) => bones[from * 6 + axis] !== bones[to * 6 + axis])
+    if (!lines.length || !lines.every(({ from, to, less }) => Number.isFinite(less) && long(from, to)))
+      throw new Error('This figure has cloth that no line of some length pushes: it was changed after packing.')
   }
   return {
     joints: names.map((name, j) => ({
