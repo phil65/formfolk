@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2027-01-02
+
 - New built-in garments: `dress` (bodice with sleeves and neckline, optional waist `belt` with buckle, and flared or
   pleated skirt in one garment) and `coat` (open or closed long coat down to calf/ankle with lapels, buttons and
   proper lower-tail draping below the knees in `sit`, `stride` and `squat`; `Skeleton.skinning` adds 20 free-cloth
